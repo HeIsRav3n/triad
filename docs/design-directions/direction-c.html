@@ -1,0 +1,66 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TRIAD — Direction C Bold Intelligence</title>
+<style>
+*{box-sizing:border-box;margin:0;min-width:0}html,body{overflow-x:hidden;max-width:100%}body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#0a0a12;color:#f4f6fb;font-variant-numeric:tabular-nums}
+.app{display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+rail{padding:26px 18px;display:flex;flex-direction:column;gap:18px;border-right:1px solid #1e1e2e;background:#0d0d18}
+.brand{display:flex;align-items:center;gap:11px;padding:0 8px}.brand b{letter-spacing:.16em;font-size:15px}
+.guardian{width:34px;height:34px}
+nav{display:grid;gap:4px}nav a{color:#9b9bb4;text-decoration:none;font-size:14px;font-weight:600;padding:9px 12px;border-radius:14px;display:flex;align-items:center;gap:11px}
+nav a i{width:8px;height:8px;border-radius:50%;background:#33334a;flex:none}
+nav a.on{background:linear-gradient(90deg,rgba(68,138,255,.18),rgba(167,139,250,.14));color:#fff}nav a.on i{background:#448aff}
+.lbl{font-size:10.5px;letter-spacing:.14em;color:#5c5c78;font-weight:750;padding:16px 12px 6px}
+.mascot{margin-top:6px;background:#141424;border:1px solid #23233a;border-radius:20px;padding:18px;text-align:left}
+.mascot svg{width:40px;height:40px}.mascot b{display:block;font-size:14px;margin:10px 0 4px}.mascot p{font-size:12.5px;color:#9b9bb4;line-height:1.5}
+main{padding:26px 32px 40px;min-width:0;max-width:1240px}
+top{display:flex;align-items:center;gap:16px;margin-bottom:26px}
+top h1{font-size:22px;letter-spacing:-.02em}.topsub{font-size:13px;color:#9b9bb4;margin-top:2px}
+.live{white-space:nowrap;margin-left:auto;display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;color:#20c997;background:rgba(32,201,151,.1);padding:8px 14px;border-radius:20px}.dot{width:7px;height:7px;border-radius:50%;background:#20c997}
+.hero{border-radius:28px;padding:36px;background:radial-gradient(600px 300px at 85% 0%,rgba(167,139,250,.28),transparent),radial-gradient(500px 280px at 0% 100%,rgba(32,201,151,.16),transparent),#12121f;border:1px solid #23233a;display:grid;grid-template-columns:1.2fr 1fr;gap:40px;align-items:center}
+.k{font-size:11px;letter-spacing:.15em;color:#a78bfa;font-weight:800;text-transform:uppercase}
+.hero h2{font-size:38px;line-height:1.12;letter-spacing:-.03em;margin:14px 0 12px}
+.hero p{color:#b9b9cf;font-size:15px;line-height:1.6;max-width:460px}
+.verdict{background:rgba(10,10,18,.55);border:1px solid #2a2a44;border-radius:24px;padding:28px}
+.verdict .asset{font-size:13.5px;color:#9b9bb4;font-weight:650}
+.word{font-size:72px;font-weight:850;letter-spacing:-.04em;color:#ff5c70;line-height:1;margin:8px 0}
+.score{font-size:14px;color:#b9b9cf}.bar{height:8px;background:#22223a;border-radius:4px;margin:20px 0 6px;overflow:hidden}.bar i{display:block;height:100%;width:18%;background:linear-gradient(90deg,#ff5c70,#a78bfa)}
+.engines{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px}
+.engine{border-radius:20px;padding:22px;background:#12121f;border:1px solid #23233a}
+.engine i{display:block;width:34px;height:34px;border-radius:12px;margin-bottom:14px}
+.engine h3{font-size:15.5px;margin-bottom:5px}.engine p{font-size:13px;color:#9b9bb4;line-height:1.55}.engine b{display:block;font-size:24px;margin-top:14px;letter-spacing:-.02em}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.panel{border-radius:20px;padding:24px;background:#12121f;border:1px solid #23233a}
+.panel h3{font-size:16px;margin-bottom:4px}.panel .sub{font-size:12.5px;color:#9b9bb4;margin-bottom:10px}
+.item{display:flex;align-items:baseline;gap:12px;padding:13px 0;border-top:1px solid #1e1e2e}
+.item .name{font-weight:650;font-size:14.5px}.item .meta{font-size:12.5px;color:#9b9bb4}.item .val{margin-left:auto;font-weight:750}
+.pos{color:#20c997}.neg{color:#ff5c70}
+.theses{margin-top:16px}
+.thesis{display:flex;gap:16px;align-items:baseline;padding:15px 0;border-top:1px solid #1e1e2e}
+.thesis b{font-size:15px;font-weight:650}.thesis span{font-size:12.5px;color:#9b9bb4}.thesis .val{margin-left:auto;font-weight:750;font-size:13px}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}rail{flex-direction:row;align-items:center;padding:14px 18px;border-right:0;border-bottom:1px solid #1e1e2e}nav,.mascot{display:none}main{padding:20px 16px 32px}.hero{grid-template-columns:minmax(0,1fr);padding:26px;gap:26px}.hero h2{font-size:30px}.word{font-size:56px}.engines{grid-template-columns:minmax(0,1fr)}.cols{grid-template-columns:minmax(0,1fr)}}
+</style></head><body><div class="app">
+<rail><div class="brand"><svg class="guardian" viewBox="0 0 48 48"><path d="M24 4 42 38H31L24 22 17 38H6Z" fill="#448aff"/><circle cx="24" cy="32" r="4" fill="#20c997"/><circle cx="24" cy="14" r="3" fill="#a78bfa"/></svg><b>TRIAD</b></div>
+<nav><a class="on" href="#"><i></i>Overview</a><div class="lbl">ENGINES</div><a href="#"><i></i>SignalProof</a><a href="#"><i></i>CrowdShift</a><a href="#"><i></i>ThesisRadar</a><div class="lbl">RESEARCH</div><a href="#"><i></i>Discover Traders</a><a href="#"><i></i>Asset Explorer</a><a href="#"><i></i>Evidence</a><div class="lbl">PERSONAL</div><a href="#"><i></i>Watchlists</a><a href="#"><i></i>Alerts</a><a href="#"><i></i>Reports</a></nav>
+<div class="mascot"><svg viewBox="0 0 64 64"><path d="M32 6 56 50H42L32 28 22 50H8Z" fill="#a78bfa"/><circle cx="32" cy="42" r="5" fill="#20c997"/><circle cx="25" cy="24" r="3" fill="#fff"/><circle cx="39" cy="24" r="3" fill="#fff"/></svg><b>Meet the Guardian</b><p>Three engines, one watchful eye on every call you are about to copy.</p></div></rail>
+<main><top><div><h1>Market intelligence, without the noise</h1><div class="topsub">Three engines. One clearer perspective.</div></div><div class="live"><span class="dot"></span>Live data</div></top>
+<section class="hero"><div><div class="k">Second opinion</div><h2>Before you copy the crowd, ask the Guardian.</h2><p>Trader receipts, crowd positioning and thesis evidence combine into one honest verdict. Weak sources never carry a follow.</p></div>
+<div class="verdict"><div class="asset">Bitcoin · BTC</div><div class="word">FADE</div><div class="score">Score −64 · crowded short, smart money opposite</div><div class="bar"><i></i></div></div></section>
+<section class="engines">
+<div class="engine"><i style="background:rgba(32,201,151,.18)"></i><h3>SignalProof</h3><p>Who actually has receipts, and who is only loud.</p><b>26 traders</b></div>
+<div class="engine"><i style="background:rgba(68,138,255,.18)"></i><h3>CrowdShift</h3><p>Where positioning is crowded, early or splitting.</p><b>8 crowded</b></div>
+<div class="engine"><i style="background:rgba(167,139,250,.18)"></i><h3>ThesisRadar</h3><p>Narratives with evidence and a wrong if line.</p><b>50 theses</b></div></section>
+<section class="cols">
+<div class="panel"><h3>Crowded now</h3><p class="sub">Too many traders on one side.</p>
+<div class="item"><div><div class="name">Palantir · PLTR</div><div class="meta">Long · 8 traders</div></div><div class="val pos">+18.3%</div></div>
+<div class="item"><div><div class="name">Shopify · SHOP</div><div class="meta">Long · 4 traders</div></div><div class="val pos">+21.4%</div></div>
+<div class="item"><div><div class="name">BlackBerry · BB</div><div class="meta">Long · 3 traders</div></div><div class="val pos">+28.5%</div></div></div>
+<div class="panel"><h3>Trending</h3><p class="sub">Positioning moving fastest.</p>
+<div class="item"><div><div class="name">Bitcoin · BTC</div><div class="meta">Short crowd</div></div><div class="val neg">−67 net</div></div>
+<div class="item"><div><div class="name">Ethereum · ETH</div><div class="meta">Short crowd</div></div><div class="val neg">−24 net</div></div>
+<div class="item"><div><div class="name">NVIDIA · NVDA</div><div class="meta">Leaders long</div></div><div class="val pos">+6 net</div></div></div>
+</section>
+<section class="panel theses"><h3>Theses to watch</h3><p class="sub">Evidence first, narrative second.</p>
+<div class="thesis"><div><b>AI infrastructure spend keeps compounding</b><br><span>NVDA · bullish · wrong if orders slow</span></div><div class="val pos">12 backers</div></div>
+<div class="thesis"><div><b>Crowd short into strength gets squeezed</b><br><span>BTC · bullish · wrong if ETF outflows</span></div><div class="val pos">9 backers</div></div>
+<div class="thesis"><div><b>Security budgets tighten next quarter</b><br><span>PANW · bearish · wrong if guidance raised</span></div><div class="val neg">5 backers</div></div></section>
+</main></div></body></html>

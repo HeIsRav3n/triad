@@ -43,6 +43,39 @@ function saveState() {
   $('#alertLink')?.setAttribute('aria-label', unread ? `Intelligence Radar, ${unread} unread` : 'Intelligence Radar');
 }
 
+
+// Theme: Direction C Bold Intelligence dark is default, Direction B
+// Minimal Light is the toggle. Choice persists; first visit follows
+// the system preference, set before paint by the inline head script.
+function currentTheme() {
+  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+}
+function applyTheme(theme, persist = true) {
+  const next = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  if (persist) {
+    try { localStorage.setItem('triad-theme', next); } catch { /* private mode: theme still applies this session */ }
+  }
+  const toggle = $('#themeToggle');
+  if (toggle) {
+    toggle.setAttribute('aria-pressed', String(next === 'light'));
+    toggle.setAttribute('aria-label', next === 'light' ? 'Switch to dark theme' : 'Switch to light theme');
+    const label = toggle.querySelector('.themeLabel');
+    if (label) label.textContent = next === 'light' ? 'Dark' : 'Light';
+  }
+  const meta = $('#themeColor');
+  if (meta) meta.setAttribute('content', next === 'light' ? '#fafafa' : '#0a0a12');
+}
+function toggleTheme() { applyTheme(currentTheme() === 'light' ? 'dark' : 'light'); }
+applyTheme(currentTheme(), false);
+$('#themeToggle')?.addEventListener('click', toggleTheme);
+$('#themeMenuBtn')?.addEventListener('click', () => {
+  toggleTheme();
+  const menu = $('#avatarMenu');
+  if (menu) menu.hidden = true;
+  $('#avatarBtn')?.setAttribute('aria-expanded', 'false');
+});
+
 // Icon system: one original set on a 24 grid. Every glyph is drawn
 // inside a 3.5 to 20.5 safe area (optical centre 12,12), stroked at
 // 1.75 with round caps and joins, and inherits currentColor. Route
@@ -471,20 +504,20 @@ const convergence = () => `<section class="converge" aria-label="How the three e
       <circle cx="238" cy="48" r="7" fill="#20C997" class="nodepulse"/>
       <circle cx="238" cy="120" r="7" fill="#448AFF" class="nodepulse"/>
       <circle cx="238" cy="192" r="7" fill="#A78BFA" class="nodepulse"/>
-      <text x="222" y="44" text-anchor="end" fill="#F4F7FC" font-size="17" font-weight="700">SignalProof</text>
-      <text x="222" y="64" text-anchor="end" fill="#929DB0" font-size="13">Who is trading</text>
-      <text x="222" y="116" text-anchor="end" fill="#F4F7FC" font-size="17" font-weight="700">CrowdShift</text>
-      <text x="222" y="136" text-anchor="end" fill="#929DB0" font-size="13">Where positioning sits</text>
-      <text x="222" y="188" text-anchor="end" fill="#F4F7FC" font-size="17" font-weight="700">ThesisRadar</text>
-      <text x="222" y="208" text-anchor="end" fill="#929DB0" font-size="13">Why they hold it</text>
+      <text x="222" y="44" text-anchor="end" fill="var(--text)" font-size="17" font-weight="700">SignalProof</text>
+      <text x="222" y="64" text-anchor="end" fill="var(--muted)" font-size="13">Who is trading</text>
+      <text x="222" y="116" text-anchor="end" fill="var(--text)" font-size="17" font-weight="700">CrowdShift</text>
+      <text x="222" y="136" text-anchor="end" fill="var(--muted)" font-size="13">Where positioning sits</text>
+      <text x="222" y="188" text-anchor="end" fill="var(--text)" font-size="17" font-weight="700">ThesisRadar</text>
+      <text x="222" y="208" text-anchor="end" fill="var(--muted)" font-size="13">Why they hold it</text>
       <g fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
         <path d="M700 82 L668 138" stroke="#20C997"/>
         <path d="M700 82 L732 138" stroke="#448AFF"/>
         <path d="M672 148 H728" stroke="#A78BFA"/>
       </g>
-      <path d="M700 112 L712 132 L688 132 Z" fill="#F4F7FC"/>
-      <text x="700" y="178" text-anchor="middle" fill="#F4F7FC" font-size="18" font-weight="700" letter-spacing="3">TRIAD</text>
-      <text x="700" y="200" text-anchor="middle" fill="#929DB0" font-size="13">One second opinion</text>
+      <path d="M700 112 L712 132 L688 132 Z" fill="var(--text)"/>
+      <text x="700" y="178" text-anchor="middle" fill="var(--text)" font-size="18" font-weight="700" letter-spacing="3">TRIAD</text>
+      <text x="700" y="200" text-anchor="middle" fill="var(--muted)" font-size="13">One second opinion</text>
     </g>
   </svg>
   <div class="convergeMobile" aria-hidden="true">
@@ -706,7 +739,7 @@ function graphBlock(data, theses, evidence) {
     const anchor = n.kind === 'trader' ? 'end' : n.kind === 'asset' ? 'middle' : 'start';
     const tx = n.kind === 'trader' ? p.x - 16 : n.kind === 'asset' ? p.x : p.x + 16;
     const ty = n.kind === 'asset' ? p.y + 34 : p.y + 4;
-    return `<text x="${tx}" y="${ty}" text-anchor="${anchor}" fill="#F4F7FC" font-size="${n.kind === 'asset' ? 19 : 14}" font-weight="${n.kind === 'asset' ? 800 : 600}">${esc(truncate(n.label, n.kind === 'asset' ? 12 : n.kind === 'trader' ? 24 : 21))}</text>`;
+    return `<text x="${tx}" y="${ty}" text-anchor="${anchor}" fill="var(--text)" font-size="${n.kind === 'asset' ? 19 : 14}" font-weight="${n.kind === 'asset' ? 800 : 600}">${esc(truncate(n.label, n.kind === 'asset' ? 12 : n.kind === 'trader' ? 24 : 21))}</text>`;
   };
   const svg = `<svg class="graphsvg" viewBox="0 0 920 ${height}" role="group" aria-label="Intelligence graph for ${esc(data.asset.ticker)}: ${graph.counts.traders} traders, ${graph.counts.theses} theses, ${graph.counts.evidence} evidence items, ${graph.counts.edges} evidenced relationships">
     ${graph.edges.map((e) => {
@@ -720,8 +753,8 @@ function graphBlock(data, theses, evidence) {
         <circle cx="${p.x}" cy="${p.y}" r="${n.kind === 'asset' ? 17 : 10}" fill="${GRAPH_COLORS[n.kind]}" fill-opacity="0.18" stroke="${GRAPH_COLORS[n.kind]}" stroke-width="2"/>
         ${nodeLabel(n)}</g>`;
     }).join('')}
-    <text x="150" y="24" text-anchor="middle" fill="#929DB0" font-size="12" letter-spacing="2">TRADERS</text>
-    <text x="735" y="24" text-anchor="middle" fill="#929DB0" font-size="12" letter-spacing="2">THESES AND EVIDENCE</text>
+    <text x="150" y="24" text-anchor="middle" fill="var(--muted)" font-size="12" letter-spacing="2">TRADERS</text>
+    <text x="735" y="24" text-anchor="middle" fill="var(--muted)" font-size="12" letter-spacing="2">THESES AND EVIDENCE</text>
   </svg>`;
   const nodeById = Object.fromEntries(graph.nodes.map((n) => [n.id, n]));
   const edgeList = graph.edges.map((e) => {
@@ -971,7 +1004,7 @@ async function viewOverview(params) {
   const src = mode === 'live' ? 'Live data' : 'Sample data';
   const metric = (num, lbl) => `<article class="metric"><div class="num">${num}</div><div class="lbl">${lbl}</div><div class="src">${layerBadge('verified')} ${src}</div></article>`;
   view().innerHTML = `
-  <section class="dashhead">
+  <section class="dashhead hero heroPanel">
     <p class="kicker">TRIAD Intelligence · Powered by Centaur</p>
     <h1>Market intelligence, without the noise.</h1>
     <p class="lede">Three intelligence engines. One clearer market perspective. Loud calls are easy to copy and expensive to trust, so check the trader, the crowd and the thesis before you copy that trade.</p>

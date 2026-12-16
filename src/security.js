@@ -52,7 +52,7 @@ export function contentSecurityPolicy({ transitionalInline = true } = {}) {
     "font-src 'self'",
     "connect-src 'self'",
     "media-src 'self'",
-    "worker-src 'none'",
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

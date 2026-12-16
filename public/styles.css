@@ -816,3 +816,100 @@ th{white-space:nowrap}
 .methodchevron{width:16px;height:16px;transition:transform var(--dur-fast) var(--ease-out)}
 .method[open ] .methodchevron{transform:rotate(90deg)}
 @media(prefers-reduced-motion:reduce){.methodchevron{transition:none}}
+
+/* ==== Direction C Bold Intelligence (default) + Direction B Minimal
+   Light theme toggle (2026-12-16) ====
+   One layout, two token sets. C: dark spacious, tri-colour engines,
+   rounded 20px cards, Guardian mascot, huge verdict. B: white
+   editorial, black text, one blue accent, borderless calm.
+   Strict 4px spacing grid and one text alignment column throughout,
+   fixing the wobbled arrangement. */
+:root{
+  color-scheme:dark;
+  --bg:#0a0a12; --bg2:#0d0d18; --card:#12121f; --card2:#17172a; --elevated:#17172a;
+  --accent:#448aff; --pos:#20c997; --neg:#ff5c70; --ai:#a78bfa;
+  --text:#f4f6fb; --muted:#a8a8c0; --line:#23233a; --line-strong:#33334f;
+  --radius:20px; --radius-sm:14px; --radius-lg:24px;
+  --shadow-card:0 14px 36px rgba(0,0,0,.28);
+  --shadow-pop:0 24px 60px rgba(0,0,0,.55);
+  --topbar-bg:rgba(13,13,24,.92);
+  --hero-glow:radial-gradient(600px 300px at 85% 0%,rgba(167,139,250,.26),transparent),radial-gradient(500px 280px at 0% 100%,rgba(32,201,151,.15),transparent),var(--card);
+}
+html[data-theme="light"]{
+  color-scheme:light;
+  --bg:#fafafa; --bg2:#ffffff; --card:#ffffff; --card2:#f4f4f6; --elevated:#ffffff;
+  --accent:#2456d6; --pos:#0a7a5c; --neg:#c92a42; --ai:#6d4fc2;
+  --text:#111318; --muted:#555b66; --line:#e7e7e9; --line-strong:#d4d4da;
+  --shadow-card:0 10px 32px rgba(17,19,24,.06);
+  --shadow-pop:0 24px 60px rgba(17,19,24,.16);
+  --topbar-bg:rgba(250,250,250,.92);
+  --hero-glow:var(--card);
+}
+body{background:var(--bg);color:var(--text);transition:background-color 220ms ease,color 220ms ease}
+.topbar{background:var(--topbar-bg)}
+.sidebar{background:var(--bg2)}
+.card,.panel,.metric,.assetstrip article,.row,.msg,.empty,.insufficient{border-radius:var(--radius)}
+.panel{border-radius:var(--radius-lg);padding:clamp(18px,2.4vw,26px)}
+.card{padding:clamp(16px,2.2vw,22px)}
+.view{max-width:1240px;padding:clamp(18px,3vw,32px) clamp(14px,3vw,32px) 48px}
+.section{margin-top:40px}
+.sectionhead{margin-bottom:16px}
+h1{letter-spacing:-.03em}
+h2{letter-spacing:-.02em}
+.lede{line-height:1.65}
+.sidenav a{border-radius:14px;font-weight:600}
+.sidenav a.active{background:linear-gradient(90deg,rgba(68,138,255,.18),rgba(167,139,250,.14));box-shadow:none;color:var(--text)}
+html[data-theme="light"] .sidenav a.active{background:var(--card2)}
+.guardianCard{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-top:6px}
+.guardianMark{width:40px;height:40px;display:block}
+.guardianCard strong{display:block;font-size:14px;margin:10px 0 4px}
+.guardianCard p{font-size:12.5px;color:var(--muted);line-height:1.55;margin:0}
+body.collapsed .guardianCard{display:none}
+.themeToggle{border-radius:999px}
+.heroPanel{background:var(--hero-glow);border:1px solid var(--line);border-radius:28px;padding:clamp(24px,4vw,40px);margin-bottom:20px;position:relative;overflow:hidden}
+.heroPanel h1{font-size:clamp(32px,4.6vw,48px);line-height:1.1;max-width:16ch}
+.heroPanel .lede{max-width:56ch}
+.heroPanel .checkform{margin-bottom:0}
+.verdictbig{font-size:clamp(44px,7vw,76px);font-weight:850;letter-spacing:-.04em}
+.metric{border-radius:var(--radius);padding:18px}
+.metric .num{font-size:30px;letter-spacing:-.02em}
+.row{padding:14px 16px}
+.panel .rows .row{background:var(--bg2)}
+html[data-theme="light"] .panel .rows .row{background:var(--bg)}
+.btn{border-radius:14px}
+.chip,.pill,.layerbadge{border-radius:999px}
+input,select,textarea{border-radius:14px}
+.globalsearch input,.checkform input,.checkform select,.field input,.field select,.field textarea{background:var(--card)}
+.converge{border-radius:var(--radius-lg);background:var(--card)}
+.graphwrap,.prefrow,.records a{background:var(--bg2);border-radius:var(--radius)}
+html[data-theme="light"] .graphwrap,html[data-theme="light"] .prefrow,html[data-theme="light"] .records a{background:var(--bg)}
+.msg.ai{border-color:var(--line)}
+.gauge{background:linear-gradient(90deg,var(--neg),var(--line-strong) 50%,var(--pos))}
+.gauge .needle{background:var(--text)}
+.samplebanner{background:var(--card2);color:var(--text);border-bottom:1px solid var(--line)}
+.snapshotbanner.demo{background:var(--card2);border-left-color:var(--ai)}
+.skeleton span{background:var(--card2)}
+.palette{background:rgba(4,4,10,.62)}
+html[data-theme="light"] .palette{background:rgba(17,19,24,.4)}
+.scrim{background:rgba(4,4,10,.62)}
+html[data-theme="light"] .scrim{background:rgba(17,19,24,.4)}
+.intro{background:var(--bg)}
+::placeholder{color:var(--muted)}
+::selection{background:rgba(68,138,255,.3)}
+@media(max-width:860px){
+  .view{padding:16px 14px calc(96px + env(safe-area-inset-bottom))}
+  .heroPanel{border-radius:24px;padding:24px 20px}
+  .guardianCard{display:none}
+  .themeToggle{width:44px;justify-content:center;padding:8px 0}
+  .themeToggle .themeLabel{display:none}
+  .section{margin-top:32px}
+}
+@media(prefers-reduced-motion:reduce){body{transition:none}}
+section.heroPanel{max-width:none;width:100%;border-radius:28px}
+html[data-theme="light"] .modepill.sample{color:#8a5a00;border-color:#c98a00}
+html[data-theme="light"] .modepill.live{color:var(--pos);border-color:var(--pos)}
+@media(max-width:860px){
+  section.heroPanel{border-radius:24px}
+  .avatarwrap{display:none}
+  .topbar{flex-wrap:wrap}
+}

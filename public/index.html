@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -20,7 +20,7 @@
 <meta name="twitter:title" content="TRIAD. See the trader. Understand the market. Verify the thesis.">
 <meta name="twitter:description" content="SignalProof, CrowdShift and ThesisRadar in one platform. A second opinion before you copy, powered by Centaur.">
 <meta name="twitter:image" content="https://triad-0sho.onrender.com/brand/og-image.png">
-<meta name="theme-color" content="#080B12">
+<meta name="theme-color" id="themeColor" content="#0a0a12">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -29,7 +29,9 @@
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/brand/icon-192.png" sizes="192x192" type="image/png">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<script src="/theme-boot.js"></script>
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/motion.css">
 </head>
 <body>
 <a class="skiplink" href="#view">Skip to content</a>
@@ -52,6 +54,11 @@
       </select>
     </div>
     <nav class="sidenav" id="sideNav" aria-label="Platform"></nav>
+    <div class="guardianCard" aria-label="Meet the Guardian">
+      <svg class="guardianMark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 56 50H42L32 28 22 50H8Z" fill="var(--ai)"/><circle cx="32" cy="42" r="5" fill="var(--pos)"/><circle cx="25" cy="24" r="3" fill="var(--text)"/><circle cx="39" cy="24" r="3" fill="var(--text)"/></svg>
+      <strong>Meet the Guardian</strong>
+      <p>Three engines, one watchful eye on every call you are about to copy.</p>
+    </div>
     <button class="collapseBtn" id="collapseBtn" type="button" aria-label="Collapse navigation" aria-expanded="true"><span class="ico collapseicon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></span><span class="lbl">Collapse</span></button>
     <p class="sidefoot">Who is trading. Where is the market moving. Why are they positioning.</p>
   </aside>
@@ -71,12 +78,14 @@
       <span class="syncwrap"><span id="modePill" class="modepill"><span class="ico modepilldot" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></svg></span><span class="modepilllabel">Loading</span></span><small id="syncTime" class="syncTime"></small></span>
       <a class="iconbtn" href="#/alerts" id="alertLink" aria-label="Intelligence Radar"><span class="topbtnlabel">Radar</span><span class="ico topbtnicon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3.5v2.3"/><path d="M6.5 15.5v-4a5.5 5.5 0 0 1 11 0v4l1.7 2.8H4.8z"/><path d="M10.3 20.3a1.9 1.9 0 0 0 3.4 0"/></svg></span> <span id="alertCount" class="badge" aria-hidden="true" hidden>0</span></a>
       <button class="iconbtn" id="refreshBtn" type="button" aria-label="Refresh"><span class="topbtnlabel">Refresh</span><span class="ico topbtnicon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5v5h-5"/></svg></span></button>
+      <button class="iconbtn themeToggle" id="themeToggle" type="button" aria-label="Switch to light theme" aria-pressed="false"><span class="ico themeicon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M18 6l-1.4 1.4M7.4 16.6L6 18"/></svg></span><span class="topbtnlabel themeLabel">Light</span></button>
       <div class="avatarwrap">
         <button class="avatar" id="avatarBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Workspace menu"><span class="avatarmonogram" aria-hidden="true">T</span></button>
         <div class="avatarmenu" id="avatarMenu" role="menu" hidden>
           <p class="small muted" id="avatarStatus">Loading status</p>
           <a role="menuitem" href="#/settings">How TRIAD works</a>
           <a role="menuitem" href="#/watchlists">Watchlists</a>
+          <button role="menuitem" type="button" id="themeMenuBtn">Switch theme</button>
           <button role="menuitem" type="button" id="shortcutsBtn">Keyboard shortcuts</button>
         </div>
       </div>
@@ -119,5 +128,6 @@
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script type="module" src="/app.js"></script>
+<script src="/motion.js" defer></script>
 </body>
 </html>

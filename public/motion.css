@@ -1,0 +1,369 @@
+/* TRIAD motion layer: moving light and glitter.
+   Standalone companion to styles.css. Load AFTER styles.css.
+   Rules honoured throughout: transform and opacity only, pointer-events
+   none on every decorative layer, no layout shift (all layers are
+   absolutely positioned or pseudo elements), reduced motion kills the
+   glitter and the sweeps, light theme runs subtler than dark. */
+
+/* ---- Tokens ---------------------------------------------------------- */
+:root{
+  --motion-light:var(--accent,#448AFF);
+  --motion-light-2:var(--ai,#A78BFA);
+  --motion-light-3:var(--pos,#20C997);
+  --motion-sweep-alpha:.16;      /* hero band strength, dark */
+  --motion-border-alpha:.55;     /* card top-border light, dark */
+  --motion-hover-alpha:.13;      /* pointer-follow glow, dark */
+  --motion-glow-alpha:.34;       /* logo halo, dark */
+  --motion-sweep-dur:9s;
+  --motion-border-dur:8s;
+  --motion-ease:cubic-bezier(.4,0,.2,1);
+}
+/* Direction B, light: same light, much quieter so it reads as sheen
+   on paper rather than neon. */
+html[data-theme="light"]{
+  --motion-sweep-alpha:.07;
+  --motion-border-alpha:.34;
+  --motion-hover-alpha:.06;
+  --motion-glow-alpha:.16;
+}
+
+/* ---- Shared hosts ---------------------------------------------------- */
+/* isolation gives each host its own stacking context so a negative
+   z-index pseudo sits above the host background but below its text. */
+.hero,.verdictHero,.card,.motion-sweep,.motion-hover,.motion-border,
+.motion-trail{
+  position:relative;
+  isolation:isolate;
+}
+/* Hero hosts clip their sweep band and glitter to their own box.
+   overflow:clip (unlike hidden) creates no scroll container, so any
+   sticky child keeps working. */
+.hero,.verdictHero,.motion-sweep{
+  overflow:clip;
+  border-radius:inherit;
+}
+@supports not (overflow:clip){
+  .hero,.verdictHero,.motion-sweep{overflow:hidden}
+}
+
+/* Pause states driven by motion.js: tab hidden, or host offscreen. */
+html.motion-paused .hero::before,html.motion-paused .hero::after,
+html.motion-paused .verdictHero::before,html.motion-paused .verdictHero::after,
+html.motion-paused .card::after,html.motion-paused .motion-border::after,
+html.motion-paused .gauge::after,html.motion-paused .motion-trail::after,
+html.motion-paused .brand::before,html.motion-paused .motion-logo-glow::before,
+html.motion-paused .intro::before,html.motion-paused .motion-sparkle,
+.motion-offscreen::before,.motion-offscreen::after,
+.motion-offscreen .motion-sparkle{
+  animation-play-state:paused;
+}
+
+/* ---- Ambient light sweep: hero --------------------------------------- */
+/* ::before is a soft diagonal band of light crossing the hero, then a
+   long rest. It runs only while motion.js marks the host in view. */
+.hero::before,.verdictHero::before,.motion-sweep::before{
+  content:"";
+  position:absolute;
+  top:-45%;bottom:-45%;left:0;
+  width:52%;
+  z-index:-1;
+  pointer-events:none;
+  background:linear-gradient(100deg,
+    transparent 0%,
+    color-mix(in srgb,var(--motion-light) calc(var(--motion-sweep-alpha)*70%),transparent) 38%,
+    color-mix(in srgb,#fff calc(var(--motion-sweep-alpha)*55%),transparent) 50%,
+    color-mix(in srgb,var(--motion-light-2) calc(var(--motion-sweep-alpha)*70%),transparent) 62%,
+    transparent 100%);
+  opacity:0;
+  transform:translateX(-170%) skewX(-16deg);
+  animation:motionSweep var(--motion-sweep-dur) var(--motion-ease) infinite;
+  animation-delay:var(--motion-delay,0s);
+  animation-play-state:paused;
+  will-change:transform,opacity;
+}
+.hero.motion-inview::before,.verdictHero.motion-inview::before,
+.motion-sweep.motion-inview::before{animation-play-state:running}
+@keyframes motionSweep{
+  0%{transform:translateX(-170%) skewX(-16deg);opacity:0}
+  6%{opacity:1}
+  26%{transform:translateX(330%) skewX(-16deg);opacity:1}
+  32%,100%{transform:translateX(330%) skewX(-16deg);opacity:0}
+}
+
+/* ---- Ambient light sweep: card borders ------------------------------- */
+/* ::after is a short segment of light travelling along the top border.
+   Gradient ends are transparent, so the faint spill past each corner
+   while it fades in and out reads as glow, not a stray bar. */
+.card::after,.motion-border::after{
+  content:"";
+  position:absolute;
+  top:-1px;left:0;
+  width:34%;height:2px;
+  border-radius:999px;
+  z-index:2;
+  pointer-events:none;
+  background:linear-gradient(90deg,
+    transparent 0%,
+    color-mix(in srgb,var(--motion-light) calc(var(--motion-border-alpha)*75%),transparent) 32%,
+    color-mix(in srgb,#fff var(--motion-border-alpha),transparent) 50%,
+    color-mix(in srgb,var(--motion-light-2) calc(var(--motion-border-alpha)*75%),transparent) 68%,
+    transparent 100%);
+  opacity:0;
+  transform:translateX(-105%);
+  animation:motionBorderSweep var(--motion-border-dur) var(--motion-ease) infinite;
+  animation-delay:var(--motion-delay,0s);
+  animation-play-state:paused;
+  will-change:transform,opacity;
+}
+.card.motion-inview::after,.motion-border.motion-inview::after{
+  animation-play-state:running;
+}
+@keyframes motionBorderSweep{
+  0%{transform:translateX(-105%);opacity:0}
+  5%{opacity:1}
+  20%{transform:translateX(300%);opacity:1}
+  26%,100%{transform:translateX(300%);opacity:0}
+}
+
+/* ---- Pointer-follow light -------------------------------------------- */
+/* motion.js writes --mx/--my (px, host-relative) on pointermove.
+   Only opacity transitions; the gradient itself is static per frame. */
+.card::before,.motion-hover:not(.motion-sweep)::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  z-index:-1;
+  pointer-events:none;
+  background:radial-gradient(260px circle at var(--mx,50%) var(--my,50%),
+    color-mix(in srgb,var(--motion-light) calc(var(--motion-hover-alpha)*100%),transparent) 0%,
+    color-mix(in srgb,var(--motion-light-2) calc(var(--motion-hover-alpha)*55%),transparent) 42%,
+    transparent 68%);
+  opacity:0;
+  transition:opacity .35s ease;
+}
+.hero::after,.verdictHero::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  background:radial-gradient(420px circle at var(--mx,50%) var(--my,38%),
+    color-mix(in srgb,var(--motion-light) calc(var(--motion-hover-alpha)*90%),transparent) 0%,
+    transparent 65%);
+  opacity:0;
+  transition:opacity .45s ease;
+}
+@media(hover:hover) and (pointer:fine){
+  .card:hover::before,.motion-hover:hover::before,
+  .hero:hover::after,.verdictHero:hover::after{opacity:1}
+}
+
+/* ---- Glitter ---------------------------------------------------------- */
+/* Canvas injected by motion.js into .hero / .verdictHero /
+   [data-motion-glitter]. Absolute, behind text, never interactive. */
+.motion-glitter{
+  position:absolute;
+  inset:0;
+  width:100%;height:100%;
+  z-index:-1;
+  pointer-events:none;
+}
+/* Manual fallback / garnish: <span class="motion-sparkle"></span>
+   positioned by the parent. A four-point star that twinkles. */
+.motion-sparkle{
+  position:absolute;
+  width:10px;height:10px;
+  pointer-events:none;
+  background:radial-gradient(circle,#fff 0%,transparent 62%);
+  clip-path:polygon(50% 0%,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0% 50%,38% 38%);
+  opacity:0;
+  transform:scale(.4) rotate(0deg);
+  animation:motionTwinkle 3.6s ease-in-out infinite;
+  animation-delay:var(--motion-delay,0s);
+}
+@keyframes motionTwinkle{
+  0%,100%{opacity:0;transform:scale(.35) rotate(0deg)}
+  45%{opacity:.9;transform:scale(1) rotate(35deg)}
+  60%{opacity:.55;transform:scale(.8) rotate(50deg)}
+}
+html[data-theme="light"] .motion-sparkle{
+  background:radial-gradient(circle,var(--motion-light) 0%,transparent 62%);
+}
+
+/* ---- Verdict gauge light trail --------------------------------------- */
+/* A light pulse runs the length of the gauge; the needle carries a
+   soft halo. Add .motion-trail to any bar for the same treatment. */
+.gauge::after,.motion-trail::after{
+  content:"";
+  position:absolute;
+  top:0;bottom:0;left:0;
+  width:32%;
+  border-radius:999px;
+  z-index:1;
+  pointer-events:none;
+  background:linear-gradient(90deg,transparent,
+    rgba(255,255,255,.5) 50%,transparent);
+  opacity:0;
+  transform:translateX(-120%);
+  animation:motionGaugeTrail 5.5s var(--motion-ease) infinite;
+  animation-delay:var(--motion-delay,.6s);
+  animation-play-state:paused;
+  will-change:transform,opacity;
+}
+.gauge.motion-inview::after,.motion-trail.motion-inview::after{
+  animation-play-state:running;
+}
+@keyframes motionGaugeTrail{
+  0%{transform:translateX(-120%);opacity:0}
+  8%{opacity:1}
+  30%{transform:translateX(330%);opacity:1}
+  38%,100%{transform:translateX(330%);opacity:0}
+}
+html[data-theme="light"] .gauge::after,
+html[data-theme="light"] .motion-trail::after{
+  background:linear-gradient(90deg,transparent,
+    rgba(255,255,255,.75) 50%,transparent);
+}
+.gauge .needle::after{
+  content:"";
+  position:absolute;
+  left:50%;top:50%;
+  width:26px;height:26px;
+  border-radius:50%;
+  pointer-events:none;
+  background:radial-gradient(circle,
+    color-mix(in srgb,#fff 55%,transparent) 0%,transparent 65%);
+  transform:translate(-50%,-50%) scale(.8);
+  animation:motionNeedleGlow 3.2s ease-in-out infinite;
+}
+@keyframes motionNeedleGlow{
+  0%,100%{opacity:.45;transform:translate(-50%,-50%) scale(.8)}
+  50%{opacity:.95;transform:translate(-50%,-50%) scale(1.12)}
+}
+/* Verdict word itself: a static halo in its own colour. No animation,
+   so it costs nothing per frame. */
+.verdictbig,.motion-verdict-glow{
+  text-shadow:0 0 26px color-mix(in srgb,currentColor 32%,transparent);
+}
+html[data-theme="light"] .verdictbig,
+html[data-theme="light"] .motion-verdict-glow{
+  text-shadow:0 0 18px color-mix(in srgb,currentColor 16%,transparent);
+}
+
+/* ---- Logo intro glow -------------------------------------------------- */
+/* Halo behind the brand mark: one bloom on load (.motion-logo-in,
+   added by motion.js), then a slow breathing pulse. */
+.brand,.mobilebrand,.motion-logo-glow{position:relative;isolation:isolate}
+.brand::before,.mobilebrand::before,.motion-logo-glow::before{
+  content:"";
+  position:absolute;
+  left:-6px;top:50%;
+  width:58px;height:58px;
+  border-radius:50%;
+  z-index:-1;
+  pointer-events:none;
+  background:radial-gradient(circle,
+    color-mix(in srgb,var(--motion-light) calc(var(--motion-glow-alpha)*100%),transparent) 0%,
+    color-mix(in srgb,var(--motion-light-2) calc(var(--motion-glow-alpha)*45%),transparent) 45%,
+    transparent 70%);
+  opacity:.5;
+  transform:translateY(-50%) scale(.94);
+  animation:motionLogoBreathe 6s ease-in-out infinite;
+}
+.mobilebrand::before{width:48px;height:48px;left:-5px}
+@keyframes motionLogoBreathe{
+  0%,100%{opacity:.42;transform:translateY(-50%) scale(.94)}
+  50%{opacity:.75;transform:translateY(-50%) scale(1.06)}
+}
+.motion-logo-in::before{animation:motionLogoBloom 1.6s var(--motion-ease) 1,
+  motionLogoBreathe 6s ease-in-out 1.6s infinite}
+@keyframes motionLogoBloom{
+  0%{opacity:0;transform:translateY(-50%) scale(.55)}
+  45%{opacity:1;transform:translateY(-50%) scale(1.35)}
+  100%{opacity:.42;transform:translateY(-50%) scale(.94)}
+}
+/* Full-screen intro overlay: centred halo behind the animated mark. */
+.intro::before{
+  content:"";
+  position:absolute;
+  left:50%;top:50%;
+  width:min(72vmin,560px);height:min(72vmin,560px);
+  border-radius:50%;
+  pointer-events:none;
+  background:radial-gradient(circle,
+    color-mix(in srgb,var(--motion-light) 26%,transparent) 0%,
+    color-mix(in srgb,var(--motion-light-2) 12%,transparent) 42%,
+    transparent 68%);
+  opacity:.7;
+  transform:translate(-50%,-50%) scale(.92);
+  animation:motionIntroGlow 3.4s ease-in-out infinite;
+}
+@keyframes motionIntroGlow{
+  0%,100%{opacity:.5;transform:translate(-50%,-50%) scale(.92)}
+  50%{opacity:.95;transform:translate(-50%,-50%) scale(1.05)}
+}
+.intro img{filter:drop-shadow(0 0 22px
+  color-mix(in srgb,var(--motion-light) 45%,transparent))}
+
+/* ---- Page transition hooks ------------------------------------------- */
+/* motion.js adds .motion-page-enter to #view on each SPA render and
+   removes it when the animation ends. Parents may also toggle these
+   classes directly. Deliberately gentler than a full fade so data
+   never feels delayed. */
+.motion-page-enter{animation:motionPageIn .34s var(--motion-ease) both}
+@keyframes motionPageIn{
+  from{opacity:.3;transform:translateY(7px)}
+  to{opacity:1;transform:none}
+}
+.motion-page-leave{animation:motionPageOut .18s ease both}
+@keyframes motionPageOut{
+  from{opacity:1;transform:none}
+  to{opacity:0;transform:translateY(-5px)}
+}
+/* Staggered variant for a container whose children should rise in. */
+.motion-view-enter>*{animation:motionPageIn .34s var(--motion-ease) both}
+.motion-view-enter>*:nth-child(2){animation-delay:35ms}
+.motion-view-enter>*:nth-child(3){animation-delay:70ms}
+.motion-view-enter>*:nth-child(4){animation-delay:105ms}
+.motion-view-enter>*:nth-child(n+5){animation-delay:140ms}
+
+/* ---- Small screens: quieter, slower ---------------------------------- */
+@media(max-width:640px){
+  :root{
+    --motion-sweep-alpha:.10;
+    --motion-border-alpha:.38;
+    --motion-sweep-dur:12s;
+    --motion-border-dur:11s;
+  }
+  html[data-theme="light"]{
+    --motion-sweep-alpha:.05;
+    --motion-border-alpha:.24;
+  }
+  .gauge .needle::after{width:20px;height:20px}
+}
+
+/* ---- Reduced motion and reduced data: glitter and sweep off ---------- */
+@media(prefers-reduced-motion:reduce){
+  .hero::before,.verdictHero::before,.motion-sweep::before,
+  .card::after,.motion-border::after,
+  .gauge::after,.motion-trail::after,.gauge .needle::after,
+  .brand::before,.mobilebrand::before,.motion-logo-glow::before,
+  .intro::before,.motion-sparkle,
+  .motion-page-enter,.motion-page-leave,.motion-view-enter>*{
+    animation:none!important;
+  }
+  .motion-glitter,.motion-sparkle{display:none!important}
+  .card::before,.motion-hover::before,
+  .hero::after,.verdictHero::after{transition:none;opacity:0!important}
+  .intro img{filter:none}
+}
+@media(prefers-reduced-data:reduce){
+  .motion-glitter{display:none}
+}
+@media print{
+  .motion-glitter,.motion-sparkle,.hero::before,.verdictHero::before,
+  .card::after,.gauge::after,.brand::before,.intro::before{
+    display:none!important;
+  }
+}

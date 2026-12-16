@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TRIAD — Direction A Clean Terminal</title>
+<style>
+*{box-sizing:border-box;margin:0;min-width:0}html,body{overflow-x:hidden;max-width:100%}body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:#07090e;color:#eef2f8;font-variant-numeric:tabular-nums}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+rail{border-right:1px solid #1c2333;padding:20px 14px;display:flex;flex-direction:column;gap:26px;background:#0a0d14}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px}.mark{width:28px;height:28px}.brand b{letter-spacing:.16em;font-size:15px}
+nav{display:grid;gap:2px}nav a{color:#9aa7bd;text-decoration:none;font-size:13.5px;font-weight:550;padding:9px 10px;border-radius:8px;display:flex;justify-content:space-between;align-items:center}
+nav a.on{background:#14203a;color:#fff;box-shadow:inset 2px 0 #448aff}nav a:hover{background:#111827;color:#fff}
+.lbl{font-size:10.5px;letter-spacing:.14em;color:#5f6d86;font-weight:700;padding:14px 10px 6px}
+main{padding:0 28px 36px;min-width:0}
+top{display:flex;align-items:center;gap:16px;height:60px;border-bottom:1px solid #1c2333}
+top h1{font-size:16px;font-weight:650}.search{margin-left:auto;width:300px;background:#0d1119;border:1px solid #232c42;border-radius:8px;color:#7d8aa3;padding:9px 12px;font-size:13px}
+.live{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:650;color:#20c997}.dot{width:7px;height:7px;border-radius:50%;background:#20c997}
+.hero{margin-top:24px;border:1px solid #232c42;border-radius:8px;background:#0b0f17;display:grid;grid-template-columns:1.35fr 1fr 1fr}
+.hero>div{padding:22px;border-right:1px solid #1c2333}.hero>div:last-child{border:0}
+.k{font-size:10.5px;letter-spacing:.14em;color:#6b7a96;font-weight:700;text-transform:uppercase}
+.hero h2{font-size:26px;line-height:1.18;letter-spacing:-.02em;margin:10px 0 8px;font-weight:700}
+.hero p{color:#93a2ba;font-size:13.5px;line-height:1.55}
+.verdict{font-size:40px;font-weight:800;letter-spacing:-.02em;color:#ff5c70;margin:8px 0 2px}
+.score{font-size:13px;color:#93a2ba}.bar{height:6px;background:#1a2236;border-radius:3px;margin:16px 0 8px;overflow:hidden}.bar i{display:block;height:100%;width:18%;background:#ff5c70}
+.rowline{display:flex;justify-content:space-between;font-size:12.5px;color:#93a2ba;padding:7px 0;border-bottom:1px solid #161d2e}.rowline b{color:#eef2f8;font-weight:650}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #232c42;border-radius:8px;margin-top:16px;background:#0b0f17}
+.metrics div{padding:16px 20px;border-right:1px solid #1c2333}.metrics div:last-child{border:0}
+.metrics b{display:block;font-size:24px;margin-top:6px;letter-spacing:-.02em}.metrics span{font-size:12px;color:#7d8aa3}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.panel{border:1px solid #232c42;border-radius:8px;background:#0b0f17;overflow:hidden}
+.panel header{display:flex;justify-content:space-between;align-items:center;padding:15px 20px;border-bottom:1px solid #1c2333}
+.panel h3{font-size:14px;font-weight:650}.panel header span{font-size:12px;color:#448aff;font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;font-size:10.5px;letter-spacing:.12em;color:#5f6d86;text-transform:uppercase;font-weight:700;padding:10px 20px;border-bottom:1px solid #161d2e}
+td{padding:12px 20px;border-bottom:1px solid #121826;color:#c6d0e2}tr:last-child td{border:0}
+td:first-child{color:#fff;font-weight:650}.r{text-align:right}th.r{text-align:right}
+.pos{color:#20c997}.neg{color:#ff5c70}.tag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:20px;background:#2a1620;color:#ff8296}
+.theses{margin-top:16px}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}rail{flex-direction:row;align-items:center;padding:12px 16px;border-right:0;border-bottom:1px solid #1c2333}nav{display:none}main{padding:0 16px 28px}.search{display:none}.hero{grid-template-columns:minmax(0,1fr)}.hero>div{border-right:0;border-bottom:1px solid #1c2333}.metrics{grid-template-columns:1fr 1fr}.metrics div{border-bottom:1px solid #1c2333}.cols{grid-template-columns:minmax(0,1fr)}th,td{padding-left:14px;padding-right:14px}}
+</style></head><body><div class="app">
+<rail><div class="brand"><svg class="mark" viewBox="0 0 40 40"><path d="M20 4 34 30H24L20 20 16 30H6Z" fill="#448aff"/><circle cx="20" cy="26" r="3.4" fill="#20c997"/></svg><b>TRIAD</b></div>
+<nav><a class="on" href="#">Overview</a><div class="lbl">INTELLIGENCE</div><a href="#">SignalProof</a><a href="#">CrowdShift</a><a href="#">ThesisRadar</a><a href="#">Evidence</a><div class="lbl">RESEARCH</div><a href="#">Discover Traders</a><a href="#">Asset Explorer</a><a href="#">History</a><div class="lbl">PERSONAL</div><a href="#">Watchlists</a><a href="#">Alerts <span>3</span></a><a href="#">Reports</a><a href="#">Settings</a></nav></rail>
+<main><top><h1>Overview</h1><div class="search">Search traders, assets, theses</div><div class="live"><span class="dot"></span>Live data</div></top>
+<section class="hero"><div><div class="k">Second opinion</div><h2>Before you copy a call, check the crowd.</h2><p>Trader receipts, positioning and thesis evidence in one verdict. Weak sources can never carry a follow.</p></div>
+<div><div class="k">Bitcoin · BTC</div><div class="verdict">FADE</div><div class="score">Score −64 · crowded short, smart money opposite</div><div class="bar"><i></i></div><div class="rowline"><span>Net positioning</span><b>−67</b></div><div class="rowline"><span>Traders tracked</span><b>26</b></div></div>
+<div><div class="k">Why</div><div class="rowline"><span>SignalProof</span><b>Mixed sources</b></div><div class="rowline"><span>CrowdShift</span><b class="neg">Crowded</b></div><div class="rowline"><span>ThesisRadar</span><b>Split 6 / 4</b></div><div class="rowline"><span>Evidence</span><b>Verified records</b></div></div></section>
+<section class="metrics"><div><span>Crowded trades</span><b>8</b></div><div><span>Early opportunities</span><b>8</b></div><div><span>Disagreements</span><b>7</b></div><div><span>Active theses</span><b>50</b></div></section>
+<section class="cols">
+<div class="panel"><header><h3>Crowded now</h3><span>View all</span></header><table><tr><th>Asset</th><th>Side</th><th class="r">Traders</th><th class="r">Open return</th></tr>
+<tr><td>Palantir · PLTR</td><td><span class="tag">Long</span></td><td class="r">8</td><td class="r pos">+18.3%</td></tr>
+<tr><td>Shopify · SHOP</td><td><span class="tag">Long</span></td><td class="r">4</td><td class="r pos">+21.4%</td></tr>
+<tr><td>BlackBerry · BB</td><td><span class="tag">Long</span></td><td class="r">3</td><td class="r pos">+28.5%</td></tr>
+<tr><td>Palo Alto · PANW</td><td><span class="tag">Long</span></td><td class="r">8</td><td class="r pos">+10.2%</td></tr></table></div>
+<div class="panel"><header><h3>Trending</h3><span>View all</span></header><table><tr><th>Asset</th><th>Side</th><th class="r">Net</th><th class="r">Move</th></tr>
+<tr><td>Bitcoin · BTC</td><td>Short</td><td class="r neg">−67</td><td class="r">+9</td></tr>
+<tr><td>Ethereum · ETH</td><td>Short</td><td class="r neg">−24</td><td class="r">+5</td></tr>
+<tr><td>Hyperliquid · HYPE</td><td>Short</td><td class="r neg">−29</td><td class="r">+4</td></tr>
+<tr><td>NVIDIA · NVDA</td><td>Long</td><td class="r pos">+6</td><td class="r">Leaders</td></tr></table></div>
+</section>
+<section class="panel theses"><header><h3>Theses to watch</h3><span>ThesisRadar</span></header><table><tr><th>Thesis</th><th>Asset</th><th>Direction</th><th class="r">Backers</th><th class="r">Wrong if</th></tr>
+<tr><td>AI infrastructure spend keeps compounding</td><td>NVDA</td><td class="pos">Bullish</td><td class="r">12</td><td class="r">Orders slow</td></tr>
+<tr><td>Crowd short into strength gets squeezed</td><td>BTC</td><td class="pos">Bullish</td><td class="r">9</td><td class="r">ETF outflows</td></tr>
+<tr><td>Security budgets tighten next quarter</td><td>PANW</td><td class="neg">Bearish</td><td class="r">5</td><td class="r">Guidance raised</td></tr></table></section>
+</main></div></body></html>
