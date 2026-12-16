@@ -109,7 +109,8 @@ test('UI labelling system and auth distinction are present', () => {
   for (const label of ['Verified', 'Calculated', 'AI view']) {
     assert.ok(app.includes(label), label);
   }
-  assert.ok(app.includes('MCP uses OAuth rather than API keys'));
+  assert.ok(app.includes('Access keys stay on the server and never reach your browser'));
+  assert.ok(!app.includes('MCP uses OAuth'), 'technical auth detail stays off the product surface');
   // Plain product surface: no endpoints, ids, hashes or internal codes on display
   for (const clutter of ['quick ${', 'content hash', 'Centaur ID', 'supportingRecordIds', 'bundle(s) stored', 'Herfindahl']) {
     assert.ok(!app.includes(clutter), `technical clutter on display: ${clutter}`);

@@ -3,7 +3,7 @@
 // Position Intelligence with the key kept server side.
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scoreVerdict, WEIGHTS, THRESHOLDS } from './score.js';
 import { assessTrader, applyTraderLayer, bestWorstCalls, TRADER_RULE } from './trader.js';
@@ -17,7 +17,7 @@ import {
   getThesisDetail, getEvidence,
 } from './centaur.js';
 import { verifySignature, recordDelivery, webhookConfigured, webhookStatus } from './webhooks.js';
-import { securityHeaders, corsHeaders, parseAllowedOrigins, isOriginAllowed, bodyTooLarge, declaredBodyTooLarge, MAX_BODY_BYTES, isAdminRequest, featureFlags, recordAudit, auditLog } from './security.js';
+import { securityHeaders, corsHeaders, parseAllowedOrigins, isOriginAllowed, bodyTooLarge, declaredBodyTooLarge, isAdminRequest, featureFlags, recordAudit, auditLog, validateLimit } from './security.js';
 import { checkDataQuality, classifyFreshness, FRESHNESS_THRESHOLDS, METHODOLOGY_VERSION } from './provenance.js';
 import { circuitBreakerState } from './centaur.js';
 import { createSnapshotCollector, createSnapshotScheduler, createSnapshotStore, bundleMetadata } from './snapshots.js';
@@ -47,16 +47,42 @@ const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
-// Basic per IP rate limit: 120 API requests per minute.
+// Per IP rate limits. Behind a proxy every socket shares the proxy
+// address, so one bucket would throttle all visitors together and a
+// single abuser could lock everyone out. X-Forwarded-For is honoured
+// only when the operator declares a trusted proxy (Render sets the
+// header; TRIAD_TRUST_PROXY=1 in render.yaml), because the header is
+// spoofable on a direct deployment.
 const buckets = new Map();
-function rateLimited(ip) {
+const MAX_BUCKETS = 10_000;
+function clientIp(req) {
+  if (process.env.TRIAD_TRUST_PROXY === '1') {
+    const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    if (forwarded) return forwarded.slice(0, 64);
+  }
+  return req.socket.remoteAddress || 'unknown';
+}
+function rateLimited(ip, limit = 120, scope = 'api') {
   const now = Date.now();
-  const bucket = buckets.get(ip) || { count: 0, resetAt: now + 60_000 };
+  const key = `${scope}:${ip}`;
+  const bucket = buckets.get(key) || { count: 0, resetAt: now + 60_000 };
   if (now > bucket.resetAt) { bucket.count = 0; bucket.resetAt = now + 60_000; }
   bucket.count += 1;
-  buckets.set(ip, bucket);
-  return bucket.count > 120;
+  buckets.set(key, bucket);
+  if (buckets.size > MAX_BUCKETS) {
+    for (const [k, b] of buckets) if (now > b.resetAt) buckets.delete(k);
+    while (buckets.size > MAX_BUCKETS) buckets.delete(buckets.keys().next().value);
+  }
+  return bucket.count > limit;
 }
+const tooMany = (res) => {
+  res.setHeader('retry-after', '60');
+  return sendJson(res, 429, { success: false, error: { code: 'RATE_LIMITED', message: 'Too many requests. Wait a minute and try again.' } });
+};
+// Query inputs are capped before they reach upstream URLs, cache keys
+// or error messages. 64 characters covers every ticker, handle and
+// search phrase the product accepts.
+const cappedParam = (url, name, max = 64) => String(url.searchParams.get(name) || '').slice(0, max);
 
 const aiUsage = { requests: 0, grounded: 0, insufficient: 0, lastAt: null };
 function sendJson(res, status, payload) {
@@ -88,12 +114,15 @@ const publicAsset = (a) => a && ({
   assetClass: a.resolvedAssetClass || a.assetClass || null,
   ticker: a.instruments?.find((i) => i.isMain)?.ticker || a.symbol,
 });
+// Upstream URLs become links in the UI. HTTPS only, so a javascript:
+// or data: URL in a trader record can never become a clickable link.
+const httpsOnly = (url) => (typeof url === 'string' && /^https:\/\//.test(url) ? url : null);
 const publicTrader = (t) => t && ({
   id: t.id, name: t.name, slug: t.slug || null,
   handle: t.source?.handle || null,
   platform: t.source?.platform || null,
   audienceCount: t.source?.audienceCount ?? null,
-  profileUrl: t.source?.profileUrl || null,
+  profileUrl: httpsOnly(t.source?.profileUrl),
 });
 
 async function boardPayload() {
@@ -154,7 +183,7 @@ async function traderLayerPayload(traderQuery) {
   const shapeCall = (c) => ({
     ...c,
     asset: publicAsset(assets.get(c.assetId)) || { id: c.assetId, name: `Asset ${c.assetId}`, symbol: '', ticker: '' },
-    sourceUrl: c.sourceUrl || trader.source?.profileUrl || null,
+    sourceUrl: httpsOnly(c.sourceUrl) || httpsOnly(trader.source?.profileUrl),
   });
   const tickerOf = (assetId) => publicAsset(assets.get(assetId)) || { ticker: null, name: null };
   return {
@@ -167,7 +196,7 @@ async function traderLayerPayload(traderQuery) {
       handle: trader.source?.handle || null,
       displayName: trader.source?.displayName || null,
       sourceIdentityId: trader.source?.sourceIdentityId || null,
-      profileUrl: trader.source?.profileUrl || null,
+      profileUrl: httpsOnly(trader.source?.profileUrl),
       audienceCount: trader.source?.audienceCount ?? null,
       verifiedOwnership: typeof trader.verifiedOwnership === 'boolean'
         ? trader.verifiedOwnership
@@ -248,7 +277,8 @@ async function verdictPayload(query, traderQuery) {
     mustBeTrue: t.mustBeTrue, wrongIf: t.wrongIf,
     backers: [...new Set((t.latestSupport || []).map((s) => s.traderId))].slice(0, 3).map(nameOf),
   });
-  const sortedTheses = [...(theses || [])].sort((a, b) => (b.importance || 0) - (a.importance || 0));
+  const sortedTheses = [...new Map((theses || []).map((t) => [t.id ?? Symbol(), t])).values()]
+    .sort((a, b) => (b.importance || 0) - (a.importance || 0));
 
   return {
     mode: mode(),
@@ -338,7 +368,8 @@ async function thesisRows() {
   const assets = await getAssetsByIds(assetIds);
   const traderIds = theses.flatMap((t) => (t.latestSupport || []).map((x) => x.traderId));
   const traders = await getTradersByIds(traderIds);
-  return theses.map((t) => ({
+  const uniqueTheses = [...new Map(theses.map((t) => [t.id ?? Symbol(), t])).values()];
+  return uniqueTheses.map((t) => ({
     id: t.id, side: t.side, title: t.title, statement: t.statement,
     category: t.category, horizon: t.horizon, status: t.status,
     importance: t.importance, backerCount: t.backerCount,
@@ -435,6 +466,7 @@ async function overviewPayload() {
       earlyCount: board.early.length,
       disagreementCount: disagreement.length,
       provenTraders: discover.traders.filter((t) => t.label === 'Proven').length,
+      provenTradersBasis: 'proven among the traders shown in this read, not the full tracked universe',
       trackedTradersShown: discover.traders.length,
       thesesShown: theses ? theses.length : 0,
     },
@@ -456,7 +488,12 @@ async function overviewPayload() {
 async function assetsPayload(query) {
   const [assets, signals] = await Promise.all([listAssets(query || ''), getSignals()]);
   const statsMap = await getAssetStatsMany(assets.map((a) => a.id));
-  const thesesList = await Promise.all(assets.map((a) => getTheses(a.id)));
+  // Bounded fan-out: one asset list must not fire fifty simultaneous
+  // upstream thesis reads on a cold cache.
+  const thesesList = [];
+  for (let i = 0; i < assets.length; i += 10) {
+    thesesList.push(...await Promise.all(assets.slice(i, i + 10).map((a) => getTheses(a.id))));
+  }
   const rows = assets.map((a, i) => {
     const stats = statsMap.get(a.id) || null;
     const verdict = scoreVerdict(verdictInput(signals, a.id, { assetStats: stats, theses: thesesList[i] || [] }));
@@ -491,7 +528,7 @@ async function searchPayload(query) {
     assets: assets.assets.slice(0, 6),
     traders: discover.traders.slice(0, 6),
     theses: (theses || []).filter((t) =>
-      t.title.toLowerCase().includes(lower) || (t.assetTicker || '').toLowerCase() === lower).slice(0, 6),
+      String(t.title || '').toLowerCase().includes(lower) || (t.assetTicker || '').toLowerCase() === lower).slice(0, 6),
   };
 }
 
@@ -565,7 +602,7 @@ async function thesisDetailPayload(id) {
     contextNote: detail.contextNote ? {
       text: detail.contextNote.text, checkedAt: detail.contextNote.checkedAt || null,
       citations: (detail.contextNote.citations || []).map((c) => ({
-        title: c.title, url: /^https:\/\//.test(c.url || '') ? c.url : null,
+        title: c.title, url: httpsOnly(c.url),
         publishedOn: c.publishedOn || null,
       })),
     } : null,
@@ -588,7 +625,6 @@ async function evidencePayload(traderQuery, assetQuery) {
   const [traders, assets] = await Promise.all([getTradersByIds(traderIds), getAssetsByIds(assetIds)]);
   const traderName = (id) => publicTrader(traders.get(id)) || { id, name: `Trader ${id}` };
   const assetName = (id) => publicAsset(assets.get(id)) || { id, name: `Asset ${id}`, ticker: '' };
-  const httpsOnly = (url) => (/^https:\/\//.test(url || '') ? url : null);
   return {
     mode: mode(),
     generatedAt: new Date().toISOString(),
@@ -643,7 +679,13 @@ export function createAppServer(options = {}) {
   const snapshotCollector = options.snapshotCollector || defaultSnapshotCollector;
   const snapshotScheduler = options.snapshotScheduler || defaultSnapshotScheduler;
   return createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://localhost');
+    let url;
+    try {
+      url = new URL(req.url, 'http://localhost');
+    } catch {
+      res.writeHead(400, { 'content-type': 'text/plain' });
+      return res.end('Bad request');
+    }
     const path = url.pathname;
     try {
       for (const [k, v] of Object.entries(securityHeaders())) res.setHeader(k, v);
@@ -657,6 +699,7 @@ export function createAppServer(options = {}) {
         return sendJson(res, 413, { success: false, error: { code: 'TOO_LARGE', message: 'Request body too large.' } });
       }
       if (path === '/api/webhooks/centaur' && req.method === 'POST') {
+        if (rateLimited(clientIp(req), 60, 'webhook')) return tooMany(res);
         if (!webhookConfigured()) {
           return sendJson(res, 503, { success: false, error: { code: 'WEBHOOK_NOT_CONFIGURED', message: 'Webhook receiver is built but not configured. Register an endpoint in Centaur, then set CENTAUR_WEBHOOK_SECRET on the server.' } });
         }
@@ -675,13 +718,22 @@ export function createAppServer(options = {}) {
         try { envelope = JSON.parse(raw.toString() || '{}'); } catch {
           return sendJson(res, 400, { success: false, error: { code: 'BAD_JSON', message: 'Webhook body was not JSON.' } });
         }
-        const { duplicate } = recordDelivery(envelope);
+        const { duplicate } = recordDelivery(envelope, raw);
         recordAudit({ action: 'webhook.centaur', actor: 'centaur', outcome: duplicate ? 'duplicate' : 'accepted' });
         return sendJson(res, 200, { success: true, data: { received: true, duplicate } });
       }
       if (path.startsWith('/api/')) {
-        if (rateLimited(req.socket.remoteAddress || 'unknown')) {
-          return sendJson(res, 429, { success: false, error: { code: 'RATE_LIMITED', message: 'Too many requests. Wait a minute and try again.' } });
+        const ip = clientIp(req);
+        if (rateLimited(ip)) return tooMany(res);
+        // Operator routes get a tighter bucket so token guessing and
+        // capture spam are throttled well below the public limit.
+        if (path.startsWith('/api/admin/') && rateLimited(ip, 20, 'admin')) return tooMany(res);
+        // Read-only API: GET everywhere except the three POST routes
+        // handled explicitly (webhook above, capture, AI question).
+        const postAllowed = path === '/api/admin/snapshots/capture' || path === '/api/ai';
+        if (req.method !== 'GET' && !(req.method === 'POST' && postAllowed)) {
+          res.setHeader('allow', postAllowed ? 'GET, POST' : 'GET');
+          return sendJson(res, 405, { success: false, error: { code: 'METHOD_NOT_ALLOWED', message: 'This route is read only.' } });
         }
         if (path === '/api/health') {
           const snapshots = await snapshotCollector.ensureLoaded();
@@ -695,8 +747,15 @@ export function createAppServer(options = {}) {
             recordAudit({ action: 'admin.snapshots.capture', actor: 'anonymous', outcome: 'denied' });
             return sendJson(res, 401, { success: false, error: { code: 'ADMIN_UNAUTHORIZED', message: 'Manual snapshot capture requires the operator token. Set TRIAD_ADMIN_TOKEN on the server and send it as x-triad-admin-token.' } });
           }
-          // Drain any small body so the connection stays clean.
-          for await (const chunk of req) { if (bodyTooLarge(chunk.length)) break; }
+          // Drain any small body so the connection stays clean. The
+          // cap is cumulative: chunked encoding must not bypass it.
+          let drained = 0;
+          for await (const chunk of req) {
+            drained += chunk.length;
+            if (bodyTooLarge(drained)) {
+              return sendJson(res, 413, { success: false, error: { code: 'TOO_LARGE', message: 'Request body too large.' } });
+            }
+          }
           const result = await snapshotCollector.capture('manual');
           recordAudit({
             action: 'admin.snapshots.capture', actor: 'operator',
@@ -719,7 +778,10 @@ export function createAppServer(options = {}) {
           }
           return sendJson(res, 200, { success: true, data: {
             mode: mode(),
-            snapshots: snapshotCollector.list({ mode: modeFilter, limit: url.searchParams.get('limit') || 100 }),
+            snapshots: snapshotCollector.list({
+              mode: modeFilter,
+              limit: validateLimit(url.searchParams.get('limit'), { defaultLimit: 100, max: 1000 }).value ?? 100,
+            }),
             status: snapshotCollector.status(),
             scheduler: snapshotScheduler.status(),
             note: 'Timestamped bundles of the six Position Intelligence views plus theses and asset stats. Live bundles are verified source data as retrieved. Sample bundles are demo data, labelled, never mixed into live history or compare.',
@@ -727,7 +789,7 @@ export function createAppServer(options = {}) {
         }
         if (path === '/api/snapshots/compare') {
           await snapshotCollector.ensureLoaded();
-          const asset = url.searchParams.get('asset') || '';
+          const asset = cappedParam(url, 'asset');
           if (!asset.trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass an asset like ?asset=BTC.' } });
           const modeFilter = url.searchParams.get('mode') || null;
           if (modeFilter && !['live', 'sample'].includes(modeFilter)) {
@@ -737,7 +799,12 @@ export function createAppServer(options = {}) {
         }
         if (path.startsWith('/api/snapshots/')) {
           await snapshotCollector.ensureLoaded();
-          const idOrTimestamp = decodeURIComponent(path.slice('/api/snapshots/'.length));
+          let idOrTimestamp;
+          try {
+            idOrTimestamp = decodeURIComponent(path.slice('/api/snapshots/'.length)).slice(0, 128);
+          } catch {
+            return sendJson(res, 400, { success: false, error: { code: 'BAD_ID', message: 'Snapshot id was not valid text. List bundles at /api/snapshots.' } });
+          }
           const bundle = snapshotCollector.get(idOrTimestamp);
           if (!bundle) {
             return sendJson(res, 404, { success: false, error: { code: 'SNAPSHOT_NOT_FOUND', message: `No snapshot bundle matched "${idOrTimestamp}". List bundles at /api/snapshots.` } });
@@ -773,17 +840,17 @@ export function createAppServer(options = {}) {
           return sendJson(res, 200, { success: true, data: await boardPayload() });
         }
         if (path === '/api/verdict') {
-          const q = url.searchParams.get('q') || url.searchParams.get('ticker') || '';
+          const q = cappedParam(url, 'q') || cappedParam(url, 'ticker');
           if (!q.trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass a ticker like ?q=BTC.' } });
-          const data = await verdictPayload(q, url.searchParams.get('trader') || '');
+          const data = await verdictPayload(q, cappedParam(url, 'trader'));
           if (!data) return sendJson(res, 404, { success: false, error: { code: 'ASSET_NOT_FOUND', message: `No asset matched "${q}". Try BTC, ETH, NVDA or TSLA.` } });
           return sendJson(res, 200, { success: true, data });
         }
         if (path === '/api/traders') {
-          return sendJson(res, 200, { success: true, data: await tradersPayload(url.searchParams.get('q') || '') });
+          return sendJson(res, 200, { success: true, data: await tradersPayload(cappedParam(url, 'q')) });
         }
         if (path === '/api/trader') {
-          const tq = url.searchParams.get('q') || '';
+          const tq = cappedParam(url, 'q');
           if (!tq.trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: mode() === 'sample' ? 'Pass a trader name or handle like ?q=basispoint.' : 'Pass a tracked trader name or handle.' } });
           const layer = await traderLayerPayload(tq);
           if (!layer || layer.notFound) return sendJson(res, 404, { success: false, error: { code: 'TRADER_NOT_FOUND', message: `No tracked trader matched "${tq}".` } });
@@ -798,56 +865,59 @@ export function createAppServer(options = {}) {
           return sendJson(res, 200, { success: true, data: ov });
         }
         if (path === '/api/assets') {
-          return sendJson(res, 200, { success: true, data: await assetsPayload(url.searchParams.get('q') || '') });
+          return sendJson(res, 200, { success: true, data: await assetsPayload(cappedParam(url, 'q')) });
         }
         if (path === '/api/asset') {
-          const q = url.searchParams.get('q') || '';
+          const q = cappedParam(url, 'q');
           if (!q.trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass a ticker like ?q=BTC.' } });
-          const data = await verdictPayload(q, url.searchParams.get('trader') || '');
+          const data = await verdictPayload(q, cappedParam(url, 'trader'));
           if (!data) return sendJson(res, 404, { success: false, error: { code: 'ASSET_NOT_FOUND', message: `No asset matched "${q}".` } });
           return sendJson(res, 200, { success: true, data });
         }
         if (path === '/api/discover') {
-          return sendJson(res, 200, { success: true, data: await discoverPayload(url.searchParams.get('q') || '', url.searchParams.get('sort') || 'skill') });
+          return sendJson(res, 200, { success: true, data: await discoverPayload(cappedParam(url, 'q'), cappedParam(url, 'sort', 16) || 'skill') });
         }
         if (path === '/api/compare') {
-          const names = (url.searchParams.get('traders') || '').split(',').map((x) => x.trim()).filter(Boolean);
+          const names = cappedParam(url, 'traders', 320).split(',').map((x) => x.trim().slice(0, 64)).filter(Boolean);
           if (names.length < 2) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: mode() === 'sample' ? 'Pass at least two traders like ?traders=northpeakdesk,basispoint.' : 'Pass at least two tracked traders, comma separated.' } });
           return sendJson(res, 200, { success: true, data: await comparePayload(names) });
         }
         if (path === '/api/theses') {
           const rows = await thesisRows();
           if (rows === null) return sendJson(res, 200, { success: true, data: { mode: mode(), theses: [], thesesAvailable: false } });
-          const side = url.searchParams.get('side') || '';
-          const asset = (url.searchParams.get('asset') || '').toUpperCase();
-          const q = (url.searchParams.get('q') || '').toLowerCase();
+          const side = cappedParam(url, 'side', 16);
+          const asset = cappedParam(url, 'asset').toUpperCase();
+          const q = cappedParam(url, 'q').toLowerCase();
           const filtered = rows.filter((t) =>
             (!side || t.side === side) &&
             (!asset || t.assetTicker === asset) &&
-            (!q || t.title.toLowerCase().includes(q) || (t.statement || '').toLowerCase().includes(q)));
+            (!q || String(t.title || '').toLowerCase().includes(q) || (t.statement || '').toLowerCase().includes(q)));
           return sendJson(res, 200, { success: true, data: { mode: mode(), theses: filtered, thesesAvailable: true } });
         }
         if (path === '/api/thesis') {
           const id = url.searchParams.get('id') || '';
-          if (!/^\d+$/.test(id)) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass a thesis id like ?id=123.' } });
+          if (!/^\d{1,15}$/.test(id)) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass a thesis id like ?id=123.' } });
           const data = await thesisDetailPayload(id);
           if (!data) return sendJson(res, 404, { success: false, error: { code: 'THESIS_NOT_FOUND', message: `No thesis matched id ${id}.` } });
           return sendJson(res, 200, { success: true, data });
         }
         if (path === '/api/evidence-explorer') {
-          const data = await evidencePayload(url.searchParams.get('trader') || '', url.searchParams.get('asset') || '');
+          const data = await evidencePayload(cappedParam(url, 'trader'), cappedParam(url, 'asset'));
           return sendJson(res, 200, { success: true, data });
         }
         if (path === '/api/webhook-status') {
           return sendJson(res, 200, { success: true, data: { mode: mode(), ...webhookStatus() } });
         }
         if (path === '/api/search') {
-          return sendJson(res, 200, { success: true, data: await searchPayload(url.searchParams.get('q') || '') });
+          return sendJson(res, 200, { success: true, data: await searchPayload(cappedParam(url, 'q')) });
         }
         if (path === '/api/intelligence' || path === '/api/report') {
-          const type = url.searchParams.get('type') || 'combined';
-          const q = url.searchParams.get('q') || 'BTC';
-          const traderQuery = url.searchParams.get('trader') || '';
+          const type = cappedParam(url, 'type', 16) || 'combined';
+          if (!['combined', 'asset', 'positioning', 'thesis', 'trader'].includes(type)) {
+            return sendJson(res, 400, { success: false, error: { code: 'BAD_TYPE', message: 'Report type must be combined, asset, positioning, thesis or trader.' } });
+          }
+          const q = cappedParam(url, 'q') || 'BTC';
+          const traderQuery = cappedParam(url, 'trader');
           const verdict = type === 'trader' ? null : await verdictPayload(q, traderQuery);
           if (type !== 'trader' && !verdict) return sendJson(res, 404, { success: false, error: { code: 'ASSET_NOT_FOUND', message: `No asset matched "${q}".` } });
           const trader = traderQuery ? await traderLayerPayload(traderQuery) : (verdict?.traderLayer || null);
@@ -855,7 +925,7 @@ export function createAppServer(options = {}) {
           return sendJson(res, 200, { success: true, data: { mode: mode(), report, verdict } });
         }
         if (path === '/api/ai') {
-          let question = url.searchParams.get('q') || '';
+          let question = String(url.searchParams.get('q') || '').slice(0, 2001);
           if (req.method === 'POST') {
             const chunks = [];
             let size = 0;
@@ -930,9 +1000,21 @@ export function createAppServer(options = {}) {
         });
         return res.end(body);
       }
-      const file = path === '/' || !extname(path) ? 'index.html' : normalize(path).replace(/^\/+/, '');
-      if (file.includes('..')) { res.writeHead(400); return res.end('Bad request'); }
-      const body = await readFile(join(PUBLIC_DIR, file));
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        res.setHeader('allow', 'GET, HEAD');
+        res.writeHead(405, { 'content-type': 'text/plain' });
+        return res.end('Method not allowed');
+      }
+      let decodedPath = path;
+      try { decodedPath = decodeURIComponent(path); } catch { /* keep raw path */ }
+      const file = decodedPath === '/' || !extname(decodedPath)
+        ? 'index.html'
+        : normalize(decodedPath).replace(/^\/+/, '');
+      const fullPath = resolve(join(PUBLIC_DIR, file));
+      if (!fullPath.startsWith(resolve(PUBLIC_DIR) + sep)) {
+        res.writeHead(400); return res.end('Bad request');
+      }
+      const body = await readFile(fullPath);
       res.writeHead(200, {
         'content-type': MIME[extname(file)] || 'application/octet-stream',
         'cache-control': file === 'index.html' ? 'no-cache' : 'public, max-age=300',

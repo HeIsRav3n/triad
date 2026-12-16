@@ -49,8 +49,9 @@ export const TRADER_RULE = {
 export function assessTrader(stats) {
   const perf = stats?.summary?.timeBasedPerformances || {};
   const d30 = perf['30D'] || {};
-  const n = num(d30.coverage?.scoredPositionsCount) ?? num(d30.positionsCount) ?? 0;
-  const winRate = num(d30.winRatePercentage);
+  const n = Math.max(0, num(d30.coverage?.scoredPositionsCount) ?? num(d30.positionsCount) ?? 0);
+  const rawWinRate = num(d30.winRatePercentage);
+  const winRate = rawWinRate === null ? null : clamp(rawWinRate, 0, 100);
   const median = num(d30.medianReturnPercentage);
   const average = num(d30.averageReturnPercentage);
   const sharpe = num(d30.sharpeRatio);
@@ -82,6 +83,10 @@ export function assessTrader(stats) {
     label,
     skillScore,
     sampleSize: n,
+    // Denominators, named: scored calls behind the win rate, total
+    // positions in the window, and the scored share when reported.
+    positionsCount: num(d30.positionsCount),
+    coverageRatio: num(d30.coverage?.ratio),
     confidence: Math.round(confidence * 100) / 100,
     adjustedWinRate,
     adjustedMedian,
@@ -154,12 +159,20 @@ export function applyTraderLayer(verdict, assessment) {
 // Positions carry no per call source link, so sourceUrl stays null here
 // and the server attaches the trader profile link where one exists.
 export function bestWorstCalls(positions) {
+  const seenIds = new Set();
   const scored = (positions || [])
+    .filter((p) => {
+      if (p?.id === null || p?.id === undefined) return true;
+      if (seenIds.has(p.id)) return false;
+      seenIds.add(p.id);
+      return true;
+    })
     .map((p) => ({
       id: p.id,
       assetId: p.assetId,
       direction: p.direction,
       openAt: p.openAt,
+      closeAt: p.closeAt || p.closedAt || p.endAt || null,
       return30d: num(p.timeBasedPerformances?.['30D']?.returnPercentage),
       return7d: num(p.timeBasedPerformances?.['7D']?.returnPercentage),
       return1d: num(p.timeBasedPerformances?.['1D']?.returnPercentage),
@@ -173,5 +186,10 @@ export function bestWorstCalls(positions) {
     // as both best and worst.
     worst: scored.slice(3).slice(-3).reverse(),
     scoredCount: scored.length,
+    retrievedCount: (positions || []).length,
+    // Fixed-window return from open, not a realised exit return: a
+    // call still open, or closed before day 30, carries the same
+    // 30 day mark. Best and worst are within retrieved positions.
+    basis: '30 day fixed window return from open among retrieved positions, not realised exit returns',
   };
 }

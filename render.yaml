@@ -3,7 +3,9 @@ services:
     name: triad
     runtime: node
     plan: free
-    buildCommand: echo "no dependencies to install"
+    # Installs the single declared dependency (@neondatabase/serverless,
+    # the Neon driver). The app itself has no other dependencies.
+    buildCommand: npm ci --omit=dev --no-audit --no-fund
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
@@ -21,3 +23,13 @@ services:
         sync: false
       - key: TRIAD_AUTH_ENABLED
         value: "0"
+      # Operator token for /api/admin/* (at least 16 characters).
+      - key: TRIAD_ADMIN_TOKEN
+        sync: false
+      # Set after registering the Centaur webhook endpoint.
+      - key: CENTAUR_WEBHOOK_SECRET
+        sync: false
+      # Render terminates TLS and sets X-Forwarded-For; trust it for
+      # per visitor rate limiting.
+      - key: TRIAD_TRUST_PROXY
+        value: "1"

@@ -84,3 +84,43 @@ export function deriveAlerts(state, overview, now = new Date().toISOString()) {
 export function markAlertsRead(state) {
   return { ...state, alerts: state.alerts.map((a) => ({ ...a, read: true })) };
 }
+
+// Validate persisted state from this device. Older or damaged saved
+// data must never break the app: anything malformed falls back to a
+// clean default while well formed lists and alerts are kept.
+export function sanitizeState(raw) {
+  const base = emptyState();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+  const lists = Array.isArray(raw.watchlists)
+    ? raw.watchlists
+        .filter((w) => w && typeof w === 'object' && Array.isArray(w.items))
+        .map((w, i) => ({
+          id: String(w.id || `list-${i + 1}`),
+          name: String(w.name || 'Watchlist').slice(0, 80),
+          items: w.items
+            .filter((item) => item && typeof item === 'object' && item.key !== undefined)
+            .map((item) => ({
+              kind: ['asset', 'trader', 'thesis'].includes(item.kind) ? item.kind : 'asset',
+              key: String(item.key),
+              label: String(item.label || item.key).slice(0, 120),
+            })),
+        }))
+    : [];
+  const alerts = Array.isArray(raw.alerts)
+    ? raw.alerts.filter((a) => a && typeof a === 'object' && a.id && a.title)
+        .map((a) => ({ ...a, read: Boolean(a.read), at: String(a.at || ''), href: String(a.href || '#/alerts') }))
+    : [];
+  const prefs = raw.alertPrefs && typeof raw.alertPrefs === 'object' ? raw.alertPrefs : {};
+  const poll = Number(raw.settings?.pollSeconds);
+  return {
+    watchlists: lists.length ? lists : base.watchlists,
+    alerts,
+    alertPrefs: {
+      crowded: prefs.crowded !== false,
+      disagreement: prefs.disagreement !== false,
+      verdict: prefs.verdict !== false,
+      thesis: prefs.thesis !== false,
+    },
+    settings: { pollSeconds: Number.isFinite(poll) ? Math.max(30, poll) : 120 },
+  };
+}

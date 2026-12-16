@@ -8,7 +8,7 @@ Powered by Centaur. Built for the Centaur Builder Challenge.
 
 - **Live app: https://triad-0sho.onrender.com** — mode live, health ok, verified 2026-12-16. This live link is the submission route; the GitHub repository is private.
 - Demo video: _placeholder, add the 90 second recording link here after recording._
-- Tests: 134/134 passing with `npm test`. Evidence: `npm run evidence`. AI evaluation: `node scripts/ai-eval.js` 20/20.
+- Tests: 167/167 passing with `npm test`. Evidence: `npm run evidence`. AI evaluation: `node scripts/ai-eval.js` 20/20.
 - Live Centaur reads verified 2026-12-16 through a secure connector: signals, theses, assets, traders, rankings and feed returned 200. Leaders book rejects a limit parameter, caught live and handled in code.
 - Who pays: active traders and alpha groups pay for a second opinion before copying, and trading products embed the verdict layer. Pricing is a roadmap hypothesis, not a claim.
 

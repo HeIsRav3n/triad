@@ -13,9 +13,28 @@
 // live mode; errors stay honest and typed.
 import { SAMPLE_ASSETS, SAMPLE_TRADERS, SAMPLE_THESES, SAMPLE_STATS, SAMPLE_TRADER_STATS, SAMPLE_POSITIONS, SAMPLE_FEED, SAMPLE_EVENTS, SAMPLE_MESSAGES, sampleSignals } from './sample.js';
 
-const BASE = process.env.CENTAUR_API_BASE || 'https://api.centaur.io/v2';
+// The API key is sent on every request, so the base must be HTTPS
+// (plain HTTP only for a local stub). A misconfigured base falls back
+// to the documented default instead of leaking the key in clear text.
+function resolveBase(raw) {
+  const fallback = 'https://api.centaur.io/v2';
+  if (!raw) return fallback;
+  try {
+    const url = new URL(raw);
+    const local = ['localhost', '127.0.0.1', '::1'].includes(url.hostname);
+    if (url.protocol === 'https:' || (url.protocol === 'http:' && local)) {
+      return raw.replace(/\/$/, '');
+    }
+  } catch { /* fall through */ }
+  console.warn('[centaur] CENTAUR_API_BASE is not an HTTPS URL; using the documented default base.');
+  return fallback;
+}
+const BASE = resolveBase(process.env.CENTAUR_API_BASE);
 const CACHE_MS = 60_000;
+const MAX_CACHE_ENTRIES = 500;
+const MAX_UPSTREAM_BODY_BYTES = 5_000_000;
 const cache = new Map();
+const inFlight = new Map();
 
 export const RESILIENCE_DEFAULTS = Object.freeze({
   maxAttempts: 3,          // total attempts per request, first try included
@@ -181,10 +200,29 @@ async function liveGetOnce(path, fetchImpl) {
       { retryable: true });
   }
   let body = null;
-  try { body = await res.json(); } catch { /* handled below */ }
+  try {
+    if (typeof res.text === 'function') {
+      const text = await res.text();
+      if (text.length > MAX_UPSTREAM_BODY_BYTES) {
+        throw new UpstreamError(502, 'UPSTREAM_TOO_LARGE',
+          'Centaur API returned an unexpectedly large response.', { retryable: false });
+      }
+      body = text ? JSON.parse(text) : null;
+    } else {
+      body = await res.json();
+    }
+  } catch (err) {
+    if (err instanceof UpstreamError) throw err;
+    /* unparseable body handled below */
+  }
   if (!res.ok || !body?.success) {
-    const code = body?.error?.code || `HTTP_${res.status}`;
-    const message = body?.error?.message || 'Centaur API returned an error.';
+    // Upstream error text is relayed to API clients, so it is capped
+    // and stripped of control characters; the code must look like a
+    // code, not arbitrary upstream content.
+    const rawCode = String(body?.error?.code || '');
+    const code = /^[A-Z0-9_]{1,64}$/.test(rawCode) ? rawCode : `HTTP_${res.status}`;
+    const message = String(body?.error?.message || 'Centaur API returned an error.')
+      .replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 200);
     // Surface quota and auth problems honestly, never fall back to sample.
     const status = res.status === 429 ? 429 : 502;
     throw new UpstreamError(status, code, message, {
@@ -202,6 +240,22 @@ async function liveGetOnce(path, fetchImpl) {
 export async function centaurGet(path, options = {}) {
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
+  if (hit) cache.delete(path); // expired entries never accumulate
+  // Single flight per path: concurrent readers share one upstream
+  // request instead of stampeding Centaur quota on a cold cache.
+  // Test injections bypass sharing so each fake stays isolated.
+  if (!options.fetchImpl && inFlight.has(path)) return inFlight.get(path);
+  const run = centaurGetUncached(path, options);
+  if (!options.fetchImpl) {
+    inFlight.set(path, run);
+    run.catch(() => {}).finally(() => {
+      if (inFlight.get(path) === run) inFlight.delete(path);
+    });
+  }
+  return run;
+}
+
+async function centaurGetUncached(path, options = {}) {
   const fetchImpl = options.fetchImpl || fetch;
   const now = options.now || Date.now;
   const { probe } = breakerGate(now());
@@ -210,6 +264,9 @@ export async function centaurGet(path, options = {}) {
     try {
       const data = await liveGetOnce(path, fetchImpl);
       cache.set(path, { at: Date.now(), data });
+      // Bounded cache: arbitrary search terms must not grow memory
+      // without limit. Oldest entries leave first.
+      while (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
       breakerOnSuccess();
       return data;
     } catch (err) {
@@ -218,6 +275,12 @@ export async function centaurGet(path, options = {}) {
       if (!err.retryable) {
         breakerOnNonTransientFailure(probe);
         throw err;
+      }
+      // A Retry-After longer than the cap is an instruction to wait,
+      // not to retry early: fail honestly with the wait attached.
+      if (err.retryAfterMs !== null && err.retryAfterMs !== undefined
+        && err.retryAfterMs > resilience.retryAfterCapMs) {
+        break;
       }
       if (attempt < resilience.maxAttempts) {
         await sleep(computeBackoffDelayMs(attempt, {
@@ -287,10 +350,16 @@ export async function resolveAsset(query) {
   const results = data?.results || [];
   if (!results.length) return null;
   const upper = q.toUpperCase();
+  const lower = q.toLowerCase();
+  // Exact identity only, or a single unambiguous hit. Returning the
+  // first fuzzy search result would present a verdict for a different
+  // asset than the one asked about.
   return (
     results.find((a) => (a.symbol || '').toUpperCase() === upper) ||
     results.find((a) => (a.instruments || []).some((i) => (i.ticker || '').toUpperCase() === upper)) ||
-    results[0]
+    results.find((a) => (a.slug || '').toLowerCase() === lower) ||
+    results.find((a) => (a.name || '').toLowerCase() === lower) ||
+    (results.length === 1 ? results[0] : null)
   );
 }
 
@@ -369,8 +438,8 @@ export async function resolveTrader(query) {
   return (
     results.find((t) => (t.source?.handle || '').toLowerCase() === lower) ||
     results.find((t) => (t.slug || '').toLowerCase() === lower) ||
-    results.find((t) => t.name.toLowerCase() === lower) ||
-    results[0]
+    results.find((t) => (t.name || '').toLowerCase() === lower) ||
+    (results.length === 1 ? results[0] : null)
   );
 }
 
@@ -400,7 +469,7 @@ export async function getTraderRanking(traderId) {
     const data = await liveGet('/traders/rankings?metric=win_rate&timeBasedPerformanceWindow=30D&minPositions=20&limit=50');
     const rows = data?.results || data?.rankings || [];
     const index = rows.findIndex((r) => (r.traderId ?? r.trader?.id) === traderId);
-    return index >= 0 ? { rank: index + 1, of: rows.length, metric: 'win_rate', window: '30D' } : null;
+    return index >= 0 ? { rank: index + 1, of: rows.length, metric: 'win_rate', window: '30D', basis: `rank within the ${rows.length} traders returned by the rankings read (win rate, 30D, at least 20 positions), not the full tracked universe` } : null;
   } catch {
     return null;
   }
@@ -505,11 +574,16 @@ export async function getThesisDetail(thesisId) {
   }
 }
 
+// Decode entities BEFORE stripping tags, otherwise encoded markup
+// such as &lt;script&gt; decodes back into live-looking tags after
+// the strip. Any angle brackets left at the end are removed too:
+// evidence text is plain text, never markup.
 const stripHtml = (text) => String(text || '')
-  .replace(/<br\s*\/?>/gi, ' ')
-  .replace(/<[^>]*>/g, '')
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/<br\s*\/?>/gi, ' ')
+  .replace(/<[^>]*>/g, '')
+  .replace(/[<>]/g, '')
   .replace(/\s+/g, ' ').trim();
 
 export async function getEvidence({ traderId = null, assetId = null, limit = 12 } = {}) {
@@ -549,13 +623,16 @@ export async function getEvidence({ traderId = null, assetId = null, limit = 12 
     throw new UpstreamError(502, first?.code || 'UPSTREAM', first?.message || 'Centaur evidence unavailable.');
   }
   // Source text is untrusted stored HTML on some platforms. Strip tags
-  // server side, the UI escapes again before display.
-  for (const group of out.feed || []) {
-    if (group.source) group.source = { ...group.source, text: stripHtml(group.source.text) };
-  }
-  for (const message of out.messages || []) {
+  // server side, the UI escapes again before display. Copies are made
+  // first: the raw rows live in the shared response cache and must
+  // not be mutated for other readers.
+  out.feed = (out.feed || []).map((group) => (group.source
+    ? { ...group, source: { ...group.source, text: stripHtml(group.source.text) } }
+    : group));
+  out.messages = (out.messages || []).map((message) => {
     const preview = message.source?.preview;
-    if (preview) preview.text = stripHtml(preview.text);
-  }
+    if (!preview) return message;
+    return { ...message, source: { ...message.source, preview: { ...preview, text: stripHtml(preview.text) } } };
+  });
   return out;
 }

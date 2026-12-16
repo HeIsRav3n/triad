@@ -85,7 +85,9 @@ export function identityAttribution(identity = {}) {
     handle: t.handle || null,
     displayName: t.displayName || null,
     sourceIdentityId: t.sourceIdentityId || null,
-    profileUrl: t.profileUrl || null,
+    // Only HTTPS profile links are carried through: a javascript: or
+    // data: URL from an upstream record must never become a link.
+    profileUrl: typeof t.profileUrl === 'string' && /^https:\/\//.test(t.profileUrl) ? t.profileUrl : null,
     audienceCount: num(t.audienceCount),
     verifiedOwnership: explicitVerified,
     verifiedOwnershipLabel: explicitVerified === true
@@ -152,11 +154,14 @@ export function traderDna(input = {}) {
       row.positionsCount += 1;
       counts.set(ticker, row);
     }
+    const counted = [...counts.values()].reduce((a, r) => a + r.positionsCount, 0);
     preferredAssets = [...counts.values()]
-      .map((r) => ({ ...r, sharePercentage: round1((r.positionsCount / positions.length) * 100) }))
+      .map((r) => ({ ...r, sharePercentage: round1((r.positionsCount / counted) * 100) }))
       .sort((a, b) => b.positionsCount - a.positionsCount)
       .slice(0, 5);
-    preferredBasis = `counts among ${positions.length} retrieved positions only`;
+    preferredBasis = counted === positions.length
+      ? `counts among ${positions.length} retrieved positions only`
+      : `counts among ${counted} retrieved positions with an asset named, of ${positions.length} retrieved`;
   }
   if (!preferredAssets.length) {
     insufficient.push('Preferred assets: no asset focus and no retrieved positions in the record.');
@@ -244,12 +249,15 @@ export function traderDna(input = {}) {
       if (ticker) counts.set(ticker, (counts.get(ticker) || 0) + 1);
     }
     if (counts.size) {
-      const shares = [...counts.values()].map((c) => c / positions.length);
+      const counted = [...counts.values()].reduce((a, c) => a + c, 0);
+      const shares = [...counts.values()].map((c) => c / counted);
       concentration = {
         hhi: round2(shares.reduce((a, s) => a + s * s, 0)),
         topSharePercentage: round1(Math.max(...shares) * 100),
         assetCount: counts.size,
-        basis: `position counts among ${positions.length} retrieved positions`,
+        basis: counted === positions.length
+          ? `position counts among ${positions.length} retrieved positions`
+          : `position counts among ${counted} retrieved positions with an asset named, of ${positions.length} retrieved`,
       };
     }
   }
@@ -356,20 +364,25 @@ export function crowdShiftCategories(overview = {}) {
     leaders: overview.leaders || [],
     early: overview.early || [],
   };
+  // Keyed by asset id when the row carries one: two different assets
+  // can share a ticker across classes, and merging them would mix
+  // views, reasons and verdicts from different markets.
   const byTicker = new Map();
   const entryFor = (row) => {
     const ticker = row.asset?.ticker;
     if (!ticker) return null;
-    if (!byTicker.has(ticker)) {
-      byTicker.set(ticker, {
+    const key = row.asset?.id !== null && row.asset?.id !== undefined ? `id:${row.asset.id}` : `ticker:${ticker}`;
+    if (!byTicker.has(key)) {
+      byTicker.set(key, {
         ticker,
+        assetId: row.asset?.id ?? null,
         name: row.asset?.name || ticker,
         views: [],
         rows: {},
         reasons: { strongBullish: [], strongBearish: [], disagreements: [], crowded: [], potentialFades: [], significantChanges: [] },
       });
     }
-    return byTicker.get(ticker);
+    return byTicker.get(key);
   };
   for (const [view, rows] of Object.entries(views)) {
     for (const row of rows) {
@@ -425,6 +438,7 @@ export function crowdShiftCategories(overview = {}) {
       if (entry.reasons[key].length) {
         categories[key].push({
           ticker: entry.ticker,
+          assetId: entry.assetId,
           name: entry.name,
           views: entry.views,
           reasons: entry.reasons[key],
@@ -488,11 +502,22 @@ export function evidenceConflicts(input = {}) {
   const oneSided = longPct !== null
     && Math.max(longPct, 100 - longPct) >= rules.oneSidedPositioningPercent;
 
-  const weighted = theses.filter((t) => num(t.importance) !== null && (t.side === 'long' || t.side === 'short'));
-  const totalImportance = weighted.reduce((a, t) => a + t.importance, 0);
-  const sideImportance = (side) => weighted.filter((t) => t.side === side).reduce((a, t) => a + t.importance, 0);
+  // One thesis, one vote, same rule as the verdict theses component.
+  const deduped = [...new Map(theses.map((t) => [t?.id ?? Symbol(), t])).values()];
+  const weighted = deduped.filter((t) => num(t.importance) !== null && (t.side === 'long' || t.side === 'short'));
+  const otherImportance = deduped
+    .filter((t) => num(t.importance) !== null && t.side !== 'long' && t.side !== 'short')
+    .reduce((a, t) => a + Math.max(0, t.importance), 0);
+  const totalImportance = weighted.reduce((a, t) => a + Math.max(0, t.importance), 0);
+  const sideImportance = (side) => weighted.filter((t) => t.side === side).reduce((a, t) => a + Math.max(0, t.importance), 0);
   const narrativeShare = totalImportance > 0
-    ? { long: round1((sideImportance('long') / totalImportance) * 100), short: round1((sideImportance('short') / totalImportance) * 100) }
+    ? {
+        long: round1((sideImportance('long') / totalImportance) * 100),
+        short: round1((sideImportance('short') / totalImportance) * 100),
+        // Both-sided weight sits outside the long/short denominator;
+        // named here so the shares are not read as covering it.
+        otherSideImportance: round1(otherImportance),
+      }
     : null;
   const strongest = [...weighted].sort((a, b) => b.importance - a.importance)[0] || null;
 
@@ -732,7 +757,8 @@ export function buildIntelligenceGraph(input = {}) {
       label: group.trader?.name ? `Post by ${group.trader.name}` : 'Source post',
       sublabel: `${group.platform || 'source'} · ${String(group.writtenAt || '').slice(0, 10)}`,
       trader: group.trader,
-      assetTicker: group.events?.[0]?.asset?.symbol || group.events?.[0]?.asset?.ticker || null,
+      assetTicker: group.events?.[0]?.asset?.ticker || group.events?.[0]?.asset?.symbol || null,
+      assetSymbol: group.events?.[0]?.asset?.symbol || null,
       detail: group.text ? String(group.text).slice(0, 140) : 'Source post in the partner feed',
     });
   }
@@ -748,6 +774,7 @@ export function buildIntelligenceGraph(input = {}) {
       sublabel: `${event.trader?.name || 'Tracked trader'} · ${String(event.timeOfEvent || '').slice(0, 10)}`,
       trader: event.trader,
       assetTicker: event.asset?.ticker || event.asset?.symbol || null,
+      assetSymbol: event.asset?.symbol || null,
       detail: `Classified trade event${event.assumed ? ', assumed flag set upstream' : ''}`,
     });
   }
@@ -755,7 +782,8 @@ export function buildIntelligenceGraph(input = {}) {
   for (const item of evidenceItems) {
     // Evidence joins the graph only when its classified event names
     // this asset. Unscoped feed items stay in Evidence Explorer.
-    if (item.assetTicker !== ticker) continue;
+    if (item.assetTicker !== ticker && item.assetSymbol !== ticker
+      && item.assetTicker !== (asset.symbol || null)) continue;
     const evidenceNodes = [...nodes.values()].filter((n) => n.kind === 'evidence').length;
     if (evidenceNodes >= caps.maxEvidence) { evidenceOmitted += 1; continue; }
     addNode({ id: item.id, kind: 'evidence', label: item.label, sublabel: item.sublabel, href: `#/evidence?asset=${ticker}` });

@@ -35,6 +35,9 @@ const base = (assetId, direction, traderCount, openReturnPercent) => ({
   averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent,
 });
 
+// Gap is the distance between signed smart and crowd net percents
+// (for example BTC smart short 26.2 against crowd long 32.1 gives
+// 58.3), matching the documented Smart Money vs Crowd shape.
 export function sampleSignals() {
   return {
     crowdFade: {
@@ -50,11 +53,11 @@ export function sampleSignals() {
       calculationAt: now(), coverage: coverage(40),
       parameters: { limit: 50, minEvaluations: 5, minWinRatePercent: 60, sampleWindow: '12M', evaluationWindow: '30D', minLeaderEvaluations: 10, leaderPercent: 20 },
       results: [
-        { assetId: 1, gap: 58.2, smart: { direction: 'short', longs: 3, shorts: 14, net: -11, eligibleCount: 42, netPercent: 26.2, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 4.1 }, crowd: { direction: 'long', longs: 61, shorts: 19, net: 42, eligibleCount: 131, netPercent: 32.1, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 18.4 } },
-        { assetId: 4, gap: 34.5, smart: { direction: 'long', longs: 18, shorts: 4, net: 14, eligibleCount: 40, netPercent: 35.0, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 9.6 }, crowd: { direction: 'long', longs: 44, shorts: 31, net: 13, eligibleCount: 120, netPercent: 10.8, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 7.2 } },
-        { assetId: 3, gap: 9.4, smart: { direction: 'long', longs: 9, shorts: 7, net: 2, eligibleCount: 38, netPercent: 5.3, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 2.0 }, crowd: { direction: 'long', longs: 52, shorts: 28, net: 24, eligibleCount: 118, netPercent: 20.3, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 6.2 } },
-        { assetId: 5, gap: 41.0, smart: { direction: 'short', longs: 5, shorts: 13, net: -8, eligibleCount: 39, netPercent: 20.5, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 3.3 }, crowd: { direction: 'long', longs: 57, shorts: 22, net: 35, eligibleCount: 124, netPercent: 28.2, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 12.1 } },
-        { assetId: 6, gap: 28.7, smart: { direction: 'long', longs: 15, shorts: 5, net: 10, eligibleCount: 36, netPercent: 27.8, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 5.5 }, crowd: { direction: 'long', longs: 30, shorts: 29, net: 1, eligibleCount: 110, netPercent: 0.9, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 1.4 } },
+        { assetId: 1, gap: 58.3, smart: { direction: 'short', longs: 3, shorts: 14, net: -11, eligibleCount: 42, netPercent: 26.2, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 4.1 }, crowd: { direction: 'long', longs: 61, shorts: 19, net: 42, eligibleCount: 131, netPercent: 32.1, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 18.4 } },
+        { assetId: 4, gap: 24.2, smart: { direction: 'long', longs: 18, shorts: 4, net: 14, eligibleCount: 40, netPercent: 35.0, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 9.6 }, crowd: { direction: 'long', longs: 44, shorts: 31, net: 13, eligibleCount: 120, netPercent: 10.8, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 7.2 } },
+        { assetId: 3, gap: 15.0, smart: { direction: 'long', longs: 9, shorts: 7, net: 2, eligibleCount: 38, netPercent: 5.3, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 2.0 }, crowd: { direction: 'long', longs: 52, shorts: 28, net: 24, eligibleCount: 118, netPercent: 20.3, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 6.2 } },
+        { assetId: 5, gap: 48.7, smart: { direction: 'short', longs: 5, shorts: 13, net: -8, eligibleCount: 39, netPercent: 20.5, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 3.3 }, crowd: { direction: 'long', longs: 57, shorts: 22, net: 35, eligibleCount: 124, netPercent: 28.2, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 12.1 } },
+        { assetId: 6, gap: 26.9, smart: { direction: 'long', longs: 15, shorts: 5, net: 10, eligibleCount: 36, netPercent: 27.8, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 5.5 }, crowd: { direction: 'long', longs: 30, shorts: 29, net: 1, eligibleCount: 110, netPercent: 0.9, averageEntry: null, currentPrice: null, currentQuoteAt: now(), priceStatus: 'final', openReturnPercent: 1.4 } },
       ],
     },
     specialists: {

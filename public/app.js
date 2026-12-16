@@ -1,4 +1,4 @@
-import { emptyState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead } from './store.js';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead } from './store.js';
 import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js';
 
 const $ = (s) => document.querySelector(s);
@@ -30,10 +30,10 @@ let overviewCache = null;
 let currentVerdict = null;
 
 let state;
-try { state = { ...emptyState(), ...JSON.parse(localStorage.getItem('triadState') || '{}') }; }
+try { state = sanitizeState(JSON.parse(localStorage.getItem('triadState') || '{}')); }
 catch { state = emptyState(); }
 function saveState() {
-  localStorage.setItem('triadState', JSON.stringify(state));
+  try { localStorage.setItem('triadState', JSON.stringify(state)); } catch { /* storage full or blocked: keep working in memory */ }
   const unread = state.alerts.filter((a) => !a.read).length;
   const badge = $('#alertCount');
   badge.hidden = unread === 0;
@@ -78,11 +78,18 @@ $('#sideNav').innerHTML = NAV_GROUPS.map(([group, items]) =>
     `<a href="#/${route}" data-route="${route}" data-label="${label}">${icon(route)}<span class="lbl">${label}</span>${eng ? `<span class="eng">${eng}</span>` : ''}</a>`).join('')}</div>`).join('');
 $('#mobileNav').innerHTML = [['overview', 'Home'], ['signalproof', 'Traders'], ['crowdshift', 'Crowd'], ['thesisradar', 'Theses'], ['ai', 'AI']]
   .map(([route, label]) => `<a href="#/${route}" data-route="${route}">${icon(route)}${label}</a>`).join('');
+$('#collapseBtn').setAttribute('aria-expanded', 'true');
 $('#collapseBtn').addEventListener('click', () => {
   const collapsed = document.body.classList.toggle('collapsed');
   $('#collapseBtn').setAttribute('aria-label', collapsed ? 'Expand navigation' : 'Collapse navigation');
+  $('#collapseBtn').setAttribute('aria-expanded', String(!collapsed));
 });
-const setNav = (open) => { document.body.classList.toggle('navopen', open); $('#scrim').hidden = !open; };
+const setNav = (open) => {
+  document.body.classList.toggle('navopen', open);
+  $('#scrim').hidden = !open;
+  $('#menuBtn').setAttribute('aria-expanded', String(open));
+  $('#menuBtn').setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+};
 $('#menuBtn').addEventListener('click', () => setNav(true));
 $('#scrim').addEventListener('click', () => setNav(false));
 document.addEventListener('click', (e) => {
@@ -125,10 +132,24 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('.avatarwrap')) { $('#avatarMenu').hidden = true; $('#avatarBtn').setAttribute('aria-expanded', 'false'); }
 });
 
+// Errors shown to people stay plain: no endpoints, query strings,
+// internal codes or raw browser messages ever reach the screen.
+const plainError = (message) => {
+  const text = String(message || '');
+  if (/failed to fetch|networkerror|load failed/i.test(text)) {
+    return 'Could not reach the records. Check your connection and try again.';
+  }
+  if (/\/api\/|\?[a-z]+=|state\.|is not a function|undefined|\[object/i.test(text)) {
+    return 'That read could not be completed. Try again, or pick a name from the lists.';
+  }
+  return text || 'That read could not be completed. Try again.';
+};
 async function api(path, options) {
-  const res = await fetch(path, options);
+  let res;
+  try { res = await fetch(path, options); }
+  catch { throw new Error('Could not reach the records. Check your connection and try again.'); }
   const body = await res.json().catch(() => null);
-  if (!res.ok || !body?.success) throw new Error(body?.error?.message || 'Request failed. Try again.');
+  if (!res.ok || !body?.success) throw new Error(plainError(body?.error?.message));
   if (body.data?.mode) setMode(body.data.mode);
   return body.data;
 }
@@ -138,8 +159,13 @@ function setMode(m) {
   pill.textContent = m === 'live' ? 'Live data' : 'Sample data';
   pill.className = `modepill ${m}`;
   $('#sampleBanner').hidden = m === 'live';
+  lastSyncAt = Date.now();
   $('#syncTime').textContent = 'Updated just now';
 }
+let lastSyncAt = null;
+setInterval(() => {
+  if (lastSyncAt) $('#syncTime').textContent = `Updated ${relTime(new Date(lastSyncAt).toISOString())}`;
+}, 30000);
 async function getOverview(force = false) {
   if (!overviewCache || force) {
     overviewCache = await api('/api/overview');
@@ -155,82 +181,199 @@ $('#refreshBtn').addEventListener('click', async () => {
   const ok = await getOverview(true).then(() => true).catch(() => false);
   btn.disabled = false; btn.setAttribute('aria-label','Refresh');
   toast(ok ? 'Records refreshed.' : 'Refresh failed. Showing the last read.');
-  render();
+  render({ preserveScroll: true });
 });
 
-// Global search
+// Search results are cached briefly on this device so typing and
+// reopening the palette never hammer the records service.
+const searchCache = new Map();
+async function cachedSearch(q) {
+  const key = q.trim().toLowerCase();
+  const hit = searchCache.get(key);
+  if (hit && Date.now() - hit.at < 60000) return hit.data;
+  const data = await cachedSearch(q);
+  searchCache.set(key, { at: Date.now(), data });
+  if (searchCache.size > 40) searchCache.delete(searchCache.keys().next().value);
+  return data;
+}
+
+// Global search: keyboard navigable, race safe, plain empty and
+// error states. Arrow keys move, Enter opens, Escape closes.
 let searchTimer;
+let searchSeq = 0;
+let searchSel = -1;
+const searchBox = () => $('#searchResults');
+function closeSearch() {
+  searchBox().hidden = true;
+  searchSel = -1;
+  $('#globalSearch').setAttribute('aria-expanded', 'false');
+}
+function paintSearchSel() {
+  const links = [...searchBox().querySelectorAll('a')];
+  links.forEach((a, i) => {
+    a.classList.toggle('sel', i === searchSel);
+    a.setAttribute('aria-selected', String(i === searchSel));
+  });
+  if (links[searchSel]) {
+    $('#globalSearch').setAttribute('aria-activedescendant', links[searchSel].id);
+    links[searchSel].scrollIntoView({ block: 'nearest' });
+  } else {
+    $('#globalSearch').removeAttribute('aria-activedescendant');
+  }
+}
 $('#globalSearch').addEventListener('input', (e) => {
   clearTimeout(searchTimer);
   const q = e.target.value.trim();
-  const box = $('#searchResults');
-  if (q.length < 2) { box.hidden = true; return; }
+  const box = searchBox();
+  searchSel = -1;
+  if (q.length < 2) {
+    if (q.length === 1) {
+      box.innerHTML = '<p class="muted" style="padding:10px">Type at least 2 characters to search.</p>';
+      box.hidden = false;
+      e.target.setAttribute('aria-expanded', 'true');
+    } else closeSearch();
+    return;
+  }
+  const seq = ++searchSeq;
   searchTimer = setTimeout(async () => {
     try {
-      const data = await api(`/api/search?q=${encodeURIComponent(q)}`);
+      const data = await cachedSearch(q);
+      if (seq !== searchSeq) return; // a newer search owns the box
       const parts = [];
+      let idx = 0;
+      const link = (href, inner) => `<a id="search-opt-${idx++}" role="option" aria-selected="false" href="${href}">${inner}</a>`;
       if (data.assets.length) parts.push(`<h4>Assets</h4>` + data.assets.map((r) =>
-        `<a href="#/asset/${esc(r.asset.ticker)}"><strong>${esc(r.asset.ticker)}</strong> ${esc(r.asset.name)} <span class="muted">${esc(r.verdict)} ${r.score}</span></a>`).join(''));
+        link(`#/asset/${esc(r.asset.ticker)}`, `<strong>${esc(r.asset.ticker)}</strong> ${esc(r.asset.name)} <span class="muted">${esc(r.verdict)}, score ${r.score}</span>`)).join(''));
       if (data.traders.length) parts.push(`<h4>Traders</h4>` + data.traders.map((r) =>
-        `<a href="#/trader/${esc(r.trader.slug || r.trader.name)}"><strong>${esc(r.trader.name)}</strong> <span class="muted">${esc(r.label)}, skill ${r.skillScore}</span></a>`).join(''));
+        link(`#/trader/${esc(r.trader.slug || r.trader.name)}`, `<strong>${esc(r.trader.name)}</strong> <span class="muted">${esc(r.label)}, skill ${r.skillScore}</span>`)).join(''));
       if (data.theses.length) parts.push(`<h4>Theses</h4>` + data.theses.map((t) =>
-        `<a href="#/thesis/${esc(t.id)}"><strong>${esc(t.assetTicker || '')}</strong> ${esc(t.title)}</a>`).join(''));
-      box.innerHTML = parts.join('') || '<p class="muted" style="padding:10px">No matches in tracked records.</p>';
+        link(`#/thesis/${esc(t.id)}`, `<strong>${esc(t.assetTicker || '')}</strong> ${esc(t.title)}`)).join(''));
+      box.innerHTML = parts.join('') || '<p class="muted" style="padding:10px">No matches in tracked records. Try a ticker like BTC or NVDA.</p>';
       box.hidden = false;
-    } catch { box.hidden = true; }
+      e.target.setAttribute('aria-expanded', 'true');
+    } catch {
+      if (seq !== searchSeq) return;
+      box.innerHTML = '<p class="muted" style="padding:10px">Search could not reach the records. Try again in a moment.</p>';
+      box.hidden = false;
+      e.target.setAttribute('aria-expanded', 'true');
+    }
   }, 250);
 });
+$('#globalSearch').addEventListener('keydown', (e) => {
+  const box = searchBox();
+  if (e.key === 'Escape' && !box.hidden) { e.preventDefault(); closeSearch(); return; }
+  if (box.hidden) return;
+  const links = [...box.querySelectorAll('a')];
+  if (!links.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    searchSel = (searchSel + (e.key === 'ArrowDown' ? 1 : -1) + links.length) % links.length;
+    paintSearchSel();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    const target = links[searchSel >= 0 ? searchSel : 0];
+    closeSearch();
+    location.hash = target.getAttribute('href');
+  }
+});
 document.addEventListener('click', (e) => {
-  if (!e.target.closest('.globalsearch')) $('#searchResults').hidden = true;
-  if (e.target.closest('#searchResults a')) $('#searchResults').hidden = true;
+  if (!e.target.closest('.globalsearch')) closeSearch();
+  if (e.target.closest('#searchResults a')) closeSearch();
 });
 
 // Command palette: keyboard first, opens instantly with no animation.
+// Focus stays inside while open and returns to the opener on close.
 const palette = $('#palette');
 let paletteSel = 0;
+let paletteSeq = 0;
+let paletteOpener = null;
 function paletteItems(q) {
   const views = NAV.map(([route, label]) => ({ href: `#/${route}`, label, kind: 'View' }));
   const needle = q.trim().toLowerCase();
   return needle ? views.filter((v) => v.label.toLowerCase().includes(needle)) : views;
 }
 async function renderPalette(q) {
+  const seq = ++paletteSeq;
   const box = $('#paletteResults');
   let items = paletteItems(q);
-  box.innerHTML = items.map((v, i) => `<a href="${v.href}" class="${i === paletteSel ? 'sel' : ''}"><span>${esc(v.label)}</span><span class="kind">${v.kind}</span></a>`).join('');
+  const paint = () => {
+    box.innerHTML = items.map((v, i) => `<a href="${esc(v.href)}" class="${i === paletteSel ? 'sel' : ''}"><span>${esc(v.label)}</span><span class="kind">${v.kind}</span></a>`).join('')
+      || '<p class="muted" style="padding:12px">No matches in tracked records.</p>';
+    box.dataset.count = items.length;
+  };
+  paint();
   if (q.trim().length >= 2) {
     try {
       const data = await api(`/api/search?q=${encodeURIComponent(q.trim())}`);
+      if (seq !== paletteSeq || palette.hidden) return; // newer input owns the list
       const extra = [
         ...data.assets.map((r) => ({ href: `#/asset/${r.asset.ticker}`, label: `${r.asset.ticker} ${r.asset.name}`, kind: 'Asset' })),
         ...data.traders.map((r) => ({ href: `#/trader/${r.trader.slug || r.trader.name}`, label: r.trader.name, kind: 'Trader' })),
         ...data.theses.map((t) => ({ href: `#/thesis/${t.id}`, label: t.title, kind: 'Thesis' })),
       ];
       items = [...items, ...extra];
-      box.innerHTML = items.map((v, i) => `<a href="${esc(v.href)}" class="${i === paletteSel ? 'sel' : ''}"><span>${esc(v.label)}</span><span class="kind">${v.kind}</span></a>`).join('')
-        || '<p class="muted" style="padding:12px">No matches in tracked records.</p>';
+      paint();
     } catch { /* view results stay */ }
   }
-  box.dataset.count = items.length;
 }
 function openPalette() {
+  paletteOpener = document.activeElement;
   palette.hidden = false;
   paletteSel = 0;
   $('#paletteInput').value = '';
   renderPalette('');
   $('#paletteInput').focus();
 }
-function closePalette() { palette.hidden = true; }
+function closePalette() {
+  if (palette.hidden) return;
+  palette.hidden = true;
+  paletteSeq += 1;
+  if (paletteOpener && document.contains(paletteOpener)) paletteOpener.focus();
+  paletteOpener = null;
+}
 $('#paletteBtn').addEventListener('click', openPalette);
 palette.addEventListener('click', (e) => { if (e.target === palette || e.target.closest('a')) closePalette(); });
-$('#paletteInput').addEventListener('input', (e) => { paletteSel = 0; renderPalette(e.target.value); });
+let paletteTimer;
+$('#paletteInput').addEventListener('input', (e) => {
+  paletteSel = 0;
+  clearTimeout(paletteTimer);
+  const value = e.target.value;
+  // View matches paint instantly; record search waits for a pause.
+  const box = $('#paletteResults');
+  const views = paletteItems(value);
+  box.innerHTML = views.map((v, i) => `<a href="${esc(v.href)}" class="${i === paletteSel ? 'sel' : ''}"><span>${esc(v.label)}</span><span class="kind">${v.kind}</span></a>`).join('');
+  paletteTimer = setTimeout(() => renderPalette(value), 250);
+});
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette.hidden ? openPalette() : closePalette(); }
-  if (e.key === 'Escape') { closePalette(); setNav(false); }
+  if (e.key === 'Escape') {
+    closePalette();
+    setNav(false);
+    if (!$('#avatarMenu').hidden) {
+      $('#avatarMenu').hidden = true;
+      $('#avatarBtn').setAttribute('aria-expanded', 'false');
+      $('#avatarBtn').focus();
+    }
+  }
+  if (!palette.hidden && e.key === 'Tab') {
+    // Keep focus inside the dialog: input, then results, then back.
+    const focusables = [$('#paletteInput'), ...$('#paletteResults').querySelectorAll('a')];
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    else if (!palette.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  }
   if (!palette.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter')) {
     const links = [...$('#paletteResults').querySelectorAll('a')];
     if (!links.length) return;
     e.preventDefault();
-    if (e.key === 'Enter') { location.hash = links[Math.min(paletteSel, links.length - 1)].getAttribute('href'); closePalette(); return; }
+    if (e.key === 'Enter') {
+      const focused = document.activeElement?.closest?.('#paletteResults a');
+      location.hash = (focused || links[Math.min(paletteSel, links.length - 1)]).getAttribute('href');
+      closePalette();
+      return;
+    }
     paletteSel = (paletteSel + (e.key === 'ArrowDown' ? 1 : -1) + links.length) % links.length;
     links.forEach((a, i) => a.classList.toggle('sel', i === paletteSel));
     links[paletteSel].scrollIntoView({ block: 'nearest' });
@@ -367,7 +510,7 @@ function dnaBlock(layer, compact = false) {
         : noData, dna.preferredBasis)}
       ${metric('Trading frequency', dna.frequency
         ? `<p class="dnavalue">${dna.frequency.per30Days} <span class="small muted">tracked positions per 30 days</span></p><p class="small">${dna.frequency.retrievedPositions} positions over a ${dna.frequency.spanDays} day observed span, ${esc(humanTime(dna.frequency.firstOpenAt))} to ${esc(humanTime(dna.frequency.lastOpenAt))}.</p>`
-        : noData, 'Open timestamps on tracked positions only. The read is capped upstream, so this is a floor, not a full activity count.')}
+        : noData, 'Open times on tracked positions only. The record read has a limit, so this is a floor, not a full activity count.')}
       ${metric('Direction tendency', dna.direction
         ? `<p class="dnavalue">${esc(dna.direction.label)}</p><p class="small">${dna.direction.longPercentage}% long, ${dna.direction.shortPercentage}% short${dna.direction.longCount !== null ? ` (${dna.direction.longCount} long, ${dna.direction.shortCount} short)` : ''}.</p>`
         : noData, dna.direction?.basis)}
@@ -387,12 +530,12 @@ function dnaBlock(layer, compact = false) {
 }
 
 const CROWD_CATEGORY_LABELS = {
-  strongBullish: ['Strong bullish positioning', 'Long net  in Crowd Fade, Trending or Leaders Book.'],
-  strongBearish: ['Strong bearish positioning', 'Short net  in Crowd Fade, Trending or Leaders Book.'],
+  strongBullish: ['Strong bullish positioning', 'Long side is heavy in the crowded, trending or leaders views.'],
+  strongBearish: ['Strong bearish positioning', 'Short side is heavy in the crowded, trending or leaders views.'],
   disagreements: ['Disagreements', 'Smart money stands opposite the crowd, or the gap is wide.'],
   crowded: ['Crowded', 'Membership of the Crowd Fade view: one sided positioning.'],
   potentialFades: ['Potential fades', 'Crowded rows worth a second look. Not a recommendation.'],
-  significantChanges: ['Significant changes', 'Seven day net change or early movement .'],
+  significantChanges: ['Significant changes', 'Big seven day change, or early movement already under way.'],
 };
 function crowdCategoriesBlock(ov) {
   const result = crowdShiftCategories(ov);
@@ -432,7 +575,7 @@ function conflictBlock(data, theses) {
     <p class="muted">${layerBadge('calculated')} Where the records argue with each other on ${esc(data.asset.ticker)}: positioning against narrative, smart money against crowd, specialists against crowd, theses against theses. Conflicts are research flags with the records shown, not trade calls.</p>
     ${result.narrativeShare ? `<p class="small">${layerBadge('calculated')} Thesis narrative by importance: ${result.narrativeShare.long}% bullish, ${result.narrativeShare.short}% bearish. Crowd direction ${esc(result.crowdDirection || 'unclear')}${result.oneSided ? ', one sided' : ''}.</p>` : ''}
     ${result.conflicts.length ? `<div class="grid grid2">${result.conflicts.map((c) => `<article class="card conflictcard">
-      <p class="tag"><span class="pill ${severityClass(c.severity)}">${esc(c.severity)} </span></p>
+      <p class="tag"><span class="pill ${severityClass(c.severity)}">${esc(c.severity)} disagreement</span></p>
       <h3>${esc(c.title)}</h3>
       <p class="small">${layerBadge('verified')} Why:</p>
       <ul class="recordlist">${c.records.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
@@ -547,7 +690,7 @@ function thesisMonitorBlock(data) {
   const metric = (title, value, sub) => `<article class="card dnacard"><h4>${title}</h4><p class="dnavalue">${esc(value)}</p>${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}</article>`;
   return `<section class="section productsec">
     <div class="sectionhead"><div><h2>${layerBadge('calculated')} How this thesis is developing</h2>
-    <p>How this argument is developing, from the current record only. Status ${esc(dev.status || 'not stated')} · horizon ${esc(dev.horizon || 'not stated')}${dev.mergedFromId ? ` · merged from an earlier thesis` : ''}${dev.generation?.state ? ` · ` : ''}.</p></div></div>
+    <p>How this argument is developing, from the current record only. Status ${esc(dev.status || 'not stated')} · horizon ${esc(dev.horizon || 'not stated')}${dev.mergedFromId ? ` · merged from an earlier thesis` : ''}.</p></div></div>
     <div class="grid grid3">
       ${metric('Support recency', dev.recency, dev.recencyLabel)}
       ${metric('Thesis age', dev.ageDays === null ? 'unknown' : `${dev.ageDays} days`, dev.supportAgeDays === null ? 'Last support time unknown' : `Last support ${dev.supportAgeDays} days ago`)}
@@ -648,19 +791,26 @@ const view = () => $('#view');
 const loading = (text = 'Reading Centaur records') => {
   view().innerHTML = `<p class="loading" role="status">${esc(text)}…</p><div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>`;
 };
-const fail = (err) => { view().innerHTML = `<section class="card"><h2>That read failed</h2><p class="error">${esc(err.message)}</p><p class="muted">Nothing was dressed up as data. Refresh and try again.</p></section>`; };
+const fail = (err) => {
+  view().innerHTML = `<section class="card"><h1 style="font-size:32px">That read failed</h1>
+    <p class="error">${esc(plainError(err.message))}</p>
+    <p class="muted">Nothing was dressed up as data.</p>
+    <div class="actions"><button class="btn small" type="button" id="retryBtn">Try again</button>
+    <a class="btn ghost small" href="#/overview">Back to dashboard</a></div></section>`;
+  $('#retryBtn')?.addEventListener('click', () => render({ preserveScroll: true }));
+};
 
 function checkForm(ticker = '', trader = '', examples = null) {
   const chips = [];
   if (examples?.asset?.ticker) {
-    chips.push(`<button class="chip" data-check="${esc(examples.asset.ticker)}" data-trader="">${esc(examples.asset.ticker)} crowd check</button>`);
-    if (examples.weakTrader) chips.push(`<button class="chip" data-check="${esc(examples.asset.ticker)}" data-trader="${esc(examples.weakTrader.ref)}">${esc(examples.asset.ticker)} via ${esc(examples.weakTrader.name)} (${esc(examples.weakTrader.label)})</button>`);
-    if (examples.strongTrader) chips.push(`<button class="chip" data-check="${esc(examples.asset.ticker)}" data-trader="${esc(examples.strongTrader.ref)}">${esc(examples.asset.ticker)} via ${esc(examples.strongTrader.name)} (${esc(examples.strongTrader.label)})</button>`);
+    chips.push(`<button class="chip" type="button" data-check="${esc(examples.asset.ticker)}" data-trader="">${esc(examples.asset.ticker)} crowd check</button>`);
+    if (examples.weakTrader) chips.push(`<button class="chip" type="button" data-check="${esc(examples.asset.ticker)}" data-trader="${esc(examples.weakTrader.ref)}">${esc(examples.asset.ticker)} via ${esc(examples.weakTrader.name)} (${esc(examples.weakTrader.label)})</button>`);
+    if (examples.strongTrader) chips.push(`<button class="chip" type="button" data-check="${esc(examples.asset.ticker)}" data-trader="${esc(examples.strongTrader.ref)}">${esc(examples.asset.ticker)} via ${esc(examples.strongTrader.name)} (${esc(examples.strongTrader.label)})</button>`);
   } else {
     // No retrieved examples yet. Asset only chips, never invented traders.
-    chips.push('<button class="chip" data-check="BTC" data-trader="">BTC crowd check</button>');
-    chips.push('<button class="chip" data-check="NVDA" data-trader="">NVDA positioning</button>');
-    chips.push('<button class="chip" data-check="XAU" data-trader="">Gold positioning</button>');
+    chips.push('<button class="chip" type="button" data-check="BTC" data-trader="">BTC crowd check</button>');
+    chips.push('<button class="chip" type="button" data-check="NVDA" data-trader="">NVDA positioning</button>');
+    chips.push('<button class="chip" type="button" data-check="XAU" data-trader="">Gold positioning</button>');
   }
   return `<form class="checkform" id="checkForm">
     <label class="sr" for="tickerInput">Ticker or asset name</label>
@@ -693,7 +843,14 @@ function bindCheckForm() {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const ticker = $('#tickerInput').value.trim();
-    if (ticker) run(ticker, $('#traderInput').value.trim());
+    if (!ticker) {
+      const err = $('#checkError');
+      err.textContent = 'Enter a ticker first, like BTC, NVDA or XAU.';
+      err.hidden = false;
+      $('#tickerInput').focus();
+      return;
+    }
+    run(ticker, $('#traderInput').value.trim());
   });
   document.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', () => {
     $('#tickerInput').value = b.dataset.check;
@@ -764,7 +921,7 @@ async function viewDiscover(params) {
   <p class="kicker">SignalProof</p><h1>Discover traders</h1>
   <p class="lede">Tracked public calls, scored with a small sample penalty. The loudest account is rarely the best record.</p>
   <form class="checkform" id="discoverForm">
-    <input id="discoverQ" placeholder="Search name or handle" value="${esc(q)}">
+    <input id="discoverQ" aria-label="Search traders by name or handle" placeholder="Search name or handle" value="${esc(q)}">
     <select id="discoverSort" aria-label="Sort traders">
       ${[['skill', 'Skill score'], ['sample', 'Sample size'], ['audience', 'Audience'], ['name', 'Name']].map(([v, l]) => `<option value="${v}" ${sort === v ? 'selected' : ''}>${l}</option>`).join('')}
     </select><button class="btn" type="submit">Search</button></form>
@@ -776,7 +933,7 @@ async function viewDiscover(params) {
   });
 }
 
-function traderProfile(layer, compareRef = '', compact = false) {
+function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') {
   const t = layer.trader;
   const a = layer.assessment;
   const bias = a.directionBias;
@@ -785,7 +942,7 @@ function traderProfile(layer, compareRef = '', compact = false) {
     </tbody></table></div>` : '<p class="muted">No scored calls in the tracked positions.</p>';
   return `<section class="card">
     <p class="tag">SignalProof · Trader receipts · ${mode === 'live' ? 'live data' : 'sample data'}</p>
-    <h2 style="font-size:32px">${esc(t.name)} <span class="pill ${labelClass(a.label)}">${esc(a.label)}</span></h2>
+    <${heading} style="font-size:32px">${esc(t.name)} <span class="pill ${labelClass(a.label)}">${esc(a.label)}</span></${heading}>
     <p class="muted">${t.handle ? `@${esc(t.handle)} · ` : ''}${esc(t.platform || '')} · audience ${numFmt(t.audienceCount)} · sample ${a.sampleSize} scored public calls</p>
     <p>${layerBadge('calculated')} Skill score ${a.skillScore} · confidence ${confPct(a.confidence)} · label ${esc(a.label)}. Formula in <a href="#/settings">Settings</a>.</p>
     <p>${a.reasons.map(esc).join('. ')}.</p>
@@ -824,21 +981,23 @@ async function viewSignalProof(params) {
   const q = params.get('q') || (discover.traders[0] ? refOf(discover.traders[0]) : '');
   if (!q) {
     view().innerHTML = `<p class="kicker">SignalProof</p><h1>See the trader.</h1>
-    <p class="muted">No tracked traders right now right now. Nothing is invented to fill the gap.</p>`;
+    <p class="muted">No tracked traders right now. Nothing is invented to fill the gap.</p>`;
     return;
   }
   const data = await api(`/api/trader?q=${encodeURIComponent(q)}`);
   view().innerHTML = `
   <p class="kicker">SignalProof</p><h1>See the trader.</h1>
   <p class="lede">Credibility from tracked public calls, with sample size shown and small samples penalised.</p>
-  <form class="checkform" id="traderForm"><input id="traderQ" placeholder="Trader name or handle" value="${esc(q)}"><button class="btn" type="submit">Check trader</button></form>
+  <form class="checkform" id="traderForm"><input id="traderQ" aria-label="Trader name or handle" placeholder="Trader name or handle" value="${esc(q)}"><button class="btn" type="submit">Check trader</button></form>
   <div class="chips">${discover.traders.slice(0, 6).map((r) => `<a class="chip" href="#/trader/${esc(r.trader.slug || r.trader.name)}">${esc(r.trader.name)}</a>`).join('')}</div>
   ${traderProfile(data.traderLayer, comparePartner(discover.traders, data.traderLayer.trader.slug || data.traderLayer.trader.name))}
   <section class="section"><div class="sectionhead"><div><h2>Directory by skill</h2></div><a href="#/discover">Full discovery</a></div>
   <div class="rows">${discover.traders.map(traderRow).join('')}</div></section>`;
   $('#traderForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    location.hash = `#/trader/${encodeURIComponent($('#traderQ').value.trim())}`;
+    const q = $('#traderQ').value.trim();
+    if (!q) { toast('Enter a trader name or handle first.'); $('#traderQ').focus(); return; }
+    location.hash = `#/trader/${encodeURIComponent(q)}`;
   });
 }
 
@@ -848,7 +1007,7 @@ async function viewTrader(name) {
     api(`/api/trader?q=${encodeURIComponent(name)}`),
     api('/api/discover?sort=skill').catch(() => ({ traders: [] })),
   ]);
-  view().innerHTML = `<p class="kicker">SignalProof</p>${traderProfile(data.traderLayer, comparePartner(discover.traders, data.traderLayer.trader.slug || data.traderLayer.trader.name))}
+  view().innerHTML = `<p class="kicker">SignalProof</p>${traderProfile(data.traderLayer, comparePartner(discover.traders, data.traderLayer.trader.slug || data.traderLayer.trader.name), false, 'h1')}
   <div class="actions"><a class="btn ghost" href="#/signalproof">Back to SignalProof</a></div>`;
 }
 
@@ -863,7 +1022,7 @@ async function viewCompare(params) {
   }
   if (!names) {
     view().innerHTML = `<p class="kicker">SignalProof · Compare</p><h1>Compare traders</h1>
-    <p class="muted">Fewer than two tracked traders right now right now.</p>`;
+    <p class="muted">Fewer than two tracked traders right now.</p>`;
     return;
   }
   const data = await api(`/api/compare?traders=${encodeURIComponent(names)}`);
@@ -871,8 +1030,8 @@ async function viewCompare(params) {
   view().innerHTML = `
   <p class="kicker">SignalProof · Compare</p><h1>Compare traders</h1>
   <p class="lede">Same windows, same rule, sample size in plain sight.</p>
-  <form class="checkform" id="compareForm"><input id="compareQ" value="${esc(names)}" placeholder="Comma separated names or handles"><button class="btn" type="submit">Compare</button></form>
-  <div class="chips">${discover.traders.slice(0, 8).map((r) => `<button class="chip" data-addtrader="${esc(r.trader.slug || r.trader.name)}">Add ${esc(r.trader.name)}</button>`).join('')}</div>
+  <form class="checkform" id="compareForm"><input id="compareQ" aria-label="Traders to compare, comma separated" value="${esc(names)}" placeholder="Comma separated names or handles"><button class="btn" type="submit">Compare</button></form>
+  <div class="chips">${discover.traders.slice(0, 8).map((r) => `<button class="chip" type="button" data-addtrader="${esc(r.trader.slug || r.trader.name)}">Add ${esc(r.trader.name)}</button>`).join('')}</div>
   <section class="card tablewrap"><table><thead><tr><th>Trader</th><th>Label</th><th>Skill</th><th>Sample</th><th>30 day win rate</th><th>30 day median</th><th>Audience</th></tr></thead><tbody>
   ${rows.map((l) => `<tr><td><a href="#/trader/${esc(l.trader.slug || l.trader.name)}">${esc(l.trader.name)}</a></td>
     <td><span class="pill ${labelClass(l.assessment.label)}">${esc(l.assessment.label)}</span></td>
@@ -880,14 +1039,18 @@ async function viewCompare(params) {
     <td>${pct(l.assessment.windows[2].winRatePercentage)}</td><td>${pct(l.assessment.windows[2].medianReturnPercentage)}</td>
     <td>${numFmt(l.trader.audienceCount)}</td></tr>`).join('')}
   </tbody></table></section>
-  <div class="grid grid2 section">${rows.map((l) => traderProfile(l, comparePartner(discover.traders, l.trader.slug || l.trader.name), true)).join('')}</div>`;
+  <div class="grid grid2 section">${rows.map((l) => `<div class="comparecol">${traderProfile(l, comparePartner(discover.traders, l.trader.slug || l.trader.name), true)}</div>`).join('')}</div>`;
   $('#compareForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    location.hash = `#/compare?traders=${encodeURIComponent($('#compareQ').value)}`;
+    const names = $('#compareQ').value.split(',').map((x) => x.trim()).filter(Boolean);
+    if (names.length < 2) { toast('Enter at least two traders, separated by commas.'); $('#compareQ').focus(); return; }
+    location.hash = `#/compare?traders=${encodeURIComponent(names.slice(0, 4).join(','))}`;
   });
   document.querySelectorAll('[data-addtrader]').forEach((b) => b.addEventListener('click', () => {
     const current = $('#compareQ').value.split(',').map((x) => x.trim()).filter(Boolean);
-    if (!current.includes(b.dataset.addtrader)) current.push(b.dataset.addtrader);
+    if (current.includes(b.dataset.addtrader)) { toast('That trader is already in this comparison.'); return; }
+    current.push(b.dataset.addtrader);
+    if (current.length > 4) toast('Comparing the four most recent. The earliest dropped off.');
     location.hash = `#/compare?traders=${encodeURIComponent(current.slice(-4).join(','))}`;
   }));
 }
@@ -930,16 +1093,16 @@ async function viewThesisRadar(params) {
   <p class="kicker">ThesisRadar</p><h1>Verify the thesis.</h1>
   <p class="lede">Ranked arguments with backers, what must be true, and what would prove each one wrong.</p>
   <form class="checkform" id="thesisForm">
-    <input id="thesisQ" placeholder="Search thesis text" value="${esc(q)}">
+    <input id="thesisQ" aria-label="Search thesis text" placeholder="Search thesis text" value="${esc(q)}">
     <select id="thesisSide" aria-label="Thesis side">
       <option value="" ${side === '' ? 'selected' : ''}>Both sides</option>
       <option value="long" ${side === 'long' ? 'selected' : ''}>Bullish</option>
       <option value="short" ${side === 'short' ? 'selected' : ''}>Bearish</option>
     </select><button class="btn" type="submit">Filter</button></form>
-  ${data.thesesAvailable ? '' : '<p class="error">Theses are unavailable for this key scope right now. Nothing is invented to fill the gap.</p>'}
+  ${data.thesesAvailable ? '' : '<p class="error">Theses are unavailable right now. Nothing is invented to fill the gap.</p>'}
   <div class="grid grid2 section">
-    <section><h2>Bullish theses</h2><div class="grid" style="margin-top:14px">${bull.map(thesisCard).join('') || '<p class="muted">None match.</p>'}</div></section>
-    <section><h2>Bearish theses</h2><div class="grid" style="margin-top:14px">${bear.map(thesisCard).join('') || '<p class="muted">None match.</p>'}</div></section>
+    <section><h2>Bullish theses</h2><p class="small muted">${bull.length} ranked${bull.length > 24 ? ', showing the top 24. Search to narrow the list.' : ''}</p><div class="grid" style="margin-top:14px">${bull.slice(0, 24).map(thesisCard).join('') || '<p class="muted">None match.</p>'}</div></section>
+    <section><h2>Bearish theses</h2><p class="small muted">${bear.length} ranked${bear.length > 24 ? ', showing the top 24. Search to narrow the list.' : ''}</p><div class="grid" style="margin-top:14px">${bear.slice(0, 24).map(thesisCard).join('') || '<p class="muted">None match.</p>'}</div></section>
   </div>`;
   $('#thesisForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -992,8 +1155,8 @@ async function viewEvidence(params) {
   <p class="kicker">Evidence Explorer</p><h1>Original sources.</h1>
   <p class="lede">Feed groups, classified trade events and original source messages from Centaur. Every verdict traces back to a post a tracked trader actually made.</p>
   <form class="checkform" id="evidenceForm">
-    <input id="evidenceTrader" value="${esc(trader)}" placeholder="Trader, optional">
-    <input id="evidenceAsset" value="${esc(asset)}" placeholder="Ticker, optional">
+    <input id="evidenceTrader" aria-label="Trader, optional" value="${esc(trader)}" placeholder="Trader, optional">
+    <input id="evidenceAsset" aria-label="Ticker, optional" value="${esc(asset)}" placeholder="Ticker, optional">
     <button class="btn" type="submit">Filter evidence</button></form>
   <p class="small muted">${esc(data.note)}</p>
   ${layerLegend()}
@@ -1004,7 +1167,7 @@ async function viewEvidence(params) {
       <p class="tag">${esc(g.platform || '')} · ${esc(relTime(g.writtenAt))}</p>
       <h3>${esc(g.trader?.name || 'Tracked trader')}</h3>
       <p class="muted">${esc(g.text)}</p>
-      <p class="small">${g.events.map((e) => `${esc(e.type)} ${esc(e.direction || '')} ${esc(e.asset?.symbol || '')}${e.assumed ? ' ' : ''}`).join(' · ')}${g.views.length ? ` · views: ${g.views.map((v) => `${esc(v.direction || '')} ${esc(v.asset?.symbol || '')}`).join(', ')}` : ''}</p>
+      <p class="small">${g.events.map((e) => `${esc(e.type)} ${esc(e.direction || '')} ${esc(e.asset?.symbol || '')}${e.assumed ? ' (assumed)' : ''}`).join(' · ')}${g.views.length ? ` · views: ${g.views.map((v) => `${esc(v.direction || '')} ${esc(v.asset?.symbol || '')}`).join(', ')}` : ''}</p>
       ${g.url ? `<div class="actions"><a class="btn ghost small" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">Source post</a></div>` : ''}
     </article>`).join('') || '<p class="muted">No feed groups right now.</p>'}</div></section>
   <section class="section"><h2>${layerBadge('verified')} Trade events</h2>${errNote('events')}
@@ -1134,11 +1297,11 @@ async function viewReplay(params) {
         <div class="meta">${mp ? `${esc(mp.label || '')} · ${mp.longCount ?? 'no data'} long (${mp.longPercentage ?? 'no data'}%) · ${mp.shortCount ?? 'no data'} short (${mp.shortPercentage ?? 'no data'}%)` : 'No positioning summary.'}</div></span></div>`;
     }).join('') || '<p class="muted">No assets captured.</p>'}</div>`
       : '<p class="error">Assets were not captured this time.</p>'}
-  </section>` : '<p class="error">Selected bundle could not be loaded. List metadata above stays honest.</p>'}
+  </section>` : '<p class="error">That capture could not be loaded. The history summary above still stands.</p>'}
   <section class="section">${compareHtml(compareData?.compare)}</section>`
   : `<article class="card"><h2>No captures yet</h2>
     <p>History builds automatically from live data, every 15 minutes.</p>
-    <p class="small muted">Until two bundles contain an asset, earliest against latest compare reads insufficient. That is the honest state, shown rather than filled.</p></article>
+    <p class="small muted">Until two captures contain an asset, the earliest against latest comparison cannot be shown. That honest state is shown rather than filled.</p></article>
   <section class="section">${compareHtml(compareData?.compare)}</section>`}`;
   $('#replayForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1153,7 +1316,7 @@ async function viewAssets(params) {
   view().innerHTML = `
   <p class="kicker">Asset Explorer</p><h1>Every asset, three engines.</h1>
   <p class="lede">Positioning and verdict at a glance. Open any asset for traders, theses and the full second opinion.</p>
-  <form class="checkform" id="assetForm"><input id="assetQ" placeholder="Search assets" value="${esc(q)}"><button class="btn" type="submit">Search</button></form>
+  <form class="checkform" id="assetForm"><input id="assetQ" aria-label="Search assets" placeholder="Search assets" value="${esc(q)}"><button class="btn" type="submit">Search</button></form>
   <div class="grid grid2">${data.assets.map((r) => `<article class="card">
     <div class="row" style="border:0;padding:0;background:none">
       <span class="main"><a href="#/asset/${esc(r.asset.ticker)}"><span class="ticker">${esc(r.asset.ticker)}</span></a>
@@ -1206,7 +1369,7 @@ async function viewAsset(ticker, params) {
     <p class="muted">${layerBadge('verified')} Source messages and trade events for this asset.</p>
     <div class="actions"><a class="btn ghost small" href="#/evidence?asset=${esc(data.asset.ticker)}">Evidence for ${esc(data.asset.ticker)}</a></div></section>
   <section class="assetsec"><h2><span class="secno">08</span> Historical developments</h2>
-    <p class="muted">${layerBadge('verified')} Snapshot collector stores timestamped bundles of the six views plus theses and asset stats. History accumulates from the first live capture. No history is reconstructed or faked here.</p>
+    <p class="muted">${layerBadge('verified')} History saves a timed copy of the six positioning views, theses and asset stats. It builds from the first live capture. No history is reconstructed or faked here.</p>
     ${snapStatus ? `<p>${snapStatus.count} captures saved${snapStatus.earliestAt ? ` · earliest ${esc(fmtTime(snapStatus.earliestAt))} · latest ${esc(fmtTime(snapStatus.latestAt))}` : ' · no captures yet'}.</p>
     <p class="small muted">${snapStatus.storage?.durable ? 'History is saved durably.' : 'History is still building.'}</p>`
       : '<p class="muted">Snapshot status unavailable in this read.</p>'}
@@ -1243,8 +1406,8 @@ async function viewIntelligence(params) {
   <p class="lede">Records, calculations and reading kept apart, so every claim traces to evidence.</p>
   ${convergence()}
   <form class="checkform" id="intelForm">
-    <input id="intelQ" value="${esc(q)}" placeholder="Ticker">
-    <input id="intelTrader" value="${esc(trader)}" placeholder="Trader, optional">
+    <input id="intelQ" aria-label="Ticker" value="${esc(q)}" placeholder="Ticker">
+    <input id="intelTrader" aria-label="Trader, optional" value="${esc(trader)}" placeholder="Trader, optional">
     <button class="btn" type="submit">Generate report</button></form>
   ${data.verdict ? verdictPanel(data.verdict) : ''}
   <section class="section">${reportHtml(data.report)}
@@ -1255,7 +1418,9 @@ async function viewIntelligence(params) {
   bindVerdictActions();
   $('#intelForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    location.hash = `#/intelligence?q=${encodeURIComponent($('#intelQ').value)}&trader=${encodeURIComponent($('#intelTrader').value)}`;
+    const q = $('#intelQ').value.trim();
+    if (!q) { toast('Enter a ticker first, like BTC.'); $('#intelQ').focus(); return; }
+    location.hash = `#/intelligence?q=${encodeURIComponent(q)}&trader=${encodeURIComponent($('#intelTrader').value.trim())}`;
   });
   $('#copyReportLink').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(location.href); $('#reportStatus').textContent = 'Report link copied.'; }
@@ -1279,15 +1444,16 @@ function aiSuggestions(examples) {
   return list;
 }
 async function viewAI() {
+  loading('Opening TRIAD AI');
   const ov = await getOverview().catch(() => null);
   const suggestions = aiSuggestions(ov?.examples);
   view().innerHTML = `
   <p class="kicker">TRIAD AI · Grounded research</p><h1>Ask the records.</h1>
   <p class="lede">Answers come only from retrieved Centaur records, with the records cited. Thin evidence gets an honest refusal, never an invented statistic. No external model key is needed for this grounded layer.</p>
-  <div class="chips">${suggestions.map((s) => `<button class="chip" data-aiq="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+  <div class="chips">${suggestions.map((s) => `<button class="chip" type="button" data-aiq="${esc(s)}">${esc(s)}</button>`).join('')}</div>
   ${layerLegend()}
   <div class="chat" id="chatLog"><div class="msg ai"><p class="tag">${layerBadge('interpretation')} TRIAD AI</p><p>Ask about an asset, positioning disagreement, theses, crowded trades or trader records. Answers are interpretation grounded in cited verified records, never fact on their own.</p></div></div>
-  <form class="checkform" id="aiForm"><input id="aiQ" placeholder="Ask about BTC, NVDA, theses or traders" autocomplete="off"><button class="btn ai" type="submit">Ask</button></form>`;
+  <form class="checkform" id="aiForm"><input id="aiQ" aria-label="Ask TRIAD AI a question" placeholder="Ask about BTC, NVDA, theses or traders" autocomplete="off"><button class="btn ai" type="submit">Ask</button></form>`;
   const ask = async (question) => {
     const log = $('#chatLog');
     log.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(question)}</div>`);
@@ -1315,7 +1481,8 @@ async function viewAI() {
   $('#aiForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const q = $('#aiQ').value.trim();
-    if (q) { $('#aiQ').value = ''; ask(q); }
+    if (!q) { toast('Ask a question first, or tap a suggestion.'); $('#aiQ').focus(); return; }
+    $('#aiQ').value = ''; ask(q);
   });
   document.querySelectorAll('[data-aiq]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.aiq)));
 }
@@ -1323,14 +1490,14 @@ async function viewAI() {
 function viewWatchlists() {
   view().innerHTML = `
   <p class="kicker">Watchlists</p><h1>Your research lists.</h1>
-  <p class="lede">Saved on this device now, with a Neon Postgres schema in the repo for account sync later. No fake sign in, no locked demo.</p>
-  <form class="checkform" id="newListForm"><input id="newListName" placeholder="New watchlist name"><button class="btn" type="submit">Create list</button></form>
+  <p class="lede">Saved on this device. No account needed, and nothing is locked behind a sign in.</p>
+  <form class="checkform" id="newListForm"><input id="newListName" aria-label="New watchlist name" placeholder="New watchlist name"><button class="btn" type="submit">Create list</button></form>
   <div class="grid grid2">
   ${state.watchlists.map((w) => `<article class="card">
     <h2>${esc(w.name)}</h2>
     ${w.items.length ? `<div class="rows">${w.items.map((i) => `<div class="row"><span class="main"><strong>${esc(i.label)}</strong><div class="meta">${esc(i.kind)}</div></span>
-      <span class="right">${i.kind === 'asset' ? `<a class="chip" href="#/asset/${esc(i.key)}">Open</a>` : i.kind === 'trader' ? `<a class="chip" href="#/trader/${esc(i.key)}">Open</a>` : '<a class="chip" href="#/thesisradar">Open</a>'}
-      <button class="chip" data-remove="${esc(w.id)}" data-kind="${esc(i.kind)}" data-key="${esc(i.key)}">Remove</button></span></div>`).join('')}</div>`
+      <span class="right">${i.kind === 'asset' ? `<a class="chip" href="#/asset/${esc(i.key)}">Open</a>` : i.kind === 'trader' ? `<a class="chip" href="#/trader/${esc(i.key)}">Open</a>` : `<a class="chip" href="#/thesis/${esc(i.key)}">Open</a>`}
+      <button class="chip" type="button" data-remove="${esc(w.id)}" data-kind="${esc(i.kind)}" data-key="${esc(i.key)}">Remove</button></span></div>`).join('')}</div>`
       : '<p class="muted">Empty. Watch assets, traders or theses from any view.</p>'}
     <form class="checkform" data-rename="${esc(w.id)}"><input placeholder="Rename list" aria-label="Rename ${esc(w.name)}"><button class="btn ghost small" type="submit">Rename</button>
     ${state.watchlists.length > 1 ? `<button class="btn ghost small" type="button" data-delete="${esc(w.id)}">Delete list</button>` : ''}</form>
@@ -1338,21 +1505,25 @@ function viewWatchlists() {
   </div>`;
   $('#newListForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    state = createWatchlist(state, $('#newListName').value);
-    saveState(); render();
+    const name = $('#newListName').value.trim();
+    if (!name) { toast('Name the new list first.'); $('#newListName').focus(); return; }
+    state = createWatchlist(state, name);
+    saveState(); render({ preserveScroll: true }); toast('Watchlist created.');
   });
   document.querySelectorAll('[data-rename]').forEach((f) => f.addEventListener('submit', (e) => {
     e.preventDefault();
-    state = renameWatchlist(state, f.dataset.rename, f.querySelector('input').value);
-    saveState(); render();
+    const name = f.querySelector('input').value.trim();
+    if (!name) { toast('Enter a new name first.'); f.querySelector('input').focus(); return; }
+    state = renameWatchlist(state, f.dataset.rename, name);
+    saveState(); render({ preserveScroll: true }); toast('Watchlist renamed.');
   }));
   document.querySelectorAll('[data-delete]').forEach((b) => b.addEventListener('click', () => {
     state = deleteWatchlist(state, b.dataset.delete);
-    saveState(); render();
+    saveState(); render({ preserveScroll: true }); toast('Watchlist deleted.');
   }));
   document.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => {
     state = removeItem(state, b.dataset.remove, b.dataset.kind, b.dataset.key);
-    saveState(); render();
+    saveState(); render({ preserveScroll: true }); toast('Removed from watchlist.');
   }));
 }
 
@@ -1378,7 +1549,7 @@ async function viewAlerts() {
       <span class="right"><span class="pill noedge">${esc(a.kind)}</span><span class="pill ${a.read ? 'noedge' : 'fade'}">${a.read ? 'read' : 'new'}</span></span></a>`;
   view().innerHTML = `
   <p class="kicker">Intelligence Radar · Alerts</p><h1>Signals worth a look.</h1>
-  <p class="lede">Alerts derived from your watchlists whenever records refresh. This is honest polling, not a realtime promise, and there is no email or push delivery. A signed Centaur webhook receiver is built in server side. Registration is an operator step, and even then deliveries land on the server, so this history updates when you check, never by magic.</p>
+  <p class="lede">Alerts are worked out from your watchlists whenever records refresh. They update when you check, not in real time, and there is no email or push delivery.</p>
   ${layerLegend()}
   <div class="grid grid3">
     <article class="card productcard"><h3>${layerBadge('calculated')} Delivery model</h3>
@@ -1386,11 +1557,12 @@ async function viewAlerts() {
       <p class="small muted">Alerts check your watchlist when you open or refresh this page.</p>
       <div class="actions"><button class="btn small" type="button" id="radarCheck">Check now</button></div>
       <p class="small muted" id="radarStatus">${ov ? `Updated ${relTime(ov.generatedAt)} · ${mode === 'live' ? 'live data' : 'sample data'}.` : 'Snapshot read failed. History below is the last derived state on this device.'}</p></article>
-    <article class="card productcard"><h3>${layerBadge('verified')} Webhook receiver</h3>
-      <p class="dnavalue">${hooks?.configured ? 'Configured' : 'Not configured'}</p>
-      <p class="small muted">Receiver at ${esc(hooks?.receiverPath || '/api/webhooks/centaur')}. ${esc(hooks?.registration || 'Status read failed, so configuration is unknown, not assumed.')}</p>
-      <p class="small">Recent deliveries: ${hooks?.recentDeliveries?.length ? hooks.recentDeliveries.map((d) => `${esc(d.type)}${d.test ? ' (test)' : ''}`).join(', ') : 'none received on this instance yet.'}</p>
-      <p class="small muted">Event types: ${esc((hooks?.eventTypes || []).join(', ') || 'unknown from this read')}</p></article>
+    <article class="card productcard"><h3>${layerBadge('verified')} Live updates</h3>
+      <p class="dnavalue">${hooks?.configured ? 'Connected' : 'Checked on refresh'}</p>
+      <p class="small muted">${hooks?.configured
+        ? 'New Centaur updates can arrive between checks. This history still refreshes when you open or check this page.'
+        : 'No live update feed is connected, so alerts are worked out fresh each time you check. Nothing is promised in real time.'}</p>
+      <p class="small">Recent live updates: ${hooks?.recentDeliveries?.length ? `${hooks.recentDeliveries.length} received` : 'none received yet.'}</p></article>
     <article class="card productcard"><h3>Radar coverage</h3>
       <p class="dnavalue">${watchedAssets.length} watched assets</p>
       <p class="small muted">${unread} unread of ${state.alerts.length} alerts in history on this device. Saved on this device.</p>
@@ -1412,12 +1584,12 @@ async function viewAlerts() {
   </div></section>`;
   document.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
     state.alertPrefs[b.dataset.pref] = !state.alertPrefs[b.dataset.pref];
-    saveState(); render();
+    saveState(); render({ preserveScroll: true });
   }));
-  $('#markRead').addEventListener('click', () => { state = markAlertsRead(state); saveState(); render(); });
+  $('#markRead').addEventListener('click', () => { state = markAlertsRead(state); saveState(); render({ preserveScroll: true }); toast('All alerts marked read.'); });
   $('#clearRead').addEventListener('click', () => {
     state = { ...state, alerts: state.alerts.filter((a) => !a.read) };
-    saveState(); render();
+    saveState(); render({ preserveScroll: true }); toast('Read alerts cleared.');
   });
   $('#radarCheck').addEventListener('click', async () => {
     const btn = $('#radarCheck');
@@ -1426,7 +1598,7 @@ async function viewAlerts() {
     const fresh = await getOverview(true).catch(() => null);
     if (fresh) { state = deriveAlerts(state, fresh); saveState(); }
     toast(fresh ? 'Radar checked against fresh records.' : 'Radar check failed. History unchanged.');
-    render();
+    render({ preserveScroll: true });
   });
 }
 
@@ -1443,8 +1615,8 @@ async function viewReports(params) {
     <select id="reportType" aria-label="Report type">
       ${[['combined', 'Combined TRIAD'], ['asset', 'Asset intelligence'], ['positioning', 'Positioning'], ['thesis', 'Thesis research'], ['trader', 'Trader performance']].map(([v, l]) => `<option value="${v}" ${type === v ? 'selected' : ''}>${l}</option>`).join('')}
     </select>
-    <input id="reportQ" value="${esc(q)}" placeholder="Ticker">
-    <input id="reportTrader" value="${esc(trader)}" placeholder="Trader, for trader reports">
+    <input id="reportQ" aria-label="Ticker" value="${esc(q)}" placeholder="Ticker">
+    <input id="reportTrader" aria-label="Trader, for trader reports" value="${esc(trader)}" placeholder="Trader, for trader reports">
     <button class="btn" type="submit">Generate</button></form>
   ${reportHtml(data.report)}
   <div class="actions">
@@ -1453,7 +1625,12 @@ async function viewReports(params) {
   </div><p class="small muted" id="reportStatus"></p>`;
   $('#reportForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    location.hash = `#/reports?type=${$('#reportType').value}&q=${encodeURIComponent($('#reportQ').value)}&trader=${encodeURIComponent($('#reportTrader').value)}`;
+    const type = $('#reportType').value;
+    const q = $('#reportQ').value.trim();
+    const trader = $('#reportTrader').value.trim();
+    if (type === 'trader' && !trader) { toast('Enter a trader for a trader report.'); $('#reportTrader').focus(); return; }
+    if (type !== 'trader' && !q) { toast('Enter a ticker first, like BTC.'); $('#reportQ').focus(); return; }
+    location.hash = `#/reports?type=${type}&q=${encodeURIComponent(q || 'BTC')}&trader=${encodeURIComponent(trader)}`;
   });
   $('#copyReportLink').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(location.href); $('#reportStatus').textContent = 'Report link copied.'; }
@@ -1462,6 +1639,7 @@ async function viewReports(params) {
 }
 
 async function viewSettings() {
+  loading('Opening settings');
   const health = await api('/api/health').catch(() => null);
   const hooks = await api('/api/webhook-status').catch(() => null);
   const snap = health?.snapshots || null;
@@ -1472,7 +1650,7 @@ async function viewSettings() {
   <div class="grid grid2">
     <article class="card"><h2>Data</h2>
       <p>${mode === 'live' ? 'Live data is on. Records update automatically.' : 'Sample data is on show. It is clearly labelled and never presented as live.'}</p>
-      <p class="muted">Keys stay on the server and never reach your browser. Centaur MCP uses OAuth rather than API keys; TRIAD reads the REST API, so no OAuth flow is claimed here. One upstream positioning read is pending release, so nothing critical is built on it.</p>
+      <p class="muted">Access keys stay on the server and never reach your browser. One extra positioning read is still pending release, so nothing critical is built on it.</p>
       <div class="field"><label for="pollSeconds">Alert refresh guidance, seconds</label>
       <input id="pollSeconds" type="number" min="30" step="30" value="${state.settings.pollSeconds}"></div>
       <button class="btn small" id="saveSettings">Save settings</button>
@@ -1498,6 +1676,7 @@ async function viewSettings() {
   </div>`;
   $('#saveSettings').addEventListener('click', () => {
     state.settings.pollSeconds = Math.max(30, Number($('#pollSeconds').value) || 120);
+    $('#pollSeconds').value = state.settings.pollSeconds;
     saveState();
     $('#settingsStatus').textContent = 'Settings saved on this device.';
   });
@@ -1514,19 +1693,64 @@ document.addEventListener('click', (e) => {
   } else {
     state = addItem(state, listId, { kind: b.dataset.watch, key: b.dataset.key, label: b.dataset.label });
     b.textContent = 'Watching';
+    toast(`Watching ${b.dataset.label}.`);
   }
   saveState();
 });
 
-// Router
-async function render() {
+// Router. Renders are queued: a slow earlier view can never overwrite
+// a newer one, and the final screen always matches the address bar.
+// Navigating shows a loading state straight away while the queued
+// render catches up.
+const ROUTE_TITLES = {
+  overview: 'Dashboard', discover: 'Discover Traders', signalproof: 'SignalProof',
+  trader: 'Trader receipts', compare: 'Compare traders', crowdshift: 'CrowdShift',
+  thesisradar: 'ThesisRadar', thesis: 'Thesis', evidence: 'Evidence Explorer',
+  replay: 'History', assets: 'Asset Explorer', asset: 'Asset',
+  intelligence: 'TRIAD Intelligence', ai: 'TRIAD AI', watchlists: 'Watchlists',
+  alerts: 'Intelligence Radar', reports: 'Reports', settings: 'How TRIAD works',
+};
+let renderBusy = false;
+let renderPending = null;
+let lastRenderedHash = null;
+async function render(options = {}) {
+  if (options.preserveScroll && options.scrollY === undefined) options = { ...options, scrollY: window.scrollY };
+  if (renderBusy) {
+    renderPending = options;
+    loading('Loading');
+    return;
+  }
+  renderBusy = true;
+  try {
+    await doRender(options);
+  } finally {
+    renderBusy = false;
+    if (renderPending) {
+      const pending = renderPending;
+      renderPending = null;
+      render(pending);
+    }
+  }
+}
+async function doRender(options = {}) {
   const raw = location.hash.replace(/^#\/?/, '') || 'overview';
   const [pathPart, queryPart] = raw.split('?');
   const params = new URLSearchParams(queryPart || '');
   const segments = pathPart.split('/').filter(Boolean);
   const route = segments[0] || 'overview';
-  document.querySelectorAll('[data-route]').forEach((a) =>
-    a.classList.toggle('active', a.dataset.route === route || (route === 'trader' && a.dataset.route === 'signalproof') || (route === 'asset' && a.dataset.route === 'assets') || (route === 'compare' && a.dataset.route === 'signalproof') || (route === 'thesis' && a.dataset.route === 'thesisradar')));
+  document.title = `${ROUTE_TITLES[route] || 'Page not found'} · TRIAD`;
+  document.querySelectorAll('[data-route]').forEach((a) => {
+    const active = a.dataset.route === route || (route === 'trader' && a.dataset.route === 'signalproof') || (route === 'asset' && a.dataset.route === 'assets') || (route === 'compare' && a.dataset.route === 'signalproof') || (route === 'thesis' && a.dataset.route === 'thesisradar');
+    a.classList.toggle('active', active);
+    // One current marker only: the sidebar copy. The mobile bar
+    // mirrors it visually without duplicating it for screen readers.
+    if (active && a.closest('#sideNav')) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  const workspace = $('#workspaceSelect');
+  if (workspace && document.activeElement !== workspace) {
+    workspace.value = route === 'watchlists' ? 'watchlist' : route === 'evidence' ? 'evidence' : 'research';
+  }
   try {
     if (route === 'overview') await viewOverview(params);
     else if (route === 'discover') await viewDiscover(params);
@@ -1546,7 +1770,14 @@ async function render() {
     else if (route === 'alerts') await viewAlerts();
     else if (route === 'reports') await viewReports(params);
     else if (route === 'settings') await viewSettings();
-    else await viewOverview(params);
+    else {
+      view().innerHTML = `<section class="card"><p class="kicker">Page not found</p>
+        <h1 style="font-size:32px">That page does not exist.</h1>
+        <p class="muted">The link may be old or mistyped. Everything else is still here.</p>
+        <div class="actions"><a class="btn small" href="#/overview">Back to dashboard</a>
+        <a class="btn ghost small" href="#/discover">Discover traders</a>
+        <a class="btn ghost small" href="#/assets">Asset Explorer</a></div></section>`;
+    }
   } catch (err) {
     fail(err);
   }
@@ -1555,9 +1786,12 @@ async function render() {
     table.querySelectorAll('tbody tr').forEach((tr) =>
       [...tr.children].forEach((td, i) => { if (heads[i]) td.dataset.label = heads[i]; }));
   });
-  window.scrollTo({ top: 0 });
+  const hashNow = location.hash;
+  if (options.preserveScroll && options.scrollY) window.scrollTo({ top: options.scrollY });
+  else if (!options.preserveScroll && hashNow !== lastRenderedHash) window.scrollTo({ top: 0 });
+  lastRenderedHash = hashNow;
 }
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => render());
 
 // Legacy deep links like /?q=BTC&trader=<handle>
 const legacy = new URLSearchParams(location.search);
@@ -1565,5 +1799,9 @@ if (legacy.get('q') && !location.hash) {
   location.hash = `#/overview?q=${encodeURIComponent(legacy.get('q'))}&trader=${encodeURIComponent(legacy.get('trader') || '')}`;
 }
 saveState();
-api('/api/health').then((h) => setMode(h.mode)).catch(() => {});
+api('/api/health').then((h) => setMode(h.mode)).catch(() => {
+  const pill = $('#modePill');
+  pill.textContent = 'Records unavailable';
+  pill.className = 'modepill';
+});
 render();

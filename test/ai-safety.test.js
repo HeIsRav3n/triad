@@ -50,8 +50,10 @@ test('answer keeps legacy shape and adds validated claims with provenance', () =
   }
   // Additive claim layer.
   assert.equal(out.claims[0].validationStatus, 'verified');
-  assert.deepEqual(out.claims[0].supportingRecordIds, ['asset:1']);
-  assert.ok(out.claims[0].contradictoryEvidence.includes('asset:5'));
+  // Other disagreement rows support the same reading; they are not
+  // contradictory evidence.
+  assert.deepEqual(out.claims[0].supportingRecordIds, ['asset:1', 'asset:5']);
+  assert.deepEqual(out.claims[0].contradictoryEvidence, []);
   assert.equal(out.claims[0].retrievedAt, '2026-12-16T12:00:00.000Z');
   assert.equal(out.claims[0].period, 'current positioning snapshot');
   assert.equal(out.claims[1].validationStatus, 'interpretation');

@@ -36,7 +36,15 @@ export function parseAuthConfig(env = process.env) {
   const database = Boolean((env?.DATABASE_URL || '').trim());
   const problems = [];
   if (enabled && secret.length < 32) problems.push('BETTER_AUTH_SECRET must be at least 32 characters');
-  if (enabled && !/^https?:\/\//.test(url)) problems.push('BETTER_AUTH_URL must be the public app URL');
+  // Session cookies ride on this origin: HTTPS required, plain HTTP
+  // only for local development.
+  let urlOk = false;
+  try {
+    const parsed = new URL(url);
+    urlOk = parsed.protocol === 'https:'
+      || (parsed.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(parsed.hostname));
+  } catch { urlOk = false; }
+  if (enabled && !urlOk) problems.push('BETTER_AUTH_URL must be the public HTTPS app URL (HTTP only on localhost)');
   if (enabled && !database) problems.push('DATABASE_URL is required: Better Auth stores users in TRIAD Postgres');
   return { enabled, configured: enabled && problems.length === 0, problems,
     provider: 'better-auth', database: 'neon-postgres' };
@@ -55,7 +63,12 @@ export const GUEST = Object.freeze({ id: null, role: 'guest', organizationId: nu
 export function can(principal, permission) {
   const roles = PERMISSIONS[permission];
   if (!roles) return false;
-  return roles.includes(principal?.role || 'guest');
+  // A principal can hold a plan role and a team role at once; either
+  // may grant the permission. Unknown roles never grant.
+  const held = Array.isArray(principal?.roles) && principal.roles.length
+    ? principal.roles
+    : [principal?.role || 'guest'];
+  return held.some((role) => roles.includes(role));
 }
 
 // Route guard helper. Returns {ok} or an HTTP-shaped denial handlers send.
@@ -81,10 +94,14 @@ export function principalFromSession(session) {
   if (!session?.user?.id) return GUEST;
   const plan = ['free', 'pro', 'advanced', 'platform_admin'].includes(session.user.role) ? session.user.role : 'free';
   const orgRole = session.organization?.role;
-  const role = plan === 'platform_admin' ? plan
-    : orgRole === 'owner' || orgRole === 'admin' ? 'team_admin'
-    : orgRole === 'member' && plan === 'free' ? 'team_member' : plan;
-  return { id: session.user.id, role, organizationId: session.organization?.id || null,
+  const teamRole = orgRole === 'owner' || orgRole === 'admin' ? 'team_admin'
+    : orgRole === 'member' ? 'team_member' : null;
+  // Plan and team roles are independent: a pro team member keeps both
+  // advanced research and workspace sharing. role stays the headline
+  // role for display; can() checks the full roles list.
+  const roles = [...new Set([plan, teamRole].filter(Boolean))];
+  const role = plan === 'platform_admin' ? plan : teamRole === 'team_admin' ? teamRole : plan;
+  return { id: session.user.id, role, roles, organizationId: session.organization?.id || null,
     mfa: Boolean(session.user.twoFactorEnabled || session.mfa) };
 }
 

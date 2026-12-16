@@ -8,7 +8,7 @@
 // API with webhooks.manage scope. TRIAD never registers an endpoint by
 // itself. Until CENTAUR_WEBHOOK_SECRET is set after registration, the
 // receiver answers 503 and says so plainly.
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 
 const seen = new Map();
 const recent = [];
@@ -36,18 +36,30 @@ export function verifySignature(rawBody, header, secret, nowSeconds = Math.floor
   });
 }
 
-export function recordDelivery(envelope) {
-  const id = envelope?.id;
+// Dedupe on the envelope id when present. An envelope without an id
+// dedupes on a hash of the raw signed body, so a replay inside the
+// 300 second signature window is still recognised as a duplicate
+// instead of being accepted again. Stored fields are type checked
+// and length capped: recentDeliveries is served back over the API.
+export function recordDelivery(envelope, rawBody = null) {
+  const rawId = envelope?.id;
+  const id = (typeof rawId === 'string' && rawId) || typeof rawId === 'number'
+    ? String(rawId).slice(0, 128)
+    : rawBody
+      ? `sha256:${createHash('sha256').update(rawBody).digest('hex')}`
+      : null;
   if (id && seen.has(id)) return { duplicate: true };
   if (id) {
     seen.set(id, Date.now());
     if (seen.size > MAX_SEEN) seen.delete(seen.keys().next().value);
   }
   recent.unshift({
-    id: id || null,
-    type: envelope?.type || 'unknown',
-    occurredAt: envelope?.occurredAt || null,
-    schemaVersion: envelope?.schemaVersion ?? null,
+    id,
+    type: typeof envelope?.type === 'string' ? envelope.type.slice(0, 80) : 'unknown',
+    occurredAt: typeof envelope?.occurredAt === 'string' ? envelope.occurredAt.slice(0, 40) : null,
+    schemaVersion: typeof envelope?.schemaVersion === 'number' || typeof envelope?.schemaVersion === 'string'
+      ? String(envelope.schemaVersion).slice(0, 20)
+      : null,
     test: envelope?.test === true,
     receivedAt: new Date().toISOString(),
   });

@@ -275,7 +275,7 @@ export function recordAudit(entry = {}, { now = () => new Date().toISOString() }
     at: now(),
     action: String(entry.action || 'unknown').slice(0, 80),
     actor: String(entry.actor || 'system').slice(0, 80),
-    outcome: ['ok', 'denied', 'error'].includes(entry.outcome) ? entry.outcome : 'ok',
+    outcome: ['ok', 'denied', 'error', 'duplicate', 'accepted'].includes(entry.outcome) ? entry.outcome : 'ok',
     detail: entry.detail ? String(entry.detail).slice(0, 200) : null,
   };
   auditRing.push(safe);

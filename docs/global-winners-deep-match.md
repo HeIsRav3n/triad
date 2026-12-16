@@ -27,7 +27,7 @@ Method: four parallel lanes, exhaustive reading, coverage ledgers below. Verifie
 
 ### Lane 4: TRIAD audit
 - Every text file read: 27 files, 3,679 lines. Eight screenshots inspected.
-- npm test: 44 passed, 0 failed. npm run evidence passed: BTC FADE minus 69, NVDA FOLLOW 64, SOL NO EDGE minus 6, NVDA via antiskilled source capped NO EDGE 24, NVDA via proven source FOLLOW 74.
+- npm test: 44 passed, 0 failed. npm run evidence passed: BTC FADE minus 64, NVDA FOLLOW 60 (audit fix removed gap double-count; earlier -69/64 superseded), SOL NO EDGE minus 6, NVDA via antiskilled source capped NO EDGE 24, NVDA via proven source FOLLOW 74.
 - Seventeen local API calls returned 200 in sample mode.
 - Honest limit: only four screenshots show current TRIAD branding, three distinct desktop views plus mobile overview. Four screenshots are stale FadeCheck. No live mode screenshot, no full twelve view browser render claimed.
 

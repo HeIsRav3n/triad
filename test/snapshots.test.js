@@ -481,5 +481,6 @@ test('postgres store over mocked query executor saves and reloads bundles', asyn
   assert.ok(calls.every((c) => !c.text.includes('secretpass')));
   const loaded = await store.loadAll();
   assert.equal(loaded.bundles[0].id, bundle.id);
-  assert.match(calls.at(-1).text, /order by as_of asc/);
+  // Latest window first so the boot limit keeps recent history.
+  assert.match(calls.at(-1).text, /order by as_of desc/);
 });

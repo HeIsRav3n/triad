@@ -14,12 +14,13 @@
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<div class="intro" id="intro" hidden>
+<a class="skiplink" href="#view">Skip to content</a>
+<div class="intro" id="intro" hidden aria-label="TRIAD introduction">
   <button class="introSkip" id="introSkip" type="button">Skip intro</button>
   <img src="/brand/logo-animated.svg" alt="" width="640" height="360">
 </div>
 <div class="shell">
-  <aside class="sidebar" id="sidebar">
+  <aside class="sidebar" id="sidebar" aria-label="Sidebar">
     <a class="brand" href="#/overview" aria-label="TRIAD home">
       <img class="brandmark" src="/brand/logo-icon.svg" alt="" width="38" height="38">
       <span class="brandtext"><strong>TRIAD</strong><small>Powered by Centaur</small></span>
@@ -39,13 +40,13 @@
   <div class="scrim" id="scrim" hidden></div>
   <div class="mainwrap">
     <header class="topbar">
-      <button class="iconbtn menuBtn" id="menuBtn" type="button" aria-label="Open navigation"><span aria-hidden="true">☰</span></button>
+      <button class="iconbtn menuBtn" id="menuBtn" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar"><span aria-hidden="true">☰</span></button>
       <a class="mobilebrand" href="#/overview" aria-label="TRIAD home"><img src="/brand/logo-icon.svg" alt="" width="30" height="30"><strong>TRIAD</strong></a>
       <div class="globalsearch">
         <label class="sr" for="globalSearch">Search traders, assets and theses</label>
-        <input id="globalSearch" placeholder="Search traders, assets, theses" autocomplete="off" spellcheck="false">
+        <input id="globalSearch" type="search" role="combobox" aria-expanded="false" aria-controls="searchResults" aria-autocomplete="list" placeholder="Search traders, assets, theses" autocomplete="off" spellcheck="false">
         <kbd class="searchKbd" aria-hidden="true">Ctrl K</kbd>
-        <div id="searchResults" class="searchresults" hidden></div>
+        <div id="searchResults" class="searchresults" role="listbox" aria-label="Search results" hidden></div>
       </div>
       <button class="iconbtn paletteBtn" id="paletteBtn" type="button">Command <kbd>⌘K</kbd></button>
       <span class="syncwrap"><span id="modePill" class="modepill">Loading</span><small id="syncTime" class="syncTime"></small></span>
@@ -63,7 +64,7 @@
     <div id="sampleBanner" class="samplebanner" hidden>
       Sample data is on show. Numbers are examples, clearly labelled.
     </div>
-    <main id="view" class="view" aria-live="polite"></main>
+    <main id="view" class="view" aria-live="polite" tabindex="-1"></main>
     <footer class="foot">
       <p>TRIAD reads Centaur trader records, positioning intelligence and theses. Public calls tracked by Centaur, never a full brokerage record. Positioning research, not financial advice.</p>
       <p><a href="https://docs.centaur.io">Centaur docs</a> · <a href="#/settings">How TRIAD works</a></p>

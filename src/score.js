@@ -81,11 +81,12 @@ function smartMoneyComponent(row, crowdDirection) {
   if (smartSigned === null) return null;
   // Express smart positioning relative to the crowd side.
   const relative = crowdDirection === 'short' ? -smartSigned : smartSigned;
-  // 40 percentage points of normalized net positioning saturates the signal.
-  // The documented gap widens or narrows confidence in the same direction.
-  const gapBoost = num(row.gap) === null ? 0 : clamp(Math.abs(row.gap) / 100, 0, 0.25);
+  // 40 percentage points of normalized net positioning saturates the
+  // signal. The documented gap is reported in the detail but does not
+  // scale the value: gap already contains the crowd side, so boosting
+  // by it would count the crowd twice.
   const strength = clamp(relative / 40, -1, 1);
-  const value = WEIGHTS.smartMoney * clamp(strength * (1 + gapBoost), -1, 1);
+  const value = WEIGHTS.smartMoney * strength;
   return {
     value: round1(value),
     detail: {
@@ -128,12 +129,20 @@ function specialistsComponent(row, crowdDirection) {
   if (align === 0) return null;
   const count = num(row.traderCount) ?? (Array.isArray(row.specialists) ? row.specialists.length : 0);
   const winRates = (row.specialists || []).map((s) => num(s.winRatePercent)).filter((v) => v !== null);
-  const avgWin = winRates.length ? winRates.reduce((a, b) => a + b, 0) / winRates.length : 60;
-  // Five specialists saturate the count term. Win rate scales quality.
-  const strength = clamp(count / 5, 0, 1) * clamp(avgWin / 80, 0.5, 1);
+  const avgWin = winRates.length ? winRates.reduce((a, b) => a + b, 0) / winRates.length : null;
+  // Five specialists saturate the count term. Win rate scales quality
+  // when the record carries it; without win rates the quality factor
+  // is a neutral 0.75 and the detail says the average is missing
+  // instead of inventing a 60 percent win rate.
+  const quality = avgWin === null ? 0.75 : clamp(avgWin / 80, 0.5, 1);
+  const strength = clamp(count / 5, 0, 1) * quality;
   return {
     value: round1(align * WEIGHTS.specialists * strength),
-    detail: { direction: row.direction, traderCount: count, avgWinRatePercent: round1(avgWin) },
+    detail: {
+      direction: row.direction, traderCount: count,
+      avgWinRatePercent: avgWin === null ? null : round1(avgWin),
+      ...(avgWin === null ? { note: 'no specialist win rates in the record, neutral quality factor applied' } : {}),
+    },
   };
 }
 
@@ -141,7 +150,7 @@ function leadersComponent(row, crowdDirection) {
   if (!row) return null;
   const align = alignment(row.direction, crowdDirection);
   if (align === 0) return null;
-  const count = num(row.traderCount) ?? 0;
+  const count = num(row.traderCount) ?? Math.abs(num(row.netCount) ?? num(row.net) ?? 0);
   const strength = clamp(count / 6, 0, 1);
   return {
     value: round1(align * WEIGHTS.leaders * strength),
@@ -152,37 +161,67 @@ function leadersComponent(row, crowdDirection) {
 function momentumComponent(trending, early, crowdDirection) {
   if (!trending && !early) return null;
   let value = 0;
+  let informative = false;
   const detail = {};
   if (trending) {
     const align = alignment(trending.direction, crowdDirection);
     const delta = num(trending.delta) ?? 0;
-    // Growing net positioning in the crowd direction supports following.
-    // A shrinking crowd supports fading. Delta of 10 saturates.
+    // Delta is the signed change in net positioning (long minus
+    // short), verified against the sample shape. Growing net in the
+    // crowd direction supports following; a shrinking crowd supports
+    // fading. Delta of 10 saturates.
+    if (align !== 0) informative = true;
     value += align * 6 * clamp(delta / 10, -1, 1);
     detail.trending = { direction: trending.direction, delta: trending.delta ?? null, netNow: trending.netNow ?? null };
   }
   if (early) {
     const align = alignment(early.direction, crowdDirection);
-    // Lightly held and already moving in the crowd direction means the
-    // trade is early, not crowded. That supports following.
-    value += align * 4;
+    // Lightly held and already moving in the crowd direction means
+    // the trade is early, not crowded. Movement is signed price
+    // movement: it only supports the early side when the price moved
+    // that way, and scales with size. Missing movement earns half.
+    const movement = num(early.movementPercent);
+    let earlyValue = 0;
+    if (align !== 0) {
+      informative = true;
+      if (movement === null) earlyValue = align * 2;
+      else {
+        const movedWithSide = early.direction === 'long' ? movement > 0 : movement < 0;
+        earlyValue = align * 4 * clamp(Math.abs(movement) / 10, 0.25, 1) * (movedWithSide ? 1 : -1);
+      }
+    }
+    value += earlyValue;
     detail.early = {
       direction: early.direction,
       traderCount: early.traderCount ?? null,
       movementPercent: early.movementPercent ?? null,
     };
   }
+  // Rows whose direction cannot be aligned with the crowd carry no
+  // momentum information, so they do not count toward coverage.
+  if (!informative) return null;
   return { value: round1(clamp(value, -WEIGHTS.momentum, WEIGHTS.momentum)), detail };
 }
 
 function thesesComponent(theses, crowdDirection) {
   if (!Array.isArray(theses) || theses.length === 0) return null;
+  // One thesis, one vote: duplicate ids (merged or repeated records)
+  // keep only their strongest importance instead of double counting.
+  const byId = new Map();
+  const anonymous = [];
+  for (const t of theses) {
+    if (t?.id === null || t?.id === undefined) { anonymous.push(t); continue; }
+    const prev = byId.get(t.id);
+    if (!prev || (num(t.importance) ?? 0) > (num(prev.importance) ?? 0)) byId.set(t.id, t);
+  }
   let longImp = 0;
   let shortImp = 0;
-  for (const t of theses) {
+  let otherImp = 0;
+  for (const t of [...byId.values(), ...anonymous]) {
     const imp = Math.max(0, num(t.importance) ?? 0);
     if (t.side === 'long') longImp += imp;
     else if (t.side === 'short') shortImp += imp;
+    else otherImp += imp;
   }
   const total = longImp + shortImp;
   if (total <= 0) return null;
@@ -190,7 +229,13 @@ function thesesComponent(theses, crowdDirection) {
   const relative = crowdDirection === 'short' ? -balance : balance;
   return {
     value: round1(WEIGHTS.theses * relative),
-    detail: { longImportance: round1(longImp), shortImportance: round1(shortImp) },
+    detail: {
+      longImportance: round1(longImp), shortImportance: round1(shortImp),
+      // Both-sided theses sit outside the long/short balance; their
+      // weight is named instead of silently dropped.
+      otherSideImportance: round1(otherImp),
+      thesesCounted: byId.size + anonymous.length,
+    },
   };
 }
 

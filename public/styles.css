@@ -525,3 +525,27 @@ td a{display:inline-flex;align-items:center;min-height:40px}
   .topbar{flex-wrap:wrap}
   .globalsearch{order:6}
 }
+
+/* ==== Live QA pass (2026-12-16) ====
+   Contrast, table containment, skip link, search selection, print. */
+.skiplink{position:fixed;left:12px;top:-60px;z-index:300;background:var(--elevated);color:var(--text);border:1px solid var(--accent);border-radius:10px;padding:12px 18px;min-height:44px;display:inline-flex;align-items:center;transition:top var(--dur-fast) var(--ease-out)}
+.skiplink:focus{top:12px;text-decoration:none}
+.btn{background:#2F6FDE} /* white label now clears 4.5:1 */
+.btn:hover{background:#3578EA;filter:none}
+.badge{background:#C92A42}
+.tablewrap{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch}
+.tablewrap table{min-width:0}
+td,th{overflow-wrap:anywhere}
+.comparecol{min-width:0;display:flex;flex-direction:column;gap:12px}
+.comparecol .card{min-width:0}
+.searchresults a.sel{background:var(--card);outline:1px solid var(--accent);text-decoration:none}
+.view:focus{outline:none}
+@media(max-width:860px){
+  .tablewrap{overflow:visible}
+  .tablewrap td{overflow-wrap:anywhere}
+}
+@media print{
+  .muted,.small,.lede,.kicker,.tag,.layerlegend,.foot{color:#333!important}
+  .layerbadge,.pill{color:#111!important;border-color:#999!important}
+  a{color:#111!important}
+}

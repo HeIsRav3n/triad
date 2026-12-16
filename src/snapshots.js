@@ -93,6 +93,7 @@ export function buildSnapshotBundle({
   trigger = 'manual',
   capturedAt = new Date().toISOString(),
   errors = {},
+  assetIdsRequested = null,
 } = {}) {
   const views = {};
   const recordCounts = {};
@@ -132,7 +133,14 @@ export function buildSnapshotBundle({
   if (missingViews.length) notes.push(`Incomplete bundle: ${missingViews.join(', ')} unavailable in this read, named not hidden.`);
   if (thesisRows === null) notes.push('Ranked theses unavailable in this read.');
   if (statRows === null) notes.push('Asset stats unavailable in this read.');
-  if (!missingViews.length && thesisRows !== null && statRows !== null) {
+  // Upstream reads are capped (asset stats 50 ids, asset metadata
+  // 100 ids), so a bundle over more assets than that is partial and
+  // must say so instead of reading complete.
+  const statsTruncated = assetIdsRequested !== null && statRows !== null && assetIdsRequested > 50;
+  const assetsTruncated = assetIdsRequested !== null && assetIdsRequested > 100;
+  if (statsTruncated) notes.push(`Asset stats cover the first 50 of ${assetIdsRequested} assets in the views; the rest have no stats in this bundle.`);
+  if (assetsTruncated) notes.push(`Asset metadata covers the first 100 of ${assetIdsRequested} assets in the views.`);
+  if (!missingViews.length && thesisRows !== null && statRows !== null && !statsTruncated && !assetsTruncated) {
     notes.push('Complete bundle: all six views, theses and asset stats retrieved.');
   }
 
@@ -147,7 +155,10 @@ export function buildSnapshotBundle({
   };
   const contentHash = contentHashOf(content);
   return {
-    id: `snap_${mode}_${contentHash.slice(0, 16)}`,
+    // Capture time in the id: identical content recurring later
+    // (A, then B, then A again) is a distinct bundle and must not
+    // share the first bundle's id in the index.
+    id: `snap_${mode}_${contentHash.slice(0, 16)}_${Math.floor(new Date(capturedAt).getTime() / 1000).toString(36)}`,
     schemaVersion: SNAPSHOT_SCHEMA_VERSION,
     capturedAt,
     mode,
@@ -169,6 +180,9 @@ export function buildSnapshotBundle({
       missingViews,
       thesesAvailable: thesisRows !== null,
       assetStatsAvailable: statRows !== null,
+      assetIdsRequested,
+      statsTruncated,
+      assetsTruncated,
       notes,
     },
     errors: { ...errors },
@@ -278,7 +292,7 @@ export function createSupabaseStore({ url, serviceRoleKey, fetchImpl = fetch, ta
       return { storage: 'supabase', durable: true };
     },
     async loadAll(limit = 1000) {
-      const query = `select=payload,as_of&kind=eq.positioning&order=as_of.asc&limit=${Math.min(5000, Math.max(1, limit))}`;
+      const query = `select=payload,as_of&kind=eq.positioning&order=as_of.desc&limit=${Math.min(5000, Math.max(1, Number(limit) || 1000))}`;
       const res = await fetchImpl(`${base}/rest/v1/${table}?${query}`, {
         headers,
         signal: AbortSignal.timeout(12_000),
@@ -287,7 +301,8 @@ export function createSupabaseStore({ url, serviceRoleKey, fetchImpl = fetch, ta
       const rows = await res.json().catch(() => []);
       const bundles = (Array.isArray(rows) ? rows : [])
         .map((row) => row?.payload)
-        .filter((b) => b?.id && b?.capturedAt && b?.mode);
+        .filter((b) => b?.id && b?.capturedAt && b?.mode)
+        .reverse();
       return { bundles, corruptLines: 0 };
     },
   };
@@ -483,7 +498,18 @@ export function createSnapshotCollector({
   now = () => new Date(),
   logger = console,
 } = {}) {
+  const MAX_INDEX_BUNDLES = 2000;
   const index = []; // bundles sorted by capturedAt ascending
+  let indexTruncated = 0;
+  // Bundles are large; the in-memory index keeps the latest window
+  // and says how many older bundles it dropped. Durable stores keep
+  // the full history.
+  const trimIndex = () => {
+    if (index.length > MAX_INDEX_BUNDLES) {
+      indexTruncated += index.length - MAX_INDEX_BUNDLES;
+      index.splice(0, index.length - MAX_INDEX_BUNDLES);
+    }
+  };
   let loaded = false;
   let loadPromise = null;
   let inFlight = null;
@@ -507,6 +533,7 @@ export function createSnapshotCollector({
             if (!seen.has(key)) { index.push(bundle); seen.add(key); }
           }
           sortIndex();
+          trimIndex();
         } catch (err) {
           loadWarning = `Snapshot store load failed: ${err.message}`;
           logger.warn?.(`[snapshots] ${loadWarning}`);
@@ -582,6 +609,7 @@ export function createSnapshotCollector({
       trigger,
       capturedAt: now().toISOString(),
       errors,
+      assetIdsRequested: assetIds.length,
     });
     const latest = latestOfMode(mode);
     if (latest && latest.contentHash === bundle.contentHash) {
@@ -599,6 +627,7 @@ export function createSnapshotCollector({
     bundle.storage = stored.storage;
     index.push(bundle);
     sortIndex();
+    trimIndex();
     lastCapture = {
       status: 'captured',
       at: bundle.capturedAt,
@@ -684,6 +713,7 @@ export function createSnapshotCollector({
     return {
       loaded,
       count: index.length,
+      indexTruncated,
       byMode,
       earliestAt: index[0]?.capturedAt || null,
       latestAt: index[index.length - 1]?.capturedAt || null,
@@ -695,7 +725,12 @@ export function createSnapshotCollector({
         driver: store.driver || null,
         priority: store.priority || [store.kind],
         durable: store.durable === true,
-        warning: store.warning || null,
+        // Driver readiness is not write success: the live instance
+        // reported durable storage while its last bundle had fallen
+        // back to ephemeral local JSONL. Name both facts.
+        lastWriteDurable: lastCapture?.durable ?? null,
+        lastWriteStorage: lastCapture?.storage ?? null,
+        warning: store.warning || (lastCapture?.durable === false ? lastCapture.warning : null) || null,
       },
       loadWarning,
       corruptLines,

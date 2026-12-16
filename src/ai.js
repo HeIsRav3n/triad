@@ -57,10 +57,13 @@ export function detectInstructionLike(text = '') {
 // instruction-like spans with a visible marker. The remaining text stays
 // readable as evidence; it can never act as a command downstream.
 export function sanitizeUntrustedText(text = '', { maxLength = 500 } = {}) {
+  // Decode entities before stripping tags: stripping first and
+  // decoding after turns &lt;script&gt; back into a live-looking tag.
   let s = String(text ?? '')
-    .replace(/<[^>]*>/g, ' ')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[<>]/g, ' ')
     .replace(/[\u0000-\u001f\u007f]/g, ' ');
   for (const re of INSTRUCTION_PATTERNS) {
     s = s.replace(new RegExp(re.source, 'gi'), '[instruction-like text removed]');
@@ -84,6 +87,11 @@ const cleanName = (value, fallback = 'unnamed record') =>
   sanitizeUntrustedText(value, { maxLength: 80 }) || fallback;
 const cleanTicker = (value) =>
   String(value || '').replace(/[^A-Za-z0-9.\-]/g, '').slice(0, 16) || 'asset';
+// Numbers interpolated into answer text must actually be numbers: a
+// malformed upstream field must not smuggle arbitrary text into the
+// answer through a numeric slot.
+const numText = (value, fallback = 'no data') =>
+  (typeof value === 'number' && Number.isFinite(value) ? String(value) : fallback);
 
 // ---- Record ids, claims, citation validation ------------------------------
 
@@ -319,13 +327,15 @@ export function answerQuestion(question, context = {}) {
     const rows = ov.disagreement || [];
     if (!rows.length) return insufficient(mode, 'No smart money against crowd rows came back.', ctx);
     const top = rows[0];
-    const claimText = `The largest positioning disagreement is ${cleanTicker(top.asset.ticker)}: smart money is ${cleanName(top.smartDirection)} while the crowd is ${cleanName(top.crowdDirection)}, a gap of ${top.gap} points.`;
+    const claimText = `The largest positioning disagreement is ${cleanTicker(top.asset.ticker)}: smart money is ${cleanName(top.smartDirection)} while the crowd is ${cleanName(top.crowdDirection)}, a gap of ${numText(top.gap)} points.`;
     return finish({
       period: 'current positioning snapshot',
-      answer: `${claimText}${rows.length > 1 ? ` ${rows.slice(1, 3).map((r) => `${cleanTicker(r.asset.ticker)} gap ${r.gap}`).join('. ')}.` : ''} Disagreement is where copying the loud side gets dangerous, because stronger records sit opposite.`,
-      records: rows.slice(0, 4).map((r) => cite(ctx, assetRecordId(r.asset), 'positioning', `${cleanTicker(r.asset.ticker)} disagreement`, `Smart ${cleanName(r.smartDirection)}, crowd ${cleanName(r.crowdDirection)}, gap ${r.gap}`, `#/asset/${cleanTicker(r.asset.ticker)}`)),
+      answer: `${claimText}${rows.length > 1 ? ` ${rows.slice(1, 3).map((r) => `${cleanTicker(r.asset.ticker)} gap ${numText(r.gap)}`).join('. ')}.` : ''} Disagreement is where copying the loud side gets dangerous, because stronger records sit opposite.`,
+      records: rows.slice(0, 4).map((r) => cite(ctx, assetRecordId(r.asset), 'positioning', `${cleanTicker(r.asset.ticker)} disagreement`, `Smart ${cleanName(r.smartDirection)}, crowd ${cleanName(r.crowdDirection)}, gap ${numText(r.gap)}`, `#/asset/${cleanTicker(r.asset.ticker)}`)),
       claims: [
-        { text: claimText, supportingRecordIds: [assetRecordId(top.asset)], contradictoryEvidence: rows.slice(1, 4).map((r) => assetRecordId(r.asset)) },
+        // The other disagreement rows support the same reading; they
+        // are not contradictory evidence.
+        { text: claimText, supportingRecordIds: rows.slice(0, 4).map((r) => assetRecordId(r.asset)) },
         { text: 'Disagreement is where copying the loud side gets dangerous, because stronger records sit opposite.', supportingRecordIds: rows.slice(0, 4).map((r) => assetRecordId(r.asset)), kind: 'interpretation' },
       ],
     });
@@ -333,13 +343,13 @@ export function answerQuestion(question, context = {}) {
   if (intent === 'crowded') {
     const rows = ov.crowded || [];
     if (!rows.length) return insufficient(mode, 'No crowded rows came back.', ctx);
-    const claimText = `Most crowded right now: ${rows.slice(0, 3).map((r) => `${cleanTicker(r.asset.ticker)} ${cleanName(r.direction)} with net ${r.net} and verdict ${cleanName(r.verdict)} at ${r.score}`).join('; ')}.`;
+    const claimText = `Most crowded right now: ${rows.slice(0, 3).map((r) => `${cleanTicker(r.asset.ticker)} ${cleanName(r.direction)} with net ${numText(r.net)} and verdict ${cleanName(r.verdict)} at ${numText(r.score)}`).join('; ')}.`;
     return finish({
       period: 'current positioning snapshot',
       answer: `${claimText} Crowding alone is not a sell signal. It matters when smart money and specialists stand opposite, which the verdict weighs.`,
-      records: rows.slice(0, 4).map((r) => cite(ctx, assetRecordId(r.asset), 'crowd', `${cleanTicker(r.asset.ticker)} crowded ${cleanName(r.direction)}`, `Net ${r.net}, score ${r.score}`, `#/asset/${cleanTicker(r.asset.ticker)}`)),
+      records: rows.slice(0, 4).map((r) => cite(ctx, assetRecordId(r.asset), 'crowd', `${cleanTicker(r.asset.ticker)} crowded ${cleanName(r.direction)}`, `Net ${numText(r.net)}, score ${numText(r.score)}`, `#/asset/${cleanTicker(r.asset.ticker)}`)),
       claims: [
-        { text: claimText, supportingRecordIds: rows.slice(0, 3).map((r) => assetRecordId(r.asset)), kind: 'interpretation' },
+        { text: claimText, supportingRecordIds: rows.slice(0, 3).map((r) => assetRecordId(r.asset)) },
         { text: 'Crowding alone is not a sell signal.', supportingRecordIds: rows.slice(0, 3).map((r) => assetRecordId(r.asset)), kind: 'interpretation' },
       ],
     });
@@ -347,13 +357,13 @@ export function answerQuestion(question, context = {}) {
   if (intent === 'topTraders') {
     const rows = (context.traders || []).filter((t) => t.label === 'Proven');
     if (!rows.length) return insufficient(mode, 'No trader in the retrieved set reads proven under the sample size rule.', ctx);
-    const claimText = `Traders who read proven on tracked public calls: ${rows.map((t) => `${cleanName(t.trader.name)}, skill score ${t.skillScore} on ${t.sampleSize} scored calls`).join('; ')}.`;
+    const claimText = `Traders who read proven on tracked public calls: ${rows.map((t) => `${cleanName(t.trader.name)}, skill score ${numText(t.skillScore)} on ${numText(t.sampleSize)} scored calls`).join('; ')}.`;
     return finish({
       period: 'tracked scored calls',
       answer: `${claimText} Proven means the record survives the small sample penalty. It is still public calls, not a full brokerage record.`,
-      records: rows.map((t) => cite(ctx, traderRecordId(t.trader), 'trader', cleanName(t.trader.name), `${cleanName(t.label)}, skill ${t.skillScore}, sample ${t.sampleSize}`, `#/trader/${encodeURIComponent(t.trader.slug || t.trader.name)}`)),
+      records: rows.map((t) => cite(ctx, traderRecordId(t.trader), 'trader', cleanName(t.trader.name), `${cleanName(t.label)}, skill ${numText(t.skillScore)}, sample ${numText(t.sampleSize)}`, `#/trader/${encodeURIComponent(t.trader.slug || t.trader.name || '')}`)),
       claims: [
-        { text: claimText, supportingRecordIds: rows.map((t) => traderRecordId(t.trader)), kind: 'interpretation' },
+        { text: claimText, supportingRecordIds: rows.map((t) => traderRecordId(t.trader)) },
         { text: 'Proven means the record survives the small sample penalty. It is still public calls, not a full brokerage record.', supportingRecordIds: rows.map((t) => traderRecordId(t.trader)), kind: 'interpretation' },
       ],
     });
@@ -361,13 +371,13 @@ export function answerQuestion(question, context = {}) {
   if (intent === 'compare') {
     const rows = context.compare || [];
     if (rows.length < 2) return insufficient(mode, 'Name at least two tracked traders to compare, using names from Discover Traders.', ctx);
-    const claimText = rows.map((t) => `${cleanName(t.trader.name)} reads ${cleanName(t.assessment.label)}, skill score ${t.assessment.skillScore}, sample ${t.assessment.sampleSize} scored calls, 30 day win rate ${t.assessment.windows[2].winRatePercentage ?? 'no data'} percent`).join('. ') + '.';
+    const claimText = rows.map((t) => `${cleanName(t.trader.name)} reads ${cleanName(t.assessment.label)}, skill score ${numText(t.assessment.skillScore)}, sample ${numText(t.assessment.sampleSize)} scored calls, 30 day win rate ${numText(t.assessment.windows[2].winRatePercentage)} percent`).join('. ') + '.';
     return finish({
       period: '30D scored calls',
       answer: `${claimText} Audience size is shown in SignalProof and never counts toward skill.`,
-      records: rows.map((t) => cite(ctx, traderRecordId(t.trader), 'trader', cleanName(t.trader.name), `${cleanName(t.assessment.label)}, skill ${t.assessment.skillScore}`, `#/trader/${encodeURIComponent(t.trader.slug || t.trader.name)}`)),
+      records: rows.map((t) => cite(ctx, traderRecordId(t.trader), 'trader', cleanName(t.trader.name), `${cleanName(t.assessment.label)}, skill ${numText(t.assessment.skillScore)}`, `#/trader/${encodeURIComponent(t.trader.slug || t.trader.name || '')}`)),
       claims: [
-        { text: claimText, supportingRecordIds: rows.map((t) => traderRecordId(t.trader)), kind: 'interpretation' },
+        { text: claimText, supportingRecordIds: rows.map((t) => traderRecordId(t.trader)) },
         { text: 'Audience size is shown in SignalProof and never counts toward skill.', supportingRecordIds: rows.map((t) => traderRecordId(t.trader)), kind: 'interpretation' },
       ],
     });
@@ -379,11 +389,11 @@ export function answerQuestion(question, context = {}) {
       const all = [...(verdict.thesesFor || []), ...(verdict.thesesAgainst || [])];
       if (!all.length) return insufficient(mode, `No ranked theses came back for ${ticker}.`, ctx);
       const shown = all.slice(0, 3);
-      const claimText = `Strongest arguments on ${ticker}: ${shown.map((t) => `${cleanName(t.side)} thesis, ${cleanName(t.title, 'untitled thesis')}, importance ${t.importance}, wrong if ${cleanName(String(t.wrongIf || 'not stated').toLowerCase(), 'not stated')}`).join('; ')}.`;
+      const claimText = `Strongest arguments on ${ticker}: ${shown.map((t) => `${cleanName(t.side)} thesis, ${cleanName(t.title, 'untitled thesis')}, importance ${numText(t.importance)}, wrong if ${cleanName(String(t.wrongIf || 'not stated').toLowerCase(), 'not stated')}`).join('; ')}.`;
       return finish({
         period: 'current ranked theses',
         answer: claimText,
-        records: all.slice(0, 4).map((t) => cite(ctx, thesisRecordId(t), 'thesis', cleanName(t.title, 'untitled thesis'), `${cleanName(t.side)}, importance ${t.importance}, ${t.backerCount} backers`, '#/thesisradar')),
+        records: all.slice(0, 4).map((t) => cite(ctx, thesisRecordId(t), 'thesis', cleanName(t.title, 'untitled thesis'), `${cleanName(t.side)}, importance ${numText(t.importance)}, ${numText(t.backerCount)} backers`, '#/thesisradar')),
         claims: [{
           text: claimText,
           supportingRecordIds: shown.map((t) => thesisRecordId(t)),
@@ -396,11 +406,11 @@ export function answerQuestion(question, context = {}) {
       if (!p) return insufficient(mode, `No positioning summary came back for ${ticker}.`, ctx);
       const longs = (verdict.topTraders?.long || []).map((t) => cleanName(t.name)).join(', ');
       const shorts = (verdict.topTraders?.short || []).map((t) => cleanName(t.name)).join(', ');
-      const claimText = `${ticker} tracked positioning reads ${cleanName(p.label)}: ${p.longCount} long, ${p.shortCount} short, ${p.longPercentage} percent long.`;
+      const claimText = `${ticker} tracked positioning reads ${cleanName(p.label)}: ${numText(p.longCount)} long, ${numText(p.shortCount)} short, ${numText(p.longPercentage)} percent long.`;
       return finish({
         period: 'current positioning snapshot',
         answer: `${claimText}${longs ? ` Top long names: ${longs}.` : ''}${shorts ? ` Top short names: ${shorts}.` : ''} Specialist names on this asset: ${(verdict.specialists || []).map((s) => cleanName(s.trader.name)).join(', ') || 'none in the retrieved set'}.`,
-        records: [cite(ctx, assetRecordId(verdict.asset), 'positioning', `${ticker} positioning`, `${p.longCount} long, ${p.shortCount} short`, `#/asset/${ticker}`)],
+        records: [cite(ctx, assetRecordId(verdict.asset), 'positioning', `${ticker} positioning`, `${numText(p.longCount)} long, ${numText(p.shortCount)} short`, `#/asset/${ticker}`)],
         claims: [
           { text: claimText, supportingRecordIds: [assetRecordId(verdict.asset)] },
           ...(longs || shorts ? [{
@@ -410,11 +420,11 @@ export function answerQuestion(question, context = {}) {
         ],
       });
     }
-    const claimText = `${ticker} verdict is ${cleanName(v.verdict)} at score ${v.score}, coverage ${v.coverage} of ${v.coverageTotal} signals.`;
+    const claimText = `${ticker} verdict is ${cleanName(v.verdict)} at score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)} signals.`;
     return finish({
       period: 'current signals snapshot',
       answer: `${claimText} ${verdict.layers?.trade || ''} ${verdict.layers?.thesis || ''} This is positioning research, not financial advice.`.replace(/\s{2,}/g, ' ').trim(),
-      records: [cite(ctx, assetRecordId(verdict.asset), 'verdict', `${ticker} ${cleanName(v.verdict)}`, `Score ${v.score}, coverage ${v.coverage} of ${v.coverageTotal}`, `#/asset/${ticker}`)],
+      records: [cite(ctx, assetRecordId(verdict.asset), 'verdict', `${ticker} ${cleanName(v.verdict)}`, `Score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)}`, `#/asset/${ticker}`)],
       claims: [
         {
           text: claimText,

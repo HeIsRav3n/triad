@@ -64,7 +64,9 @@ test('homepage and evidence serve', async () => {
 test('combined check: proven trader still fades crowded BTC', async () => {
   const body = await (await fetch(`${base}/api/verdict?q=BTC&trader=northpeakdesk`)).json();
   assert.equal(body.data.verdict.verdict, 'FADE');
-  assert.equal(body.data.verdict.baseScore, -69);
+  // -64 since the smart money component stopped double counting the
+  // crowd side through the gap boost (audit fix, src/score.js).
+  assert.equal(body.data.verdict.baseScore, -64);
   assert.equal(body.data.verdict.traderAdjustment, 10);
   assert.equal(body.data.traderLayer.assessment.label, 'Proven');
   assert.ok(body.data.traderLayer.bestCalls.length >= 1);

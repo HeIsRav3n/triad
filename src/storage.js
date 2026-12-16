@@ -120,6 +120,11 @@ export const ACCOUNT_SCHEMA_STATEMENTS = [
   'create index if not exists watchlists_user_idx on public.watchlists (user_id)',
 ];
 
+const clampLimit = (limit, fallback, max) => {
+  const n = Number(limit);
+  return Number.isFinite(n) ? Math.min(Math.max(Math.trunc(n), 1), max) : fallback;
+};
+
 export function createStorage({ query = null, env = process.env } = {}) {
   const ready = () => {
     if (!query) throw new Error('storage not configured: set DATABASE_URL and install the driver (docs/database-auth-decision.md)');
@@ -180,7 +185,7 @@ export function createStorage({ query = null, env = process.env } = {}) {
         `select id, snapshot_key, kind, asset_key, mode, as_of, created_at
            from public.data_snapshots where kind = $1 and mode = $2
           order by as_of desc limit $3`,
-        [kind, mode, Math.min(Math.max(limit, 1), 500)]);
+        [kind, mode, clampLimit(limit, 50, 500)]);
     },
 
     async getSnapshot(id) {
@@ -191,7 +196,7 @@ export function createStorage({ query = null, env = process.env } = {}) {
     },
 
     // Boot reload for the snapshot collector: full bundle payloads,
-    // oldest first so the in-memory index rebuilds in capture order.
+    // latest window returned in capture order for the index.
     // Both modes load; bundles carry their own mode and never mix.
     async listSnapshotBundles({ kind = 'positioning', limit = 1000 } = {}) {
       ready();
@@ -199,11 +204,16 @@ export function createStorage({ query = null, env = process.env } = {}) {
       await ensureSnapshotSchema();
       const rows = await query(
         `select payload, as_of from public.data_snapshots
-          where kind = $1 order by as_of asc limit $2`,
-        [kind, Math.min(Math.max(limit, 1), 5000)]);
+          where kind = $1 order by as_of desc limit $2`,
+        [kind, clampLimit(limit, 1000, 5000)]);
+      // Latest bundles first in SQL so the limit keeps recent
+      // history, then reversed back to capture order for the index.
+      // Oldest-first with a limit would freeze the index at the
+      // first thousand bundles forever.
       return (Array.isArray(rows) ? rows : [])
         .map((row) => (typeof row?.payload === 'string' ? safeJson(row.payload) : row?.payload))
-        .filter((b) => b?.id && b?.capturedAt && b?.mode);
+        .filter((b) => b?.id && b?.capturedAt && b?.mode)
+        .reverse();
     },
 
     // Account data: every query is owner scoped in SQL. With Better Auth
@@ -211,6 +221,16 @@ export function createStorage({ query = null, env = process.env } = {}) {
     // and RLS (when enabled with a session GUC) is defence in depth.
     async saveReport(userId, { reportType, title, assetKey = null, traderKey = null, mode, payload }) {
       ready(); requireUser(userId);
+      if (!['combined', 'asset', 'positioning', 'thesis', 'trader'].includes(reportType)) {
+        throw new Error(`unknown report type: ${reportType}`);
+      }
+      if (!['live', 'sample'].includes(mode)) throw new Error('report mode must be live or sample, never mixed');
+      if (typeof title !== 'string' || !title.trim() || title.length > 200) {
+        throw new Error('report title must be 1 to 200 characters');
+      }
+      if (JSON.stringify(payload ?? null).length > 1_000_000) {
+        throw new Error('report payload too large');
+      }
       await ensureAccountSchema();
       const rows = await query(
         `insert into public.intelligence_reports (user_id, report_type, title, asset_key, trader_key, mode, payload)
@@ -226,15 +246,16 @@ export function createStorage({ query = null, env = process.env } = {}) {
         `select id, report_type, title, asset_key, trader_key, mode, created_at
            from public.intelligence_reports where user_id = $1
           order by created_at desc limit $2`,
-        [userId, Math.min(Math.max(limit, 1), 200)]);
+        [userId, clampLimit(limit, 50, 200)]);
     },
 
     async saveWatchlist(userId, name) {
       ready(); requireUser(userId);
+      if (typeof name !== 'string' || !name.trim()) throw new Error('watchlist name is required');
       await ensureAccountSchema();
       const rows = await query(
         'insert into public.watchlists (user_id, name) values ($1,$2) returning id, name, created_at',
-        [userId, String(name).slice(0, 80)]);
+        [userId, name.trim().slice(0, 80)]);
       return rows[0] || null;
     },
 
