@@ -36,7 +36,7 @@ test('social and SEO meta point at the live build and OG image', async () => {
   assert.match(html, /rel="canonical" href="https:\/\/triad-0sho\.onrender\.com\/"/);
   assert.match(html, /property="og:image" content="https:\/\/triad-0sho\.onrender\.com\/brand\/og-image\.png"/);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
-  assert.match(html, /rel="manifest" href="\/manifest\.webmanifest"/);
+  assert.match(html, /rel="manifest" href="\/manifest\.webmanifest\?v=/);
   assert.match(html, /rel="apple-touch-icon" href="\/brand\/apple-touch-icon\.png"/);
   const og = await stat(new URL('../public/brand/og-image.png', import.meta.url));
   assert.ok(og.size > 10_000);
@@ -44,10 +44,14 @@ test('social and SEO meta point at the live build and OG image', async () => {
 
 test('service worker caches the shell and never the API', async () => {
   const sw = await pub('sw.js');
-  assert.match(sw, /triad-shell-v1/);
+  assert.match(sw, /triad-shell-v2/);
+  assert.match(sw, /Network first/);
+  assert.match(sw, /skipWaiting/);
+  assert.match(sw, /clients\.claim/);
   assert.match(sw, /startsWith\('\/api\/'\)/);
   const app = await pub('app.js');
-  assert.match(app, /serviceWorker\.register\('\/sw\.js'\)/);
+  assert.match(app, /serviceWorker\.register\('\/sw\.js\?v=/);
+  assert.match(app, /updateViaCache: 'none'/);
 });
 
 test('keyboard shortcuts help is present and guarded while typing', async () => {
@@ -72,7 +76,8 @@ test('static cache tiers revalidate shell and cache brand longer', () => {
   assert.equal(staticCacheControl('index.html'), 'no-cache');
   assert.equal(staticCacheControl('sw.js'), 'no-cache');
   assert.match(staticCacheControl('brand/og-image.png'), /max-age=86400/);
-  assert.match(staticCacheControl('app.js'), /max-age=300/);
+  assert.equal(staticCacheControl('app.js'), 'no-cache');
+  assert.equal(staticCacheControl('styles.css'), 'no-cache');
 });
 
 test('static text is gzipped with an ETag and 304 revalidation', async () => {

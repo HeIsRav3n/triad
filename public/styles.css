@@ -2098,3 +2098,57 @@ button.traderChipMain{appearance:none;border:0;background:transparent;font:inher
 .traderProfileCard::before{z-index:0}
 .profileBadges .pill,.profileBadges .traderRank{display:inline-flex;align-items:center;justify-content:center}
 .profileEyebrow{width:fit-content;max-width:100%;background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+
+/* Guide popup: fixed geometry, instant static content, accordions.
+   The card never grows, shrinks or moves after open. Only the body
+   scrolls, close controls stay pinned in head and foot. */
+.howModalCard{width:min(860px,100%);height:min(92dvh,900px);max-height:92dvh}
+.howModalHead{padding:18px 22px 12px;flex:0 0 auto}
+.howModalHead h2{font-size:clamp(24px,3.4vw,32px);margin:2px 0 6px}
+.howModalHead p{font-size:14.5px;line-height:1.5}
+.howModalBody{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:18px 22px 22px;scrollbar-gutter:stable;-webkit-overflow-scrolling:touch}
+.howModalFoot{flex:0 0 auto;padding:12px 22px calc(12px + env(safe-area-inset-bottom))}
+.howSummary{font-size:16.5px;line-height:1.6;margin:0 0 16px;max-width:68ch}
+.howEngines{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.howEngineMini{border:1px solid var(--line);border-radius:18px;padding:14px 16px;background:var(--card)}
+.howEngineMini h3{font-size:16.5px;margin:6px 0 4px}
+.howEngineMini p{color:var(--muted);line-height:1.55;margin:0;font-size:14.5px}
+.howModalBody .howCallout{margin:0 0 18px}
+.howAcc{border:1px solid var(--line);border-radius:18px;background:var(--card);margin-top:10px;overflow:hidden}
+.howAcc summary{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 16px;cursor:pointer;list-style:none;font-weight:800;font-size:16px;line-height:1.35}
+.howAcc summary::-webkit-details-marker{display:none}
+.howAcc summary .howNumber{width:32px;height:32px;flex:0 0 32px;font-size:14px}
+.howAccTitle{flex:1 1 auto;min-width:0}
+.howAccChevron{width:10px;height:10px;flex:0 0 10px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .18s ease;margin-right:4px}
+.howAcc[open ] .howAccChevron{transform:rotate(225deg)}
+.howAccBody{padding:2px 18px 18px 60px}
+.howAccBody p{color:var(--muted);line-height:1.65;margin:0 0 12px;max-width:68ch}
+.howAccBody p strong{color:var(--text)}
+.howAccBody .howSteps{grid-template-columns:1fr;gap:8px;margin-bottom:12px}
+.howAccBody .howSteps li{padding:12px 14px;border-radius:14px}
+.howAccBody .cliSection{margin-top:14px}
+.socialLogoBtn{position:relative}
+.socialLogoSvg{position:relative;z-index:1}
+@media(max-width:860px){
+  .howModal{padding:8px;align-items:center}
+  .howModalCard{height:min(94dvh,900px);max-height:94dvh;border-radius:22px}
+  .howModalHead{padding:14px 16px 10px}
+  .howModalHead h2{font-size:23px}
+  .howModalHead p{font-size:13.5px}
+  .howModalBody{padding:14px 16px 18px}
+  .howModalFoot{padding:10px 16px calc(10px + env(safe-area-inset-bottom));flex-wrap:nowrap}
+  .howDontShow{font-size:13.5px;min-height:40px}
+  .howSummary{font-size:15.5px}
+  .howEngines{grid-template-columns:1fr;gap:8px}
+  .howEngineMini{padding:12px 14px}
+  .howAcc summary{min-height:52px;padding:8px 12px;font-size:15px;gap:10px}
+  .howAccBody{padding:2px 14px 16px}
+  .howGlossary{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.howAccChevron{transition:none}}
+.howModalBody .verdictLegend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.howModalBody .verdictLegend>*{padding:12px 14px;border-radius:16px}
+.howModalBody .verdictLegend h3,.howModalBody .verdictLegend strong{font-size:15px}
+.howModalBody .verdictLegend p{font-size:13.5px;line-height:1.5;margin:4px 0 0}
+.howEngineMini .tag{background:none;box-shadow:none;padding:0}
+@media(max-width:860px){.howModalBody .verdictLegend{grid-template-columns:1fr}}

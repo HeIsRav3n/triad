@@ -1,5 +1,5 @@
-import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead } from './store.js';
-import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead } from './store.js?v=20261216c';
+import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216c';
 
 const $ = (s) => document.querySelector(s);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -784,7 +784,7 @@ const SOCIAL_LOGOS = {
 function socialLogo(platform) {
   const key = String(platform || '').toLowerCase();
   if (SOCIAL_LOGOS[key]) {
-    return `<svg class="socialLogoSvg socialLogoSvg--${key}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${SOCIAL_LOGOS[key]}</svg>`;
+    return `<svg width="18" height="18"  class="socialLogoSvg socialLogoSvg--${key}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${SOCIAL_LOGOS[key]}</svg>`;
   }
   const initial = esc((platformLabel(platform) || '?').slice(0, 1).toUpperCase());
   return `<span class="socialLogoInitial" aria-hidden="true">${initial}</span>`;
@@ -2918,182 +2918,115 @@ async function viewReports(params) {
   });
 }
 
-async function howGuideHtml() {
-  const health = await api('/api/health').catch(() => null);
-  const ov = await getOverview().catch(() => null);
-  const snap = health?.snapshots || null;
-  const strong = ov?.examples?.strongTrader;
-  const weak = ov?.examples?.weakTrader;
-  const strongName = strong?.name || 'a proven trader';
-  const weakName = weak?.name || 'a weak source';
-  const historyText = snap && mode
-    ? `${snap.byMode?.[mode] ?? 0} ${mode} captures saved${(mode === 'live' ? snap.latestLiveAt : snap.latestSampleAt) ? `, latest ${esc(fmtTime(mode === 'live' ? snap.latestLiveAt : snap.latestSampleAt))}` : ''}.`
-    : 'History is still building.';
-  const jump = (id, label) => `<button class="chip howJump" type="button" data-how-target="${id}">${label}</button>`;
+// The guide renders instantly from static copy. Live examples only
+// enhance one line later, without blocking or moving the popup.
+function howGuideHtml() {
+  const section = (n, title, body, open = false) => `
+    <details class="howAcc" ${open ? 'open' : ''}>
+      <summary><span class="howNumber">${n}</span><span class="howAccTitle">${title}</span><span class="howAccChevron" aria-hidden="true"></span></summary>
+      <div class="howAccBody">${body}</div>
+    </details>`;
   return `
   <div class="howPage">
-  <header class="howHero">
-    <p class="kicker">How TRIAD works</p>
-    <h1>A second opinion before you copy a trade.</h1>
-    <p class="lede">TRIAD checks the trader, the crowd and the argument behind a trade, then gives one clear answer: FOLLOW, FADE or NO EDGE. It shows the records behind the answer and says plainly when the evidence is too weak to trust.</p>
-    <div class="howJumpRow" aria-label="Guide contents">
-      ${jump('howProblem', 'The problem')}
-      ${jump('howEngines', 'Three engines')}
-      ${jump('howVerdict', 'How a verdict is made')}
-      ${jump('howReceipts', 'Trader receipts')}
-      ${jump('howScores', 'Scores and coverage')}
-      ${jump('howLayers', 'Three layers')}
-      ${jump('howLive', 'Live data and history')}
-      ${jump('howTools', 'Guardian and terminal')}
-      ${jump('howLimits', 'Limits')}
-      ${jump('howGlossary', 'Glossary')}
-      ${jump('howFaq', 'Questions')}
-    </div>
-  </header>
-
-  <section class="howSection" id="howProblem">
-    <div class="howSectionHead"><span class="howNumber">1</span><div><h2>The problem: copying blind</h2><p>Most people meet a trade at the loudest moment, not the safest moment.</p></div></div>
-    <div class="grid grid3">
-      <article class="card howCard"><h3>You see the win first</h3><p>Winning calls get shared again and again. Losing calls get deleted, buried or never posted. The feed can make an average trader look brilliant.</p></article>
-      <article class="card howCard"><h3>You may arrive late</h3><p>By the time a call reaches you, price may have moved and the crowd may already be packed into the same trade. Copying then can mean buying the excitement, not the opportunity.</p></article>
-      <article class="card howCard"><h3>You do not know the source</h3><p>A confident post is not a track record. Without receipts, you cannot tell skill from luck, or a proven trader from a loud account having one good week.</p></article>
-    </div>
-    <p class="howCallout">TRIAD slows that moment down. It asks three plain questions before you copy: Who said it? Where does the crowd stand? What argument supports it, and what would prove that argument wrong?</p>
-  </section>
-
-  <section class="howSection" id="howEngines">
-    <div class="howSectionHead"><span class="howNumber">2</span><div><h2>Three engines, three plain questions</h2><p>Each engine reads different records. Together they stop one loud signal from deciding everything.</p></div></div>
-    <div class="grid grid3">
-      <article class="card howCard howEngine isSignal"><p class="tag">SignalProof</p><h3>Who is trading?</h3><p>SignalProof reads a trader public call history. It looks at how many calls were scored, how often they worked, typical returns and whether the record is large enough to mean anything.</p><p class="howExample"><strong>Plain example.</strong> A trader with 99 scored calls and steady results carries more weight than a trader with three lucky calls.</p><div class="actions"><a class="btn ghost small" href="#/signalproof"><span>Open SignalProof</span>${btnIcon('arrowRight')}</a></div></article>
-      <article class="card howCard howEngine isCrowd"><p class="tag">CrowdShift</p><h3>Where does the crowd stand?</h3><p>CrowdShift reads positioning across tracked traders. It shows crowded trades, early moves, specialist ideas, leaders and places where strong traders disagree with the crowd.</p><p class="howExample"><strong>Plain example.</strong> If almost everyone is already long and price has run, the trade may be crowded even when the story still sounds good.</p><div class="actions"><a class="btn ghost small" href="#/crowdshift"><span>Open CrowdShift</span>${btnIcon('arrowRight')}</a></div></article>
-      <article class="card howCard howEngine isThesis"><p class="tag">ThesisRadar</p><h3>Why do they hold it?</h3><p>ThesisRadar reads the arguments traders give for a trade. It separates arguments for and against, names the backers and shows the wrong if line: the fact that would break the argument.</p><p class="howExample"><strong>Plain example.</strong> A bullish argument might depend on earnings growth. If growth stops, the argument is wrong and the trade needs a fresh look.</p><div class="actions"><a class="btn ghost small" href="#/thesisradar"><span>Open ThesisRadar</span>${btnIcon('arrowRight')}</a></div></article>
-    </div>
-  </section>
-
-  <section class="howSection" id="howVerdict">
-    <div class="howSectionHead"><span class="howNumber">3</span><div><h2>How a verdict is made</h2><p>Six checks feed one score. No single check gets to shout over the rest.</p></div></div>
+    <p class="howSummary">TRIAD checks the trader, the crowd and the argument behind a trade, then gives one clear answer. It shows the records behind the answer and refuses when evidence is too weak.</p>
     ${verdictLegend()}
-    <ol class="howSteps">
-      <li><span>1</span><div><h3>Smart money</h3><p>Are traders with stronger records leaning long or short? Their direction carries the most weight because their past calls earned it.</p></div></li>
-      <li><span>2</span><div><h3>Crowding cost</h3><p>Is the trade already packed? Crowding only takes points away. A packed trade can still work, but copying it late carries extra risk.</p></div></li>
-      <li><span>3</span><div><h3>Specialists</h3><p>What do traders with a record on this exact asset think? A specialist in one market may know little about another, so TRIAD checks the exact asset.</p></div></li>
-      <li><span>4</span><div><h3>Leaders confluence</h3><p>Do leading traders agree with each other? Agreement across leaders is stronger than one famous name standing alone.</p></div></li>
-      <li><span>5</span><div><h3>Momentum and timing</h3><p>Is attention rising, fading or arriving after a big move? Timing helps separate an early signal from a late echo.</p></div></li>
-      <li><span>6</span><div><h3>Thesis balance</h3><p>How strong are the arguments for and against, and who backs them? A repeated slogan counts less than a clear argument with a clear wrong if line.</p></div></li>
-    </ol>
-    <p class="howCallout">The six checks combine into a score from −100 to +100. At +25 or higher the answer is FOLLOW. At −25 or lower the answer is FADE. Between those lines the answer is NO EDGE.</p>
-  </section>
-
-  <section class="howSection" id="howReceipts">
-    <div class="howSectionHead"><span class="howNumber">4</span><div><h2>Trader receipts and the weak source cap</h2><p>A good trade idea from a weak source is still a weak reason to copy.</p></div></div>
-    <div class="grid grid2">
-      <article class="card howCard"><h3>What receipts mean</h3><p>Receipts are the scored public calls behind a trader name. TRIAD looks at sample size first. Sample size means how many scored calls exist. More calls make the record harder to fake with luck.</p><p>Labels stay plain: Proven, Mixed, Unproven or Antiskilled pattern. Antiskilled pattern means the scored record has done worse than chance often enough to warn you.</p></article>
-      <article class="card howCard"><h3>Why the cap exists</h3><p>When you check a trade through a named trader, that trader can raise or lower the score. A weak or unproven source also caps the score at 24, below the FOLLOW line at 25.</p><p class="howExample"><strong>Plain example.</strong> The same asset through ${esc(strongName)} can read FOLLOW when the evidence is strong. Through ${esc(weakName)} it can read NO EDGE because the source cannot carry the decision alone.</p></article>
+    <div class="howEngines">
+      <article class="howEngineMini isSignal"><p class="tag">SignalProof</p><h3>Who is trading?</h3><p>Trader receipts: scored public calls, win rate, sample size.</p></article>
+      <article class="howEngineMini isCrowd"><p class="tag">CrowdShift</p><h3>Where is the crowd?</h3><p>Positioning: crowded trades, early moves, leaders, disagreement.</p></article>
+      <article class="howEngineMini isThesis"><p class="tag">ThesisRadar</p><h3>Why hold it?</h3><p>Arguments for and against, backers, and the wrong if line.</p></article>
     </div>
-    <p class="muted">Receipts cover public calls tracked by Centaur. They are not a full brokerage record and they do not show private trades, fees or position size unless the record itself says so.</p>
-  </section>
-
-  <section class="howSection" id="howScores">
-    <div class="howSectionHead"><span class="howNumber">5</span><div><h2>Reading scores and coverage</h2><p>The score tells direction and strength. Coverage tells how much evidence stood behind it.</p></div></div>
-    <article class="card howCard">
+    <p class="howCallout">Six checks combine into a score from −100 to +100. At +25 or higher: FOLLOW. At −25 or lower: FADE. Between: NO EDGE, no clear advantage.</p>
+    ${section(1, 'The problem: copying blind', `
+      <p>Most people meet a trade at the loudest moment, not the safest. Winning calls get shared again and again. Losing calls get deleted, buried or never posted, so the feed can make an average trader look brilliant.</p>
+      <p>By the time a call reaches you, price may have moved and the crowd may already be packed in. Copying then can mean buying the excitement, not the opportunity. And a confident post is not a track record: without receipts you cannot tell skill from luck.</p>
+      <p>TRIAD slows that moment down and asks three plain questions: Who said it? Where does the crowd stand? What argument supports it, and what would prove that argument wrong?</p>`)}
+    ${section(2, 'How a verdict is made', `
+      <ol class="howSteps">
+        <li><span>1</span><div><h3>Smart money</h3><p>Are traders with stronger records leaning long or short? Their direction carries the most weight.</p></div></li>
+        <li><span>2</span><div><h3>Crowding cost</h3><p>Is the trade already packed? Crowding only takes points away. Copying late carries extra risk.</p></div></li>
+        <li><span>3</span><div><h3>Specialists</h3><p>What do traders with a record on this exact asset think?</p></div></li>
+        <li><span>4</span><div><h3>Leaders confluence</h3><p>Do leading traders agree with each other, or is one famous name standing alone?</p></div></li>
+        <li><span>5</span><div><h3>Momentum and timing</h3><p>Is attention rising early, or arriving after a big move?</p></div></li>
+        <li><span>6</span><div><h3>Thesis balance</h3><p>How strong are the arguments for and against, and who backs them?</p></div></li>
+      </ol>
+      <p>No single check shouts over the rest. Missing checks score zero and are named, never hidden.</p>`)}
+    ${section(3, 'Trader receipts and the weak source cap', `
+      <p>Receipts are the scored public calls behind a trader name. Sample size comes first: more scored calls make the record harder to fake with luck. Labels stay plain: Proven, Mixed, Unproven or Antiskilled pattern, which means the record has done worse than chance often enough to warn you.</p>
+      <p>When you check a trade through a named trader, that trader can raise or lower the score. A weak or unproven source also caps the score at 24, below the FOLLOW line at 25. A good idea from a weak source is still a weak reason to copy.</p>
+      <p class="howExample" data-how-example>Plain example: the same asset through a proven trader can read FOLLOW when evidence is strong. Through a weak source it can read NO EDGE, because the source cannot carry the decision alone.</p>
+      <p>Receipts cover public calls tracked by Centaur. They are not a full brokerage record.</p>`)}
+    ${section(4, 'Reading scores and coverage', `
       ${verdictScale(0, 6, 6)}
-      <div class="grid grid3 howScoreNotes">
-        <div><h3>Score</h3><p>Positive means evidence leans with copying the crowd direction. Negative means evidence leans against copying. Near zero means balanced or weak.</p></div>
-        <div><h3>Coverage</h3><p>Coverage 4 of 6 means four checks had data and two did not. Missing checks score zero and are named, never hidden.</p></div>
-        <div><h3>Thin evidence</h3><p>Fewer than two checks with data always reads NO EDGE. TRIAD would rather refuse than dress a guess as a signal.</p></div>
-      </div>
-    </article>
-  </section>
-
-  <section class="howSection" id="howLayers">
-    <div class="howSectionHead"><span class="howNumber">6</span><div><h2>Verified, Calculated and Guardian view</h2><p>Three kinds of information stay apart so you always know what you are reading.</p></div></div>
-    <div class="grid grid3">
-      <article class="card howCard"><p>${layerBadge('verified')}</p><h3>Verified records</h3><p>Records as published: trader names, handles, positions, theses and original posts. This is the source material.</p></article>
-      <article class="card howCard"><p>${layerBadge('calculated')}</p><h3>Calculated scores</h3><p>Scores TRIAD works out from the records with the six checks above. The parts are shown so the result can be inspected.</p></article>
-      <article class="card howCard"><p>${layerBadge('interpretation')}</p><h3>Guardian view</h3><p>The Guardian reads the records and explains them in plain words. It cites records, shows conflict and refuses when evidence is thin. It is a reading, never a fact by itself.</p></article>
-    </div>
-  </section>
-
-  <section class="howSection" id="howLive">
-    <div class="howSectionHead"><span class="howNumber">7</span><div><h2>Live data and history</h2><p>Live means the records came from Centaur in the current read. Sample means example records, clearly labelled.</p></div></div>
-    <div class="grid grid2">
-      <article class="card howCard"><h3>Live records</h3><p>${mode === 'live' ? 'Live data is on now. Trader names, handles, audiences, positions and theses come from current Centaur records.' : mode === 'sample' ? 'Sample data is on show now. It is labelled on screen and never presented as live.' : 'Data status is still loading. Nothing is presented as live until records confirm it.'}</p><p>When a read fails, TRIAD shows an honest error. It does not fill the gap with invented numbers or quiet sample records. One extra positioning read is still pending release, so nothing critical is built on it.</p></article>
-      <article class="card howCard"><h3>History captures</h3><p>${esc(historyText)}</p><p>While live data is on, TRIAD saves a timed capture every 15 minutes. History grows from real captures only. Nothing is backdated.</p><div class="actions"><a class="btn ghost small" href="#/replay">${btnIcon('replay')}<span>Open History</span></a></div></article>
-    </div>
-  </section>
-
-  <section class="howSection" id="howTools">
-    <div class="howSectionHead"><span class="howNumber">8</span><div><h2>Guardian Agent and terminal</h2><p>Two faster ways to ask the same questions.</p></div></div>
-    <div class="grid grid2">
-      <article class="card howCard"><h3>Ask the Guardian</h3><p>Ask in plain words: check an asset, check it through a trader, compare two traders or explain a thesis. The Guardian shows what it checked, cites records and names missing evidence.</p><div class="actions"><a class="btn ai small" href="#/ai">${btnIcon('ai')}<span>Open Guardian</span></a></div></article>
-      <article class="card howCard"><h3>Use the terminal</h3><p>Copy a command below and paste it in your terminal. The terminal reads the same live records and prints the verdict, the meaning, coverage and evidence in plain words.</p></article>
-    </div>
-    ${cliSection('how', ov?.examples)}
-  </section>
-
-  <section class="howSection" id="howLimits">
-    <div class="howSectionHead"><span class="howNumber">9</span><div><h2>What TRIAD cannot do</h2><p>Clear limits keep the tool honest.</p></div></div>
-    <div class="grid grid2">
-      <article class="card howCard"><h3>It cannot see private trades</h3><p>TRIAD measures public calls from tracked traders. It cannot see private accounts, full position size, fees or trades never posted.</p></article>
-      <article class="card howCard"><h3>It cannot promise returns</h3><p>Positioning shows where traders stand. It does not guarantee price will follow. A FOLLOW can lose and a FADE can be wrong.</p></article>
-      <article class="card howCard"><h3>It cannot make thin evidence strong</h3><p>When records are missing or balanced, the answer is NO EDGE. That refusal is part of the product, not a failure to decide.</p></article>
-      <article class="card howCard"><h3>It is not financial advice</h3><p>TRIAD is positioning research. Your money, risk and timing remain your decision. Read the evidence before acting.</p></article>
-    </div>
-  </section>
-
-  <section class="howSection" id="howGlossary">
-    <div class="howSectionHead"><span class="howNumber">10</span><div><h2>Glossary in plain words</h2><p>Every term used on the verdict screen, defined once.</p></div></div>
-    <article class="card howCard"><dl class="howGlossary">
-      <div><dt>FOLLOW</dt><dd>Evidence leans with the crowd, source checked.</dd></div>
-      <div><dt>FADE</dt><dd>Crowd looks crowded or late, evidence leans against copying.</dd></div>
-      <div><dt>NO EDGE</dt><dd>No clear advantage. Evidence is balanced or too weak, so TRIAD refuses to push you either way.</dd></div>
-      <div><dt>Coverage</dt><dd>How many of the six checks had data. Coverage 4 of 6 means two checks were missing.</dd></div>
-      <div><dt>Crowded</dt><dd>Many tracked traders already hold the same side, so copying may be late.</dd></div>
-      <div><dt>Receipts</dt><dd>The scored public call record behind a trader name.</dd></div>
-      <div><dt>Sample size</dt><dd>How many scored calls support a trader label. Bigger samples deserve more trust.</dd></div>
-      <div><dt>Thesis</dt><dd>The argument for a trade, including what would prove it wrong.</dd></div>
-      <div><dt>Wrong if</dt><dd>The fact or event that would break a thesis.</dd></div>
-      <div><dt>Cap</dt><dd>A ceiling on the score when the named source is weak or unproven.</dd></div>
-    </dl></article>
-  </section>
-
-  <section class="howSection" id="howFaq">
-    <div class="howSectionHead"><span class="howNumber">11</span><div><h2>Questions people ask</h2><p>Short answers, same plain rules.</p></div></div>
-    <div class="howFaq">
-      <details><summary>Does NO EDGE mean sell?</summary><p>No. NO EDGE means no clear advantage from the evidence TRIAD can read. It is a refusal to push you either way, not a sell signal.</p></details>
-      <details><summary>Does FOLLOW mean buy now?</summary><p>No. FOLLOW means evidence leans with the crowd direction after the source check. Price, risk and timing still matter, and the verdict can change as records change.</p></details>
-      <details><summary>Why can the same asset change verdict through different traders?</summary><p>The trade evidence stays the same, but the source check changes. A proven source can support the score. A weak source caps it below FOLLOW.</p></details>
-      <details><summary>Why is coverage sometimes low?</summary><p>Some checks have no record for that asset in the current read. Missing checks score zero and are named. Low coverage is a warning to slow down.</p></details>
-      <details><summary>Are trader records complete?</summary><p>No. They cover public calls tracked by Centaur. Private trades and full brokerage history are outside the record.</p></details>
-      <details><summary>Where does live data come from?</summary><p>Live trader, positioning, thesis and evidence records come from Centaur. History captures are saved by TRIAD every 15 minutes while live data is on.</p></details>
-    </div>
-  </section>
-
+      <p><strong>Score</strong> tells direction and strength. Positive leans with copying, negative leans against, near zero is balanced or weak.</p>
+      <p><strong>Coverage</strong> tells how much evidence stood behind it. Coverage 4 of 6 means four checks had data and two did not. Fewer than two checks with data always reads NO EDGE. TRIAD would rather refuse than dress a guess as a signal.</p>`)}
+    ${section(5, 'Verified, Calculated and Guardian view', `
+      <p>${layerBadge('verified')} <strong>Verified records</strong> are the source material: names, handles, positions, theses and original posts.</p>
+      <p>${layerBadge('calculated')} <strong>Calculated scores</strong> are worked out from those records with the six checks. The parts are shown so the result can be inspected.</p>
+      <p>${layerBadge('interpretation')} <strong>Guardian view</strong> explains records in plain words, cites them, shows conflict and refuses when evidence is thin. It is a reading, never a fact by itself.</p>`)}
+    ${section(6, 'Live data and history', `
+      <p data-how-live>Live means records came from Centaur in the current read. Sample means example records, clearly labelled and never presented as live.</p>
+      <p>When a read fails, TRIAD shows an honest error. It does not fill the gap with invented numbers. While live data is on, a timed capture is saved every 15 minutes, so history grows from real captures only. Nothing is backdated. One extra positioning read is still pending release, so nothing critical is built on it.</p>
+      <div class="actions"><a class="btn ghost small" href="#/replay">${btnIcon('replay')}<span>Open History</span></a></div>`)}
+    ${section(7, 'Guardian Agent and terminal', `
+      <p>Ask the Guardian in plain words: check an asset, check it through a trader, compare two traders or explain a thesis. It shows what it checked and names missing evidence.</p>
+      <div class="actions"><a class="btn ai small" href="#/ai">${btnIcon('ai')}<span>Open Guardian</span></a></div>
+      ${cliSection('how', null)}`)}
+    ${section(8, 'What TRIAD cannot do', `
+      <p>It cannot see private trades, full position size or fees. It cannot promise returns: a FOLLOW can lose and a FADE can be wrong. It cannot make thin evidence strong, so balanced or missing evidence reads NO EDGE. That refusal is part of the product.</p>
+      <p>TRIAD is positioning research, not financial advice. Your money, risk and timing remain your decision.</p>`)}
+    ${section(9, 'Glossary in plain words', `
+      <dl class="howGlossary">
+        <div><dt>FOLLOW</dt><dd>Evidence leans with the crowd, source checked.</dd></div>
+        <div><dt>FADE</dt><dd>Crowd looks crowded or late, evidence leans against copying.</dd></div>
+        <div><dt>NO EDGE</dt><dd>No clear advantage. TRIAD refuses to push you either way.</dd></div>
+        <div><dt>Coverage</dt><dd>How many of the six checks had data.</dd></div>
+        <div><dt>Crowded</dt><dd>Many tracked traders already hold the same side.</dd></div>
+        <div><dt>Receipts</dt><dd>The scored public call record behind a name.</dd></div>
+        <div><dt>Sample size</dt><dd>How many scored calls support a label.</dd></div>
+        <div><dt>Thesis</dt><dd>The argument for a trade.</dd></div>
+        <div><dt>Wrong if</dt><dd>The fact that would break a thesis.</dd></div>
+        <div><dt>Cap</dt><dd>A score ceiling when the source is weak.</dd></div>
+      </dl>`)}
+    ${section(10, 'Questions people ask', `
+      <div class="howFaq">
+        <details><summary>Does NO EDGE mean sell?</summary><p>No. It means no clear advantage from the evidence TRIAD can read. A refusal, not a sell signal.</p></details>
+        <details><summary>Does FOLLOW mean buy now?</summary><p>No. Evidence leans with the crowd after the source check. Price, risk and timing still matter.</p></details>
+        <details><summary>Why can the same asset change verdict through different traders?</summary><p>The trade evidence stays the same, the source check changes. A proven source can support the score. A weak source caps it.</p></details>
+        <details><summary>Why is coverage sometimes low?</summary><p>Some checks have no record for that asset in the current read. Missing checks score zero and are named.</p></details>
+        <details><summary>Are trader records complete?</summary><p>No. Public calls tracked by Centaur only. Private trades stay outside the record.</p></details>
+      </div>`)}
   </div>`;
 }
-
-
+function enhanceHowGuide() {
+  // Nonblocking: swap in current retrieved names when they arrive.
+  getOverview().then((ov) => {
+    const modal = $('#howModal');
+    if (!modal || modal.hidden) return;
+    const strong = ov?.examples?.strongTrader?.name;
+    const weak = ov?.examples?.weakTrader?.name;
+    const el = modal.querySelector('[data-how-example]');
+    if (el && strong && weak) {
+      el.textContent = `Plain example from current records: the same asset through ${strong} can read FOLLOW when evidence is strong. Through ${weak} it can read NO EDGE, because the source cannot carry the decision alone.`;
+    }
+    const live = modal.querySelector('[data-how-live]');
+    if (live && mode === 'live') live.textContent = 'Live data is on now. Trader names, handles, audiences, positions and theses come from current Centaur records.';
+    if (live && mode === 'sample') live.textContent = 'Sample data is on show now. It is labelled on screen and never presented as live.';
+  }).catch(() => {});
+}
 let howOpener = null;
-async function openHow(opener = null) {
+function openHow(opener = null) {
   const modal = $('#howModal');
   if (!modal || !modal.hidden) return;
   howOpener = opener || document.activeElement;
+  // Instant: static guide renders in the same frame, no fetch, no
+  // loading text, no resizing after open.
+  $('#howModalBody').innerHTML = howGuideHtml();
+  $('#howModalBody').scrollTop = 0;
   modal.hidden = false;
   document.body.classList.add('howOpen');
   $('#howDontShow').checked = (() => { try { return localStorage.getItem('triadHowHidden') === '1'; } catch { return false; } })();
-  $('#howModalBody').innerHTML = '<p class="muted howLoading">Opening the guide.</p>';
   $('#howClose').focus();
-  try {
-    $('#howModalBody').innerHTML = await howGuideHtml();
-  } catch {
-    $('#howModalBody').innerHTML = '<p class="muted">The guide could not load its live examples. The plain meaning still holds: FOLLOW leans with the crowd, FADE leans against copying, NO EDGE means no clear advantage.</p>';
-  }
-  document.querySelectorAll('#howModal .howJump').forEach((button) => {
-    button.addEventListener('click', () => {
-      const target = document.getElementById(button.dataset.howTarget);
-      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  });
+  enhanceHowGuide();
 }
 function closeHow() {
   const modal = $('#howModal');
@@ -3118,6 +3051,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   if (e.target.closest('#howClose,#howCloseBottom')) closeHow();
+  else if (e.target.closest('#howModal a[href^="#/"]')) closeHow();
   else if (e.target.id === 'howModal') closeHow();
 });
 document.addEventListener('keydown', (e) => {
@@ -3335,6 +3269,6 @@ setTimeout(() => {
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=20261216c', { updateViaCache: 'none' }).catch(() => {});
   });
 }

@@ -52,12 +52,13 @@ const defaultSnapshotScheduler = createSnapshotScheduler({
 // Static delivery: gzip for text, strong ETag revalidation, tiered
 // caching. HTML and the service worker always revalidate so a deploy
 // is picked up at once; brand assets cache a day; code five minutes
-// with stale while revalidate. API JSON stays no-store elsewhere.
+// Code and styles revalidate too. API JSON stays no-store elsewhere.
 const COMPRESSIBLE = new Set(['.html', '.css', '.js', '.svg', '.webmanifest', '.json', '.txt', '.xml']);
 export function staticCacheControl(file) {
-  if (file === 'index.html' || file === 'sw.js' || file === 'manifest.webmanifest') return 'no-cache';
   if (file.startsWith('brand/')) return 'public, max-age=86400, stale-while-revalidate=604800';
-  return 'public, max-age=300, stale-while-revalidate=86400';
+  // HTML, code and styles always revalidate against the ETag, so a
+  // deploy is never masked by a stale cached copy of the app.
+  return 'no-cache';
 }
 function sendStatic(req, res, file, body) {
   const ext = extname(file);

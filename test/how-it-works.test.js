@@ -34,9 +34,9 @@ test('score scale zones and thresholds are labelled in plain words', async () =>
 test('How TRIAD works is structured, detailed and layman first', async () => {
   const app = await read('public/app.js');
   const sections = [
-    'A second opinion before you copy a trade.',
+    'TRIAD checks the trader, the crowd and the argument',
     'The problem: copying blind',
-    'Three engines, three plain questions',
+    'Who is trading?',
     'How a verdict is made',
     'Trader receipts and the weak source cap',
     'Reading scores and coverage',
@@ -53,7 +53,10 @@ test('How TRIAD works is structured, detailed and layman first', async () => {
   for (const step of ['Smart money', 'Crowding cost', 'Specialists', 'Leaders confluence', 'Momentum and timing', 'Thesis balance']) {
     assert.ok(app.includes(`<h3>${step}</h3>`), step);
   }
-  assert.match(app, /class="howJumpRow"/);
+  assert.match(app, /class="howAcc"/);
+  assert.doesNotMatch(app, /Opening the guide/);
+  assert.match(app, /function howGuideHtml\(\)/);
+  assert.doesNotMatch(app, /async function howGuideHtml/);
   assert.match(app, /class="howSteps"/);
   assert.match(app, /class="howGlossary"/);
   assert.match(app, /class="howFaq"/);
