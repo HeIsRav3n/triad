@@ -51,9 +51,15 @@ export const TRADER_RULE = {
 export function assessTrader(stats) {
   const perf = stats?.summary?.timeBasedPerformances || {};
   const d30 = perf['30D'] || {};
-  const n = Math.max(0, num(d30.coverage?.scoredPositionsCount) ?? num(d30.positionsCount) ?? 0);
+  // Proven and every label rest on scored calls only. positionsCount
+  // counts positions in the window, scored or not, so it never
+  // substitutes for the scored denominator.
+  const scored = num(d30.coverage?.scoredPositionsCount);
+  const n = scored === null ? 0 : Math.max(0, Math.floor(scored));
   const rawWinRate = num(d30.winRatePercentage);
-  const winRate = rawWinRate === null ? null : clamp(rawWinRate, 0, 100);
+  // A win rate outside 0 to 100 is a broken record, not a strong
+  // one. It invalidates the win rate instead of clamping to 100.
+  const winRate = rawWinRate === null || rawWinRate < 0 || rawWinRate > 100 ? null : rawWinRate;
   const median = num(d30.medianReturnPercentage);
   const average = num(d30.averageReturnPercentage);
   const sharpe = num(d30.sharpeRatio);
@@ -98,7 +104,7 @@ export function assessTrader(stats) {
       const p = perf[w] || {};
       return {
         window: w,
-        winRatePercentage: num(p.winRatePercentage),
+        winRatePercentage: (() => { const w = num(p.winRatePercentage); return w === null || w < 0 || w > 100 ? null : w; })(),
         medianReturnPercentage: num(p.medianReturnPercentage),
         averageReturnPercentage: num(p.averageReturnPercentage),
         sharpeRatio: num(p.sharpeRatio),

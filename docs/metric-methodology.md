@@ -101,6 +101,32 @@ cooling support (30 days) and backer concentration (40% share).
 evidence only where records evidence the relationship, capped at
 10 traders, 6 theses, 6 evidence items.
 
+## Coverage denominators and counts
+
+Full verdict coverage is components present out of six.
+Quick row scores read positioning signals only and never read
+theses, so quick coverage is out of five and the payload says
+so with `coverageTotal` and `coverageBasis`. A component
+counts as present only with its required fields: valid long or
+short direction, and the numeric field the component rests on.
+Overview counts are among rows returned in the read, capped
+per view, never the full tracked universe. Freshness rests on
+the oldest component calculation time across the six views;
+a read with missing views is partial and labelled partial.
+
+Trader labels rest on scored calls only. `positionsCount`
+never substitutes for the scored denominator, and a win rate
+outside 0 to 100 invalidates the win rate instead of clamping.
+SignalProof metric coverage names unavailable measures, profit
+factor, maximum drawdown, holding period and total return,
+as Unavailable, never zero. CrowdShift counts are tracked
+traders, not capital; the denominator is traders returned in
+that view. Supported periods are seven day change for
+Trending and Early Opportunities and current snapshots for
+Crowd Fade, Smart Money vs Crowd, Specialist Ideas and
+Leaders' Book. Thesis importance is a ranking score and
+backer count is popularity, not correctness.
+
 ## Limits, plainly
 
 Positioning describes where traders stand; it does not guarantee

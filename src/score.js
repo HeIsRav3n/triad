@@ -65,19 +65,22 @@ function alignment(direction, crowdDirection) {
 // Decide which side is "the crowd". Preference order: asset stats market
 // positioning, then Crowd Fade row, then Smart Money crowd side, then
 // Trending, then Specialists, then Leaders confluence.
+const validDirection = (d) => (d === 'long' || d === 'short' ? d : null);
+
 export function crowdDirectionOf(input = {}) {
   const stats = input.assetStats?.summary?.marketPositioning;
-  if (stats && (stats.label === 'long' || stats.label === 'short')) return stats.label;
+  if (stats && validDirection(stats.label)) return stats.label;
   if (stats && num(stats.longCount) !== null && num(stats.shortCount) !== null) {
     if (stats.longCount > stats.shortCount) return 'long';
     if (stats.shortCount > stats.longCount) return 'short';
   }
-  if (input.crowdFade?.direction) return input.crowdFade.direction;
-  if (input.smartMoney?.crowd?.direction) return input.smartMoney.crowd.direction;
-  if (input.trending?.direction) return input.trending.direction;
-  if (input.specialists?.direction) return input.specialists.direction;
-  if (input.leaders?.direction) return input.leaders.direction;
-  if (input.early?.direction) return input.early.direction;
+  // An invalid direction string is not evidence of a crowd side.
+  // Skip it and let a later valid view decide, never guess.
+  for (const row of [input.crowdFade, input.smartMoney?.crowd, input.trending,
+    input.specialists, input.leaders, input.early]) {
+    const direction = validDirection(row?.direction);
+    if (direction) return direction;
+  }
   return null;
 }
 
@@ -106,7 +109,12 @@ function smartMoneyComponent(row, crowdDirection) {
 }
 
 function crowdingComponent(row, crowdDirection) {
-  if (!row) return null;
+  // Present only with its required fields: a valid direction, a
+  // known crowd side to compare against, and a numeric net or
+  // trader count. A row missing any of those is missing data,
+  // not a zero penalty that inflates coverage.
+  if (!row || !validDirection(row.direction) || !validDirection(crowdDirection)) return null;
+  if (num(row.net) === null && num(row.traderCount) === null) return null;
   // Only penalize when the crowded side is the crowd side we would follow.
   if (alignment(row.direction, crowdDirection) !== 1) {
     return { value: 0, detail: { crowdedDirection: row.direction, note: 'crowding is on the other side' } };
@@ -134,7 +142,9 @@ function specialistsComponent(row, crowdDirection) {
   const align = alignment(row.direction, crowdDirection);
   if (align === 0) return null;
   const count = num(row.traderCount) ?? (Array.isArray(row.specialists) ? row.specialists.length : 0);
-  const winRates = (row.specialists || []).map((s) => num(s.winRatePercent)).filter((v) => v !== null);
+  if (!(count > 0)) return null;
+  const winRates = (row.specialists || []).map((s) => num(s.winRatePercent))
+    .filter((v) => v !== null && v >= 0 && v <= 100);
   const avgWin = winRates.length ? winRates.reduce((a, b) => a + b, 0) / winRates.length : null;
   // Five specialists saturate the count term. Win rate scales quality
   // when the record carries it; without win rates the quality factor
@@ -157,6 +167,7 @@ function leadersComponent(row, crowdDirection) {
   const align = alignment(row.direction, crowdDirection);
   if (align === 0) return null;
   const count = num(row.traderCount) ?? Math.abs(num(row.netCount) ?? num(row.net) ?? 0);
+  if (!(count > 0)) return null;
   const strength = clamp(count / 6, 0, 1);
   return {
     value: round1(align * WEIGHTS.leaders * strength),
@@ -169,9 +180,9 @@ function momentumComponent(trending, early, crowdDirection) {
   let value = 0;
   let informative = false;
   const detail = {};
-  if (trending) {
+  if (trending && validDirection(trending.direction) && num(trending.delta) !== null) {
     const align = alignment(trending.direction, crowdDirection);
-    const delta = num(trending.delta) ?? 0;
+    const delta = num(trending.delta);
     // Delta is the signed change in net positioning (long minus
     // short), verified against the sample shape. Growing net in the
     // crowd direction supports following; a shrinking crowd supports
@@ -180,21 +191,19 @@ function momentumComponent(trending, early, crowdDirection) {
     value += align * 6 * clamp(delta / 10, -1, 1);
     detail.trending = { direction: trending.direction, delta: trending.delta ?? null, netNow: trending.netNow ?? null };
   }
-  if (early) {
+  if (early && validDirection(early.direction) && num(early.movementPercent) !== null) {
     const align = alignment(early.direction, crowdDirection);
     // Lightly held and already moving in the crowd direction means
     // the trade is early, not crowded. Movement is signed price
     // movement: it only supports the early side when the price moved
-    // that way, and scales with size. Missing movement earns half.
+    // that way, and scales with size. Movement is a required field:
+    // without it this row carries no momentum information.
     const movement = num(early.movementPercent);
     let earlyValue = 0;
     if (align !== 0) {
       informative = true;
-      if (movement === null) earlyValue = align * 2;
-      else {
-        const movedWithSide = early.direction === 'long' ? movement > 0 : movement < 0;
-        earlyValue = align * 4 * clamp(Math.abs(movement) / 10, 0.25, 1) * (movedWithSide ? 1 : -1);
-      }
+      const movedWithSide = early.direction === 'long' ? movement > 0 : movement < 0;
+      earlyValue = align * 4 * clamp(Math.abs(movement) / 10, 0.25, 1) * (movedWithSide ? 1 : -1);
     }
     value += earlyValue;
     detail.early = {
@@ -210,7 +219,7 @@ function momentumComponent(trending, early, crowdDirection) {
 }
 
 function thesesComponent(theses, crowdDirection) {
-  if (!Array.isArray(theses) || theses.length === 0) return null;
+  if (!Array.isArray(theses) || theses.length === 0 || !validDirection(crowdDirection)) return null;
   // One thesis, one vote: duplicate ids (merged or repeated records)
   // keep only their strongest importance instead of double counting.
   const byId = new Map();

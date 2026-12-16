@@ -1,6 +1,8 @@
 # TRIAD
 
-**See the trader. Understand the market. Verify the thesis.**
+**Three intelligence engines. One clearer view of the market.**
+
+Evaluate the trader, the positioning and the thesis before you copy a trade.
 
 Powered by Centaur. Built for the Centaur Builder Challenge.
 
@@ -8,7 +10,7 @@ Powered by Centaur. Built for the Centaur Builder Challenge.
 
 - **Live app: https://triad-0sho.onrender.com** — mode live, health ok, verified 2026-12-16. This live link is the submission route; the GitHub repository is private.
 - Demo video: _placeholder, add the 90 second recording link here after recording._
-- Tests: 220/220 passing with `npm test`. Evidence: `npm run evidence`. AI evaluation: `node scripts/ai-eval.js` 20/20.
+- Tests: run `npm test` for the current count. Evidence: `npm run evidence`. Smoke: `npm run smoke`. AI evaluation: `node scripts/ai-eval.js` 20/20. Overhaul audit: [docs/overhaul-audit.md](docs/overhaul-audit.md). Brand: [docs/brand-guidelines.md](docs/brand-guidelines.md).
 - Live Centaur reads verified 2026-12-16 through a secure connector: signals, theses, assets, traders, rankings and feed returned 200. Leaders book rejects a limit parameter, caught live and handled in code.
 - Who pays: active traders and alpha groups pay for a second opinion before copying, and trading products embed the verdict layer. Pricing is a roadmap hypothesis, not a claim.
 
@@ -53,7 +55,7 @@ TRIAD connects three intelligence engines and one signature experience.
 - **TRIAD Intelligence** generates structured reports that keep records, calculations and reading apart.
 - **TRIAD AI** answers only from retrieved records and cites them. Thin evidence gets an honest refusal. No external model key is required; an optional LLM can sit behind the same retrieval contract later.
 
-Plus Trader DNA, identity attribution, CrowdShift categories, Evidence Conflict Detector, Intelligence Graph, thesis development monitor, snapshot collector with Market Replay, global search, asset explorer, watchlists, Intelligence Radar alerts derived on refresh, printable reports, and settings with methodology, freshness and limits. Master prompt compliance map: [docs/master-prompt-compliance.md](docs/master-prompt-compliance.md). Watchlists and alerts persist on the device. A Postgres schema for account sync ships in `supabase/migrations` and runs on Neon, and the app works fully without it. No fake sign in.
+Plus Trader DNA, identity attribution, CrowdShift categories, Evidence Conflict Detector, Intelligence Graph, thesis development monitor, snapshot collector with History, global search with recent searches and highlighted matches, Discover Traders, Assets and Opportunities, Saved Research, watchlists, alerts with custom crowded thresholds derived on refresh, printable reports, and settings with methodology, freshness and limits. Navigation runs Overview, Discover, Intelligence engines, Research, Workspace, with breadcrumbs on every route and every earlier deep link still working. Master prompt compliance map: [docs/master-prompt-compliance.md](docs/master-prompt-compliance.md). Watchlists and alerts persist on the device. A Postgres schema for account sync ships in `supabase/migrations` and runs on Neon, and the app works fully without it. No fake sign in.
 
 ## Judge it in two minutes
 

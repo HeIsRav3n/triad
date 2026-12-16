@@ -753,7 +753,9 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
     return finish(intent, result, {
       actions: [{ label: 'Open watchlists', href: '#/watchlists' }],
       clientAction: {
-        type: 'watch_add', kind: target.kind, key: target.key, label,
+        type: 'watch_add', kind: target.kind, key: target.key,
+        ...(target.slug ? { slug: target.slug } : {}),
+        ...(target.ticker ? { ticker: target.ticker } : {}), label,
         avatarUrl: target.record?.avatarUrl || null,
         socialProfiles: target.kind === 'trader' ? [
           target.record?.platform && (target.record?.profileUrl || target.record?.handle)

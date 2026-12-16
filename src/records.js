@@ -41,14 +41,25 @@ const isObject = (value) => Boolean(value) && typeof value === 'object' && !Arra
 const finiteNumber = (value) => (
   typeof value === 'number' && Number.isFinite(value) ? value : null
 );
+// Ids must be positive integers. Zero, negatives, floats and
+// numeric strings that parse to those are invalid records, not
+// identities that can be cited or joined.
 const integerId = (value) => {
-  if (typeof value === 'number' && Number.isInteger(value)) return value;
-  if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) return Number(value);
+  if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value;
+  if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+    const parsed = Number(value.trim());
+    return parsed > 0 ? parsed : null;
+  }
   return null;
 };
 const stringId = (value) => {
-  if (typeof value === 'string' && value.trim()) return value.trim();
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'number') return integerId(value) === null ? null : String(value);
+  if (typeof value === 'string' && value.trim()) {
+    const trimmed = value.trim();
+    // A purely numeric string id follows the same positive rule.
+    if (/^-?\d+(\.\d+)?$/.test(trimmed)) return integerId(trimmed) === null ? null : trimmed;
+    return trimmed;
+  }
   return null;
 };
 const isoTime = (value) => {
@@ -202,6 +213,7 @@ export function normalizeTradingEvent(raw = {}, context = {}) {
   const sourceMessageId = stringId(
     source.sourceMessageId ?? source.messageId ?? context.sourceMessageId,
   );
+  if (!direction) issues.push('direction must be long or short');
   const badges = tradingEventBadges(flags);
   const evidenceWeight = tradingEventWeight(flags);
   return finish({
@@ -244,9 +256,11 @@ export function normalizePosition(raw = {}, context = {}) {
     source.return30d !== undefined && source.return30d !== null
     && finiteNumber(source.return30d) === null
   ) issues.push('return30d must be a number or null');
+  const direction = directionOf(source.direction ?? context.direction);
+  if (!direction) issues.push('direction must be long or short');
   return finish({
     ...record,
-    direction: directionOf(source.direction ?? context.direction),
+    direction,
     state: ['open', 'closed'].includes(state) ? state : null,
     openedAt,
     openAt: openedAt,

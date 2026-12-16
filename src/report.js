@@ -17,7 +17,18 @@ export function buildReport({ type = 'combined', mode = 'sample', verdict = null
     trader: trader ? `Trader performance report, ${trader.trader.name}` : 'Trader performance report',
   };
   const sections = [];
+  // Report type filters sections: a positioning report does not pad
+  // itself with thesis and trader sections, and a trader report
+  // carries no asset verdict. Data limits always ride along.
+  const wanted = {
+    combined: null,
+    asset: ['Verdict', 'Score components', 'Positioning records', 'Thesis records', 'Reading', 'Data limits'],
+    positioning: ['Verdict', 'Positioning records', 'Reading', 'Data limits'],
+    thesis: ['Verdict', 'Thesis records', 'Reading', 'Data limits'],
+    trader: ['Trader records', 'Trader assessment', 'Reading', 'Data limits'],
+  }[type] ?? null;
   const push = (heading, kind, lines) => {
+    if (wanted && !wanted.includes(heading)) return;
     const clean = (lines || []).filter(Boolean);
     if (clean.length) sections.push({ heading, kind, lines: clean });
   };

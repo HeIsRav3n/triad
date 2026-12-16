@@ -181,6 +181,29 @@ function sendJson(res, status, payload) {
 const rowFor = (view, assetId) => (view?.results || []).find((r) => r.assetId === assetId) || null;
 const leadersRowFor = (book, assetId) => (book?.confluence || []).find((r) => r.assetId === assetId) || null;
 
+// Freshness rests on the oldest component calculation, never the
+// newest and never the payload generation time. A payload built
+// from some of the six views is partial and says so.
+export function freshnessSummary(views = [], generatedAt = new Date().toISOString()) {
+  const stamps = views.map((v) => v?.calculationAt).filter(Boolean)
+    .map((t) => new Date(t).getTime()).filter(Number.isFinite).sort((a, b) => a - b);
+  const availableViews = views.filter((v) => v?.available).length;
+  const oldest = stamps.length ? new Date(stamps[0]).toISOString() : null;
+  const newest = stamps.length ? new Date(stamps[stamps.length - 1]).toISOString() : null;
+  const partial = availableViews < views.length;
+  const level = oldest ? classifyFreshness(oldest, generatedAt) : 'Unavailable';
+  return {
+    oldestCalculationAt: oldest,
+    newestCalculationAt: newest,
+    availableViews,
+    totalViews: views.length,
+    partial,
+    level,
+    label: `${level}${partial ? ', partial' : ''}`,
+    basis: 'oldest component calculation time across the six Position Intelligence views',
+  };
+}
+
 function verdictInput(signals, assetId, extra = {}) {
   return {
     smartMoney: rowFor(signals.smartMoney, assetId),
@@ -451,12 +474,22 @@ async function boardPayload() {
       score: verdict.score,
       scoreKind: 'quick',
       coverage: verdict.coverage,
+      // Quick rows read positioning signals only, theses excluded,
+      // so the honest denominator is five, not six.
+      coverageTotal: 5,
+      coverageBasis: 'quick positioning signals, theses not read for row scores',
     };
   };
+  const generatedAt = new Date().toISOString();
+  const freshness = freshnessSummary([
+    { calculationAt: signals.crowdFade?.calculationAt || null, available: Boolean(signals.crowdFade) },
+    { calculationAt: signals.early?.calculationAt || null, available: Boolean(signals.early) },
+  ], generatedAt);
   return {
     mode: mode(),
-    generatedAt: new Date().toISOString(),
-    calculationAt: signals.crowdFade?.calculationAt || signals.early?.calculationAt || null,
+    generatedAt,
+    calculationAt: freshness.oldestCalculationAt,
+    freshness,
     signalErrors: signals._errors || {},
     crowded: crowded.map((r) => shape(r, 'crowded')),
     early: early.map((r) => shape(r, 'early')),
@@ -766,6 +799,7 @@ async function shapedSignalRows(rows, signals, extraFn) {
       fadeDirection: row.fadeDirection ?? null,
       delta: row.delta ?? null,
       verdict: verdict.verdict, score: verdict.score, scoreKind: 'quick', coverage: verdict.coverage,
+      coverageTotal: 5, coverageBasis: 'quick positioning signals, theses not read for row scores',
       ...(extraFn ? extraFn(row) : {}),
     };
   });
@@ -1093,12 +1127,17 @@ async function overviewPayload() {
     weakTrader: traderRef(weak),
     compare: [strong, weak].filter(Boolean).map((t) => t.trader.slug || t.trader.handle || t.trader.name),
   };
+  const generatedAt = new Date().toISOString();
+  const freshness = freshnessSummary(positionViews, generatedAt);
   return {
     mode: mode(),
-    generatedAt: new Date().toISOString(),
-    calculationAt: board.calculationAt,
+    generatedAt,
+    calculationAt: freshness.oldestCalculationAt,
+    freshness,
     signalErrors: signals._errors || {},
     summary: {
+      countsBasis: 'counts among rows returned in this read, capped per view, not the full tracked universe',
+      countsAmongReturned: true,
       crowdedCount: board.crowded.length,
       earlyCount: board.early.length,
       disagreementCount: disagreement.length,
@@ -1169,7 +1208,8 @@ async function assetsPayload(query) {
       asset: publicAsset(a),
       positioning: stats?.summary?.marketPositioning || null,
       verdict: verdict.verdict, score: verdict.score,
-      coverage: verdict.coverage, crowdDirection: verdict.crowdDirection,
+      coverage: verdict.coverage, coverageTotal: verdict.coverageTotal,
+      crowdDirection: verdict.crowdDirection,
     };
   });
   return { mode: mode(), assets: rows };
@@ -1266,7 +1306,7 @@ async function agentPayload(question) {
       const record = await resolveAsset(asset);
       if (!record) return null;
       const pub = publicAsset(record);
-      return { kind: 'asset', key: pub.slug || pub.ticker, label: `${pub.ticker} ${pub.name}${pub.assetClass ? ` (${pub.assetClass})` : ''}`, record: pub };
+      return { kind: 'asset', key: pub.slug || pub.ticker, slug: pub.slug || null, ticker: pub.ticker || null, label: `${pub.ticker} ${pub.name}${pub.assetClass ? ` (${pub.assetClass})` : ''}`, record: pub };
     },
   }, { mode: mode() });
   aiUsage.requests += 1;
@@ -1668,7 +1708,24 @@ export function createAppServer(options = {}) {
         }
         if (path === '/api/health') {
           const snapshots = await snapshotCollector.ensureLoaded();
-          return sendJson(res, 200, { success: true, data: { ok: true, mode: mode(), cache: cacheStats(), circuitBreaker: circuitBreakerState(), freshnessThresholds: FRESHNESS_THRESHOLDS, methodologyVersion: METHODOLOGY_VERSION, snapshots, snapshotScheduler: snapshotScheduler.status() } });
+          const breaker = circuitBreakerState();
+          // ok reflects upstream reachability as far as this process
+          // knows it: sample mode is healthy by design, an open
+          // breaker is not ok, half open and recent failures read
+          // degraded. HTTP stays 200 so platform health checks keep
+          // the process alive while status fields tell the truth.
+          const upstreamStatus = mode() === 'sample' ? 'sample'
+            : breaker.state === 'open' ? 'unavailable'
+            : breaker.state === 'half-open' || breaker.consecutiveFailures > 0 ? 'degraded'
+            : 'ok';
+          return sendJson(res, 200, { success: true, data: {
+            ok: upstreamStatus !== 'unavailable',
+            status: upstreamStatus,
+            upstream: { provider: mode() === 'live' ? 'centaur' : 'sample', configured: mode() === 'live', status: upstreamStatus, circuitBreaker: breaker },
+            mode: mode(), cache: cacheStats(), circuitBreaker: breaker,
+            freshnessThresholds: FRESHNESS_THRESHOLDS, methodologyVersion: METHODOLOGY_VERSION,
+            snapshots, snapshotScheduler: snapshotScheduler.status(),
+          } });
         }
         if (path === '/api/admin/snapshots/capture') {
           if (req.method !== 'POST') {
@@ -1882,7 +1939,7 @@ export function createAppServer(options = {}) {
         if (path === '/api/ai' || path === '/api/agent') {
           // The Guardian runs tools per question, so it gets a tighter
           // bucket than plain reads, same pattern as operator routes.
-          if (path === '/api/agent' && rateLimited(ip, 30, 'agent')) return tooMany(res);
+          if (rateLimited(ip, 30, path === '/api/agent' ? 'agent' : 'ai')) return tooMany(res);
           let question = String(url.searchParams.get('q') || '').slice(0, 2001);
           if (req.method === 'POST') {
             const chunks = [];

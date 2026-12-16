@@ -105,9 +105,11 @@ frontend, done properly after submission.
    themed to TRIAD tokens. Deploy the skeleton early on Render
    (standalone output, `next start`) to prove build and env wiring
    before parity work. Vercel stays optional, never a dependency.
-3. **View parity.** Overview, Asset Explorer, SignalProof,
-   CrowdShift, ThesisRadar, Evidence, Intelligence, AI, Reports,
-   Watchlists, Intelligence Radar (alerts), Settings. Three-layer
+3. **View parity.** Overview; Discover Traders, Assets and
+   Opportunities; SignalProof, CrowdShift and ThesisRadar;
+   Intelligence, Guardian, Evidence, History and Reports;
+   Saved Research, Watchlists, Alerts and Settings, with
+   breadcrumbs and existing deep links preserved. Three-layer
    badges and honest sample/live labelling preserved everywhere.
    Recharts for positioning and performance charts.
 4. **Supabase auth and persistence.** Run both migrations, verify

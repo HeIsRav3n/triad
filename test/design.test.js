@@ -8,7 +8,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
 
 test('brand assets exist as real SVG with triangular symbol', () => {
-  for (const name of ['logo-primary.svg', 'logo-mono.svg', 'logo-icon.svg', 'favicon.svg', 'app-icon.svg', 'logo-metallic.svg', 'logo-animated.svg']) {
+  for (const name of ['logo-primary.svg', 'logo-mono.svg', 'logo-icon.svg', 'favicon.svg', 'app-icon.svg', 'logo-metallic.svg', 'logo-3d.svg', 'logo-animated.svg']) {
     const rel = join('public/brand', name);
     assert.ok(existsSync(join(ROOT, rel)), `${rel} missing`);
     const svg = read(rel);
@@ -23,7 +23,7 @@ test('brand assets exist as real SVG with triangular symbol', () => {
 
 test('design tokens carry exact palette and reduced motion', () => {
   const css = read('public/styles.css');
-  for (const hex of ['#080B12', '#101522', '#151C2B', '#1B2435', '#448AFF', '#20C997', '#FF5C70', '#A78BFA', '#F4F7FC', '#929DB0', '#273145']) {
+  for (const hex of ['#080B12', '#101522', '#151C2B', '#1B2435', '#568CFF', '#20C997', '#FF5C70', '#A78BFA', '#F4F7FC', '#929DB0', '#273145']) {
     assert.ok(css.includes(hex), `${hex} token missing`);
   }
   assert.match(css, /prefers-reduced-motion/);
@@ -34,17 +34,17 @@ test('design tokens carry exact palette and reduced motion', () => {
 test('shell has grouped nav, command palette, honest status, no dead placeholder links', () => {
   const app = read('public/app.js');
   const html = read('public/index.html');
-  for (const group of ['Overview', 'Intelligence', 'Research', 'Personal', 'System']) {
+  for (const group of ['Overview', 'Discover', 'Intelligence engines', 'Research', 'Workspace']) {
     assert.ok(app.includes(`'${group}'`), `${group} nav group missing`);
   }
-  for (const label of ['Dashboard', 'Discover Traders', 'SignalProof', 'CrowdShift', 'ThesisRadar', 'Asset Explorer', 'TRIAD Intelligence', 'Guardian Agent', 'Evidence Explorer', 'Reports', 'Watchlists', 'Alerts', 'Settings']) {
+  for (const label of ['Overview', 'Traders', 'Assets', 'Opportunities', 'SignalProof', 'CrowdShift', 'ThesisRadar', 'TRIAD Intelligence', 'Guardian Agent', 'Evidence Explorer', 'Reports', 'Saved Research', 'Watchlists', 'Alerts', 'Settings']) {
     assert.ok(app.includes(label), `${label} missing`);
   }
   assert.match(html, /id="palette"/);
   assert.match(app, /metaKey \|\| e\.ctrlKey/);
   assert.match(html, /id="syncTime"/);
-  assert.match(app, /Market intelligence, without the noise\./);
-  assert.match(app, /Three intelligence engines\. One clearer market perspective\./);
+  assert.match(app, /Three intelligence engines\. One clearer view of the market\./);
+  assert.match(app, /Evaluate the trader, the positioning and the thesis before you copy a trade\./);
   assert.doesNotMatch(app + html, /href="#"/);
   assert.doesNotMatch(app + html, /href="javascript:/);
   assert.doesNotMatch(app, /onclick="(?!window\.print)/);

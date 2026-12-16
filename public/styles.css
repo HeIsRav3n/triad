@@ -1,6 +1,6 @@
 :root{
   --bg:#080B12; --bg2:#101522; --card:#151C2B; --card2:#1A2336;
-  --accent:#448AFF; --pos:#20C997; --neg:#FF5C70; --ai:#A78BFA;
+  --accent:#568CFF; --pos:#20C997; --neg:#FF5C70; --ai:#A78BFA;
   --text:#F4F7FC; --muted:#A7B2C6; --line:#273145; --radius:16px;
 }
 *{box-sizing:border-box}
@@ -169,7 +169,7 @@ th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08
 /* ==== TRIAD design system: tokens, shell, motion (design pass) ==== */
 :root{
   --bg:#080B12; --bg2:#101522; --card:#151C2B; --card2:#1B2435; --elevated:#1B2435;
-  --accent:#448AFF; --pos:#20C997; --neg:#FF5C70; --ai:#A78BFA;
+  --accent:#568CFF; --pos:#20C997; --neg:#FF5C70; --ai:#A78BFA;
   --text:#F4F7FC; --muted:#929DB0; --line:#273145;
   --radius:14px; --radius-sm:10px; --radius-lg:18px;
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px; --space-7:48px;
@@ -690,7 +690,7 @@ select:focus-visible,textarea:focus-visible,input:focus-visible{
   outline:2px solid var(--accent);outline-offset:1px}
 ::placeholder{color:#8B96AB;opacity:1}
 button:disabled{opacity:.55;cursor:not-allowed;transform:none}
-::selection{background:rgba(68,138,255,.35)}
+::selection{background:rgba(86,140,255,.35)}
 
 /* ---- Design polish: one border/shadow/spacing rhythm ---- */
 .card,.panel,.metric,.assetstrip article{border:1px solid var(--line);box-shadow:var(--shadow-card)}
@@ -829,7 +829,7 @@ th{white-space:nowrap}
 :root{
   color-scheme:dark;
   --bg:#0a0a12; --bg2:#0d0d18; --card:#12121f; --card2:#17172a; --elevated:#17172a;
-  --accent:#448aff; --pos:#20c997; --neg:#ff5c70; --ai:#a78bfa;
+  --accent:#568cff; --pos:#20c997; --neg:#ff5c70; --ai:#a78bfa;
   --text:#f4f6fb; --muted:#a8a8c0; --line:#23233a; --line-strong:#33334f;
   --radius:20px; --radius-sm:14px; --radius-lg:24px;
   --shadow-card:0 14px 36px rgba(0,0,0,.28);
@@ -860,7 +860,7 @@ h1{letter-spacing:-.03em}
 h2{letter-spacing:-.02em}
 .lede{line-height:1.65}
 .sidenav a{border-radius:14px;font-weight:600}
-.sidenav a.active{background:linear-gradient(90deg,rgba(68,138,255,.18),rgba(167,139,250,.14));box-shadow:none;color:var(--text)}
+.sidenav a.active{background:linear-gradient(90deg,rgba(86,140,255,.18),rgba(167,139,250,.14));box-shadow:none;color:var(--text)}
 html[data-theme="light"] .sidenav a.active{background:var(--card2)}
 .guardianCard{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-top:6px}
 .guardianMark{width:40px;height:40px;display:block}
@@ -897,7 +897,7 @@ html[data-theme="light"] .palette{background:rgba(17,19,24,.4)}
 html[data-theme="light"] .scrim{background:rgba(17,19,24,.4)}
 .intro{background:var(--bg)}
 ::placeholder{color:var(--muted)}
-::selection{background:rgba(68,138,255,.3)}
+::selection{background:rgba(86,140,255,.3)}
 @media(max-width:860px){
   .view{padding:16px 14px calc(96px + env(safe-area-inset-bottom))}
   .heroPanel{border-radius:24px;padding:24px 20px}
@@ -1060,7 +1060,7 @@ html[data-theme="light"] .guardianBubble{background:var(--bg)}
 .guardianAnswer{margin:0;font-size:16.5px;line-height:1.68}
 .guardianUserMsg{
   align-self:flex-end;width:min(620px,88%);max-width:88%;
-  padding:14px 16px;background:linear-gradient(135deg,rgba(68,138,255,.24),rgba(167,139,250,.22));
+  padding:14px 16px;background:linear-gradient(135deg,rgba(86,140,255,.24),rgba(167,139,250,.22));
   border:1px solid rgba(167,139,250,.38);border-radius:22px 22px 6px 22px;
 }
 html[data-theme="light"] .guardianUserMsg{background:#eef2ff;border-color:#cbd8ff}
@@ -1184,7 +1184,7 @@ html[data-theme="light"] .guardianComposer .btn.ai{background:var(--ai);color:#f
   .guardianHeader{align-items:flex-start}
   .guardianStatus{font-size:11.5px;padding-inline:9px}
   .guardianThreadHead h2{font-size:18px}
-  .guardianSend span{display:none}
+  .guardianSend span:not(.ico){display:none}
   .guardianSend{min-width:52px;padding-inline:14px}
 }
 @media(prefers-reduced-motion:reduce){
@@ -1240,7 +1240,7 @@ html[data-theme="light"] .cliIntro code{background:var(--bg)}
   border-radius:12px;
 }
 .cliRow + .cliRow{border-top:1px solid rgba(39,49,69,.65)}
-.cliRow:hover{background:rgba(68,138,255,.07)}
+.cliRow:hover{background:rgba(86,140,255,.07)}
 .cliCommandText{flex:1;min-width:0}
 .cliCommandText code{
   display:block;font-family:var(--mono);font-size:14.5px;line-height:1.5;
@@ -1560,10 +1560,10 @@ a.chip.traderChip:hover{text-decoration:none;border-color:var(--accent)}
   --glass-bg-soft:rgba(28,32,56,.46);
   --glass-border:rgba(190,205,255,.20);
   --glass-edge:rgba(255,255,255,.20);
-  --glass-shadow:0 24px 60px rgba(0,0,0,.38),0 4px 18px rgba(68,138,255,.10);
+  --glass-shadow:0 24px 60px rgba(0,0,0,.38),0 4px 18px rgba(86,140,255,.10);
   --glass-inner:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(255,255,255,.04);
   --orb-teal:rgba(32,201,151,.34);
-  --orb-blue:rgba(68,138,255,.38);
+  --orb-blue:rgba(86,140,255,.38);
   --orb-violet:rgba(167,139,250,.36);
   --orb-rose:rgba(255,92,112,.16);
   --muted:#b8bdd2;
@@ -1577,10 +1577,10 @@ html[data-theme="light"]{
   --glass-bg-soft:rgba(255,255,255,.48);
   --glass-border:rgba(80,105,180,.18);
   --glass-edge:rgba(255,255,255,.88);
-  --glass-shadow:0 24px 55px rgba(64,84,160,.16),0 4px 18px rgba(68,138,255,.10);
+  --glass-shadow:0 24px 55px rgba(64,84,160,.16),0 4px 18px rgba(86,140,255,.10);
   --glass-inner:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(90,110,180,.08);
   --orb-teal:rgba(32,201,151,.28);
-  --orb-blue:rgba(68,138,255,.30);
+  --orb-blue:rgba(86,140,255,.30);
   --orb-violet:rgba(167,139,250,.30);
   --orb-rose:rgba(255,92,112,.14);
   --muted:#4d5568;
@@ -1620,7 +1620,7 @@ body{
 .converge,.graphwrap,.assetstrip article,.empty,.insufficient,.paletteCard,
 .searchresults,.avatarmenu,.shortcutsCard,.cliTerminal,.guardianCard{
   background:
-    linear-gradient(145deg,rgba(255,255,255,.10),rgba(255,255,255,.025) 42%,rgba(68,138,255,.055)),
+    linear-gradient(145deg,rgba(255,255,255,.10),rgba(255,255,255,.025) 42%,rgba(86,140,255,.055)),
     var(--glass-bg);
   border:1px solid var(--glass-border);
   box-shadow:var(--glass-inner),var(--glass-shadow);
@@ -1644,7 +1644,7 @@ html[data-theme="light"] .guardianCard{
   background:
     radial-gradient(620px 320px at 88% -10%,var(--orb-violet),transparent 68%),
     radial-gradient(560px 320px at 0% 112%,var(--orb-teal),transparent 70%),
-    linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.03) 44%,rgba(68,138,255,.08)),
+    linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.03) 44%,rgba(86,140,255,.08)),
     var(--glass-bg-strong);
 }
 .row,.panel .rows .row,.traderMetric,.traderRecentCall,.guardianPrompt,
@@ -1675,19 +1675,19 @@ html[data-theme="light"] .guardianClaims li{
   box-shadow:inset 0 1px 0 var(--glass-edge),0 10px 26px rgba(0,0,0,.14);
 }
 .btn:not(.ghost),.btn.primary,.btn.ai,.guardianSend{
-  background:linear-gradient(135deg,rgba(68,138,255,.92),rgba(109,79,194,.92));
+  background:linear-gradient(135deg,rgba(86,140,255,.92),rgba(109,79,194,.92));
   color:#fff;border-color:rgba(255,255,255,.28);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 14px 34px rgba(68,138,255,.30);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 14px 34px rgba(86,140,255,.30);
 }
 .sidenav a{border:1px solid transparent}
 .sidenav a:hover{
-  background:linear-gradient(90deg,rgba(32,201,151,.12),rgba(68,138,255,.12),rgba(167,139,250,.12));
+  background:linear-gradient(90deg,rgba(32,201,151,.12),rgba(86,140,255,.12),rgba(167,139,250,.12));
   border-color:var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-edge);
 }
 .sidenav a.active{
-  background:linear-gradient(90deg,rgba(32,201,151,.20),rgba(68,138,255,.24),rgba(167,139,250,.22));
+  background:linear-gradient(90deg,rgba(32,201,151,.20),rgba(86,140,255,.24),rgba(167,139,250,.22));
   border-color:var(--glass-border);
-  box-shadow:inset 0 1px 0 var(--glass-edge),0 12px 30px rgba(68,138,255,.18);
+  box-shadow:inset 0 1px 0 var(--glass-edge),0 12px 30px rgba(86,140,255,.18);
 }
 .metric{position:relative;overflow:hidden}
 .metric::before{
@@ -1704,7 +1704,7 @@ html[data-theme="light"] .guardianClaims li{
 .traderAvatarImg{opacity:0;transition:opacity 220ms ease}
 .traderAvatarImg.is-loaded{opacity:1}
 .guardianHeaderMark,.guardianAvatarWrap{
-  background:linear-gradient(145deg,rgba(167,139,250,.24),rgba(68,138,255,.16),rgba(32,201,151,.14)),var(--glass-bg-soft);
+  background:linear-gradient(145deg,rgba(167,139,250,.24),rgba(86,140,255,.16),rgba(32,201,151,.14)),var(--glass-bg-soft);
   border-color:var(--glass-border);
   box-shadow:var(--glass-inner),0 16px 38px rgba(109,79,194,.22);
   -webkit-backdrop-filter:blur(var(--glass-blur-sm)) saturate(var(--glass-sat));
@@ -1773,7 +1773,7 @@ html[data-theme="light"] .guardianClaims li{
 .footInner{
   display:flex;align-items:flex-start;justify-content:space-between;gap:32px;
   padding:26px 28px 22px;border:1px solid var(--glass-border);border-radius:24px;
-  background:linear-gradient(145deg,rgba(255,255,255,.10),rgba(255,255,255,.025) 44%,rgba(68,138,255,.06)),var(--glass-bg);
+  background:linear-gradient(145deg,rgba(255,255,255,.10),rgba(255,255,255,.025) 44%,rgba(86,140,255,.06)),var(--glass-bg);
   box-shadow:var(--glass-inner),var(--glass-shadow);
   -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
   backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
@@ -1928,7 +1928,7 @@ body.collapsed .sideHowBtn .lbl{display:none}
 body.howOpen{overflow:hidden}
 .howModal{position:fixed;inset:0;z-index:180;background:rgba(4,6,14,.72);display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(8px)}
 .howModal[hidden]{display:none}
-.howModalCard{width:min(980px,100%);max-height:min(92vh,980px);display:flex;flex-direction:column;border:1px solid var(--glass-border);border-radius:26px;background:linear-gradient(150deg,rgba(255,255,255,.12),rgba(255,255,255,.03) 45%,rgba(68,138,255,.08)),var(--glass-bg-strong);box-shadow:var(--glass-inner),var(--glass-shadow);overflow:hidden}
+.howModalCard{width:min(980px,100%);max-height:min(92vh,980px);display:flex;flex-direction:column;border:1px solid var(--glass-border);border-radius:26px;background:linear-gradient(150deg,rgba(255,255,255,.12),rgba(255,255,255,.03) 45%,rgba(86,140,255,.08)),var(--glass-bg-strong);box-shadow:var(--glass-inner),var(--glass-shadow);overflow:hidden}
 html[data-theme="light"] .howModalCard{background:linear-gradient(150deg,rgba(255,255,255,.86),rgba(255,255,255,.55) 48%,rgba(120,160,255,.14)),var(--glass-bg-strong)}
 .howModalHead{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;padding:22px 24px 14px;border-bottom:1px solid var(--glass-border)}
 .howModalHead h2{font-size:clamp(28px,4vw,40px);line-height:1.08;margin:4px 0 8px}
@@ -2167,3 +2167,82 @@ button.traderChipMain{appearance:none;border:0;background:transparent;font:inher
 .howEngineMini>.sectionIcon{margin-bottom:8px}
 .cliEyebrow{display:flex;align-items:center;gap:10px}
 .guardianCard .guardianMark{width:64px;height:64px}
+
+
+/* ==== Overhaul: institutional tokens, restrained glass ====
+   Direction C dark and Direction B light stay. The accent moves
+   to institutional blue #568CFF on dark; light keeps a darker
+   blue for contrast on white. Glass is a surface treatment on
+   panels and chrome, never behind dense numbers. */
+:root{
+  --accent:#568cff;
+  --glass:rgba(23,23,42,.72);
+  --glass-line:rgba(148,170,220,.18);
+  --glass-blur:14px;
+}
+html[data-theme="light"]{
+  --accent:#2456d6;
+  --glass:rgba(255,255,255,.78);
+  --glass-line:rgba(17,19,24,.10);
+}
+.topbar{background:var(--glass);backdrop-filter:blur(var(--glass-blur));-webkit-backdrop-filter:blur(var(--glass-blur))}
+.heroPanel,.guardianCard{border-color:var(--glass-line)}
+.metric .num,.score,.traderMetric strong,.coverageItem strong,.dnavalue{font-variant-numeric:tabular-nums lining-nums}
+.breadcrumbs{margin:0 0 16px}
+.breadcrumbs ol{display:flex;flex-wrap:wrap;gap:6px;align-items:center;list-style:none;margin:0;padding:0;font-size:13px;color:var(--muted)}
+.breadcrumbs li{display:inline-flex;gap:6px;align-items:center}
+.breadcrumbs a{color:var(--muted)}
+.breadcrumbs a:hover{color:var(--text)}
+.breadcrumbs [aria-current="page"]{color:var(--text);font-weight:700}
+.crumbsep{color:var(--muted);opacity:.7}
+.metricdef{color:var(--muted);font-size:13px;line-height:1.5;margin:8px 0}
+.modepill.delayed{color:#ffc24b;border-color:#ffc24b}
+.modepill.stale{color:var(--neg);border-color:var(--neg)}
+.searchmark{background:rgba(86,140,255,.35);color:inherit;border-radius:3px;padding:0 1px}
+html[data-theme="light"] .searchmark{background:rgba(36,86,214,.22)}
+.searchRecent{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;padding:10px;border-radius:10px;color:var(--text);cursor:pointer;min-height:44px}
+.searchRecent:hover,.searchRecent.sel{background:var(--card)}
+.searchClear{color:var(--muted);font-size:13px}
+.metricCoverage{margin:16px 0}
+.coverageGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}
+@media(max-width:860px){.coverageGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.coverageItem{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:12px}
+html[data-theme="light"] .coverageItem{background:var(--bg)}
+.coverageItem span{display:block;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.07em}
+.coverageItem strong{display:block;margin-top:4px}
+.denominatorNote{margin:16px 0}
+.lifecycle{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.lifecycleStep{border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:13px;color:var(--muted)}
+.lifecycleStep.is-done{color:var(--pos);border-color:var(--pos)}
+.guardianStructure{margin:10px 0 0}
+.guardianAnswerActions{margin-top:12px}
+.savedBody{white-space:normal;overflow-wrap:anywhere;color:var(--muted)}
+@media(prefers-reduced-motion:reduce){.topbar{backdrop-filter:none;-webkit-backdrop-filter:none}}
+
+/* Lane A remaining fixes: degraded banner, Guardian preset, focus
+   landing and primary button contrast. The gradient stops are the
+   same in both themes and white text clears WCAG AA on each stop:
+   #1d4ed8 at 6.70 to 1 and #6d28d9 at 7.10 to 1. Hover darkens
+   instead of lightening so the label never drops below AA. */
+.degradedBanner{display:flex;gap:9px;align-items:flex-start;border:1px solid var(--neg);border-radius:var(--radius);padding:14px 16px;margin:0 0 20px;background:var(--card)}
+.degradedBanner .ico{flex:0 0 auto;margin-top:2px}
+.guardianPreset{border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:14px 0;background:var(--card2);min-width:0;overflow-wrap:anywhere}
+.guardianPreset p{margin:0 0 8px}
+.view h1[tabindex="-1"]:focus{outline:none;box-shadow:none}
+.btn:not(.ghost),.btn.primary,.btn.ai,.guardianSend{
+  background:linear-gradient(135deg,#1d4ed8,#6d28d9);
+  color:#fff;
+}
+.btn:not(.ghost):hover,.btn.primary:hover,.btn.ai:hover,.guardianSend:hover{
+  background:linear-gradient(135deg,#1e40af,#5b21b6);
+  filter:none;color:#fff;
+}
+html[data-theme="light"] .btn:not(.ghost),html[data-theme="light"] .btn.primary,
+html[data-theme="light"] .btn.ai,html[data-theme="light"] .guardianSend{
+  background:linear-gradient(135deg,#1d4ed8,#6d28d9);color:#fff;
+}
+html[data-theme="light"] .btn:not(.ghost):hover,html[data-theme="light"] .btn.primary:hover,
+html[data-theme="light"] .btn.ai:hover,html[data-theme="light"] .guardianSend:hover{
+  background:linear-gradient(135deg,#1e40af,#5b21b6);color:#fff;
+}
+@media(max-width:640px){.degradedBanner{padding:12px 14px}}

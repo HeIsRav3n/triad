@@ -34,6 +34,10 @@ const IMAGE_TYPES = new Map([
 export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 export const AVATAR_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 export const AVATAR_CACHE_MAX = 500;
+// Entry count alone does not bound memory: 500 images near the
+// 2MB per image cap would hold about 1GB. The cache also carries
+// a total byte budget and evicts least recently used entries.
+export const AVATAR_CACHE_MAX_BYTES = 32 * 1024 * 1024;
 
 // X serves the same avatar at several sizes by suffix. Records carry
 // the 400px original (about 26KB) for a 30 to 52px slot; the 73px
@@ -105,12 +109,22 @@ export function createAvatarProxy({
   fetchImpl = globalThis.fetch,
   ttlMs = AVATAR_CACHE_TTL_MS,
   maxEntries = AVATAR_CACHE_MAX,
+  maxCacheBytes = AVATAR_CACHE_MAX_BYTES,
   maxBytes = AVATAR_MAX_BYTES,
   timeoutMs = 8000,
   now = () => Date.now(),
 } = {}) {
   const cache = new Map();
   const inflight = new Map();
+  let cacheBytes = 0;
+  const evict = () => {
+    while (cache.size > maxEntries || cacheBytes > maxCacheBytes) {
+      const oldest = cache.keys().next().value;
+      if (oldest === undefined) break;
+      cacheBytes -= cache.get(oldest).value.bytes.length;
+      cache.delete(oldest);
+    }
+  };
 
   async function fetchAvatar(initialUrl) {
     let url = initialUrl;
@@ -170,12 +184,17 @@ export function createAvatarProxy({
         cache.set(key, hit);
         return { ...hit.value, cache: 'hit' };
       }
-      if (hit) cache.delete(key);
+      if (hit) { cacheBytes -= hit.value.bytes.length; cache.delete(key); }
       if (!inflight.has(key)) {
         inflight.set(key, fetchAvatar(url)
           .then((value) => {
-            cache.set(key, { value, expiresAt: now() + ttlMs });
-            while (cache.size > maxEntries) cache.delete(cache.keys().next().value);
+            // An image larger than the whole byte budget is served
+            // but never cached.
+            if (value.bytes.length <= maxCacheBytes) {
+              cache.set(key, { value, expiresAt: now() + ttlMs });
+              cacheBytes += value.bytes.length;
+              evict();
+            }
             return value;
           })
           .finally(() => inflight.delete(key)));
@@ -183,5 +202,6 @@ export function createAvatarProxy({
       return { ...(await inflight.get(key)), cache: 'miss' };
     },
     cacheSize() { return cache.size; },
+    cacheBytes() { return cacheBytes; },
   };
 }

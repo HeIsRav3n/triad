@@ -4,11 +4,11 @@
  <stop offset="0%" stop-color="#1b2a52"/><stop offset="45%" stop-color="#0d1730"/>
  <stop offset="100%" stop-color="#05070f"/></radialGradient>
 <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
- <stop offset="0" stop-color="#2dd4bf"/><stop offset=".5" stop-color="#448aff"/>
+ <stop offset="0" stop-color="#2dd4bf"/><stop offset=".5" stop-color="#568cff"/>
  <stop offset="1" stop-color="#a78bfa"/></linearGradient>
 <linearGradient id="main" x1="0" y1="0" x2="1" y2="1">
  <stop offset="0" stop-color="#5eead4"/><stop offset=".38" stop-color="#22c3aa"/>
- <stop offset=".68" stop-color="#448aff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+ <stop offset=".68" stop-color="#568cff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
 <linearGradient id="mainV" x1="0" y1="0" x2="0" y2="1">
  <stop offset="0" stop-color="#a5f3fc"/><stop offset=".35" stop-color="#2dd4bf"/>
  <stop offset=".72" stop-color="#3b82f6"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
@@ -60,6 +60,6 @@
 <path d="M128 92 L160 152 H128 Z" fill="#c4b5fd" fill-opacity=".95" stroke="url(#chrome)" stroke-width="3" stroke-linejoin="round"/>
 <path d="M128 92 L96 152 H128 Z" fill="#ffffff" fill-opacity=".95" stroke="url(#chrome)" stroke-width="3" stroke-linejoin="round"/>
 <path d="M160 122 L202 104 M160 132 L204 132 M160 142 L200 160" stroke="#2dd4bf" stroke-width="6" stroke-linecap="round"/>
-<path d="M160 132 L204 132" stroke="#448aff" stroke-width="6" stroke-linecap="round" opacity=".0"/>
+<path d="M160 132 L204 132" stroke="#568cff" stroke-width="6" stroke-linecap="round" opacity=".0"/>
 <path d="M128 52 C120 84 136 110 128 142 C124 158 128 170 128 182" fill="none" stroke="#0b2a4a" stroke-opacity=".45" stroke-width="5" stroke-linecap="round"/>
 <path d="M160 122 L206 102 M160 132 L210 132 M160 142 L204 162" stroke="#f0abfc" stroke-width="5" stroke-linecap="round" opacity=".9"/></svg>

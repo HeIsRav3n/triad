@@ -16,22 +16,25 @@ import {
   canonicalRecordType, normalizePosition, normalizeTradeView, normalizeTradingEvent,
 } from './records.js';
 
-// The API key is sent on every request, so the base must be HTTPS
-// (plain HTTP only for a local stub). A misconfigured base falls back
-// to the documented default instead of leaking the key in clear text.
-function resolveBase(raw) {
+// The API key is sent on every request, so the base is allowlisted
+// to the documented host, api.centaur.io over HTTPS. Any other host
+// would receive the key, so it falls back to the documented
+// default. Plain HTTP stays allowed only for a local stub in tests.
+export function resolveCentaurBase(raw) {
   const fallback = 'https://api.centaur.io/v2';
   if (!raw) return fallback;
   try {
     const url = new URL(raw);
     const local = ['localhost', '127.0.0.1', '::1'].includes(url.hostname);
-    if (url.protocol === 'https:' || (url.protocol === 'http:' && local)) {
+    if (url.protocol === 'https:' && url.hostname === 'api.centaur.io' && !url.username && !url.password) {
       return raw.replace(/\/$/, '');
     }
+    if (url.protocol === 'http:' && local) return raw.replace(/\/$/, '');
   } catch { /* fall through */ }
-  console.warn('[centaur] CENTAUR_API_BASE is not an HTTPS URL; using the documented default base.');
+  console.warn('[centaur] CENTAUR_API_BASE is not the documented api.centaur.io base; using the documented default base.');
   return fallback;
 }
+const resolveBase = resolveCentaurBase;
 const BASE = resolveBase(process.env.CENTAUR_API_BASE);
 const CACHE_MS = 60_000;
 const MAX_CACHE_ENTRIES = 500;

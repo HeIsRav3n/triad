@@ -2,7 +2,7 @@
   "bin": {
     "triad": "bin/triad.js"
   },
-  "description": "TRIAD. See the trader. Understand the market. Verify the thesis. SignalProof, CrowdShift and ThesisRadar powered by Centaur.",
+  "description": "TRIAD. Three intelligence engines. One clearer view of the market. Evaluate the trader, the positioning and the thesis before you copy a trade, powered by Centaur.",
   "engines": {
     "node": ">=20"
   },
@@ -12,7 +12,8 @@
     "evidence": "node scripts/evidence.mjs",
     "lint": "node scripts/lint.mjs",
     "start": "node src/server.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "smoke": "node scripts/e2e-smoke.mjs"
   },
   "type": "module",
   "version": "2.0.0",

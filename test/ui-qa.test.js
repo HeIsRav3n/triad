@@ -75,7 +75,7 @@ test('compare cards cannot clip and thesis watch opens the thesis', () => {
   assert.match(app, /comparecol/);
   assert.match(css, /\.comparecol\{min-width:0/);
   assert.match(css, /\.tablewrap\{overflow-x:auto/);
-  assert.match(app, /#\/thesis\/\$\{esc\(i\.key\)\}/);
+  assert.match(app, /#\/thesis\/\$\{encodeURIComponent\(i\.key\)\}/);
 });
 
 test('shell accessibility basics: skip link, expanded states, contrast', () => {

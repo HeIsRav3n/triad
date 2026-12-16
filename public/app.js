@@ -1,5 +1,5 @@
-import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead } from './store.js?v=20261216e';
-import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216e';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule } from './store.js?v=20261216g';
+import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216g';
 
 const $ = (s) => document.querySelector(s);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -155,36 +155,76 @@ const btnIcon = (name) => icon(name, 'btnicon', 16);
 // versioned SVGs, decorative because the section title carries meaning.
 const SECTION_ICONS = new Set(['signalproof', 'crowdshift', 'thesisradar', 'guardian', 'intelligence', 'evidence', 'discover', 'watchlist', 'reports', 'cli']);
 const sectionIcon = (name, size = 44) => SECTION_ICONS.has(name)
-  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216e" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
+  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216g" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
   : icon(name, 'sectionIconFallback', size);
-const ROUTE_SECTION_ICON = { discover: 'discover', signalproof: 'signalproof', crowdshift: 'crowdshift', thesisradar: 'thesisradar', intelligence: 'intelligence', ai: 'guardian', evidence: 'evidence', reports: 'reports', watchlists: 'watchlist' };
+const ROUTE_SECTION_ICON = { discover: 'discover', opportunities: 'discover', signalproof: 'signalproof', crowdshift: 'crowdshift', thesisradar: 'thesisradar', intelligence: 'intelligence', ai: 'guardian', evidence: 'evidence', reports: 'reports', watchlists: 'watchlist', saved: 'reports' };
 const navIcon = (route) => ROUTE_SECTION_ICON[route] ? sectionIcon(ROUTE_SECTION_ICON[route], 24) : icon(route);
 // One empty state shape everywhere: icon, then plain text. The boxed
 // variant keeps the existing .empty dashed panel; the plain variant
 // is for inside cards and rows where a second box would nest badly.
 const emptyBlock = (name, text, cls = 'empty') => `<p class="${cls} emptystate">${icon(name, 'emptyicon', 22)}<span class="emptytext">${esc(text)}</span></p>`;
 const emptyPlain = (name, text) => emptyBlock(name, text, 'muted emptystate--plain');
+// Information architecture: start at Overview, discover who and
+// what, open an intelligence engine, do research, keep it in the
+// workspace. Every existing route stays reachable by its old link.
 const NAV_GROUPS = [
-  ['Overview', [['overview', 'Dashboard', '']]],
-  ['Intelligence', [
-    ['discover', 'Discover Traders', ''], ['signalproof', 'SignalProof', ''],
-    ['crowdshift', 'CrowdShift', ''], ['thesisradar', 'ThesisRadar', ''],
-    ['assets', 'Asset Explorer', ''],
+  ['Overview', [['overview', 'Overview', '']]],
+  ['Discover', [
+    ['discover', 'Traders', ''], ['assets', 'Assets', ''],
+    ['opportunities', 'Opportunities', ''],
+  ]],
+  ['Intelligence engines', [
+    ['signalproof', 'SignalProof', ''], ['crowdshift', 'CrowdShift', ''],
+    ['thesisradar', 'ThesisRadar', ''],
   ]],
   ['Research', [
     ['intelligence', 'TRIAD Intelligence', ''], ['ai', 'Guardian Agent', ''],
     ['evidence', 'Evidence Explorer', ''], ['replay', 'History', ''],
     ['reports', 'Reports', ''],
   ]],
-  ['Personal', [['watchlists', 'Watchlists', ''], ['alerts', 'Intelligence Radar', '']]],
-  ['System', [['settings', 'Settings', '']]],
+  ['Workspace', [
+    ['saved', 'Saved Research', ''], ['watchlists', 'Watchlists', ''],
+    ['alerts', 'Alerts', ''], ['settings', 'Settings', ''],
+  ]],
 ];
 const NAV = NAV_GROUPS.flatMap(([, items]) => items);
 $('#sideNav').innerHTML = NAV_GROUPS.map(([group, items]) =>
   `<div class="navgroup"><h3>${group}</h3>${items.map(([route, label, eng]) =>
-    `<a href="#/${route}" data-route="${route}" data-label="${label}">${navIcon(route)}<span class="lbl">${label}</span>${eng ? `<span class="eng">${eng}</span>` : ''}</a>`).join('')}</div>`).join('');
+    `<a href="#/${route}" data-route="${route}" data-label="${label}" aria-label="${label}">${navIcon(route)}<span class="lbl">${label}</span>${eng ? `<span class="eng">${eng}</span>` : ''}</a>`).join('')}</div>`).join('');
 $('#mobileNav').innerHTML = [['overview', 'Home'], ['signalproof', 'Traders'], ['crowdshift', 'Crowd'], ['thesisradar', 'Theses'], ['ai', 'Guardian']]
-  .map(([route, label]) => `<a href="#/${route}" data-route="${route}">${navIcon(route)}<span class="lbl">${label}</span></a>`).join('');
+  .map(([route, label]) => `<a href="#/${route}" data-route="${route}" aria-label="${label}">${navIcon(route)}<span class="lbl">${label}</span></a>`).join('');
+// Breadcrumbs mirror the nav groups so a deep link always shows
+// where it sits and offers the way back up.
+const BREADCRUMBS = {
+  overview: [['Overview', '#/overview']],
+  discover: [['Overview', '#/overview'], ['Discover', '#/discover'], ['Traders', null]],
+  assets: [['Overview', '#/overview'], ['Discover', '#/assets'], ['Assets', null]],
+  asset: [['Overview', '#/overview'], ['Discover', '#/assets'], ['Assets', '#/assets']],
+  opportunities: [['Overview', '#/overview'], ['Discover', '#/opportunities'], ['Opportunities', null]],
+  signalproof: [['Overview', '#/overview'], ['Intelligence engines', '#/signalproof'], ['SignalProof', null]],
+  trader: [['Overview', '#/overview'], ['Intelligence engines', '#/signalproof'], ['SignalProof', '#/signalproof']],
+  compare: [['Overview', '#/overview'], ['Intelligence engines', '#/signalproof'], ['Compare traders', null]],
+  crowdshift: [['Overview', '#/overview'], ['Intelligence engines', '#/crowdshift'], ['CrowdShift', null]],
+  thesisradar: [['Overview', '#/overview'], ['Intelligence engines', '#/thesisradar'], ['ThesisRadar', null]],
+  thesis: [['Overview', '#/overview'], ['Intelligence engines', '#/thesisradar'], ['ThesisRadar', '#/thesisradar']],
+  intelligence: [['Overview', '#/overview'], ['Research', '#/intelligence'], ['TRIAD Intelligence', null]],
+  ai: [['Overview', '#/overview'], ['Research', '#/ai'], ['Guardian Agent', null]],
+  evidence: [['Overview', '#/overview'], ['Research', '#/evidence'], ['Evidence Explorer', null]],
+  replay: [['Overview', '#/overview'], ['Research', '#/replay'], ['History', null]],
+  reports: [['Overview', '#/overview'], ['Research', '#/reports'], ['Reports', null]],
+  saved: [['Overview', '#/overview'], ['Workspace', '#/saved'], ['Saved Research', null]],
+  watchlists: [['Overview', '#/overview'], ['Workspace', '#/watchlists'], ['Watchlists', null]],
+  alerts: [['Overview', '#/overview'], ['Workspace', '#/alerts'], ['Alerts', null]],
+  settings: [['Overview', '#/overview'], ['Workspace', '#/settings'], ['Settings', null]],
+};
+function breadcrumbHtml(route, segments) {
+  const trail = [...(BREADCRUMBS[route] || [['Overview', '#/overview']])];
+  if (['asset', 'trader', 'thesis'].includes(route) && segments[1]) {
+    trail.push([decodeURIComponent(segments[1]), null]);
+  }
+  return `<nav class="breadcrumbs" aria-label="Breadcrumb"><ol>${trail.map(([label, href], i) =>
+    `<li>${href ? `<a href="${href}">${esc(label)}</a>` : `<span aria-current="page">${esc(label)}</span>`}${i < trail.length - 1 ? '<span class="crumbsep" aria-hidden="true">/</span>' : ''}</li>`).join('')}</ol></nav>`;
+}
 $('#collapseBtn').setAttribute('aria-expanded', 'true');
 $('#collapseBtn').addEventListener('click', () => {
   const collapsed = document.body.classList.toggle('collapsed');
@@ -300,14 +340,26 @@ document.addEventListener('click', async (e) => {
     button.classList.remove('is-copied');
   }, 1800);
 });
-// Brand intro: once per session, short, skippable, static under reduced motion.
+// Brand intro: once per session, short, skippable, static under
+// reduced motion. The guide waits for this gate so the two overlays
+// never fight for the screen or for focus.
+let settleIntro = () => {};
+const introGate = new Promise((resolve) => { settleIntro = resolve; });
 (() => {
   const intro = $('#intro');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduced || sessionStorage.getItem('triadIntroSeen')) return;
-  sessionStorage.setItem('triadIntroSeen', '1');
+  let seen = false;
+  try { seen = Boolean(sessionStorage.getItem('triadIntroSeen')); } catch { seen = false; }
+  if (reduced || seen) { settleIntro(); return; }
+  try { sessionStorage.setItem('triadIntroSeen', '1'); } catch { /* private mode */ }
   intro.hidden = false;
-  const close = () => { intro.classList.add('leaving'); setTimeout(() => { intro.hidden = true; }, 450); };
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    intro.classList.add('leaving');
+    setTimeout(() => { intro.hidden = true; settleIntro(); }, 450);
+  };
   $('#introSkip').addEventListener('click', close);
   intro.addEventListener('click', close);
   setTimeout(close, 1650);
@@ -352,23 +404,45 @@ async function api(path, options) {
     err.choices = body?.error?.choices || null;
     throw err;
   }
-  if (body.data?.mode) setMode(body.data.mode, body.data.generatedAt);
+  if (body.data?.mode) setMode(body.data.mode, body.data.generatedAt, body.data.freshness || null);
   return body.data;
 }
-function setMode(m, generatedAt = null) {
-  mode = m;
-  const pill = $('#modePill');
-  pill.innerHTML = `${icon('dot', 'modepilldot', 8)}<span class="modepilllabel">${m === 'live' ? 'Live data' : 'Sample data'}</span>`;
-  pill.className = `modepill ${m}`;
-  $('#sampleBanner').hidden = m === 'live';
-  const generated = generatedAt ? new Date(generatedAt).getTime() : NaN;
-  lastSyncAt = Number.isFinite(generated) ? generated : Date.now();
-  $('#syncTime').textContent = `Updated ${relTime(new Date(lastSyncAt).toISOString())}`;
-}
 let lastSyncAt = null;
-setInterval(() => {
+let lastFreshness = null;
+// Persistent freshness pill. Sample always reads sample. Live
+// reads by the age of the oldest component calculation when the
+// payload carries it, else the payload time: live to 5 minutes,
+// delayed to 60, stale beyond. Partial reads say partial. The
+// pill repaints on a timer so age never freezes on screen.
+function paintModePill() {
+  if (!mode) return;
+  const pill = $('#modePill');
+  let label = 'Sample data';
+  let cls = 'sample';
+  if (mode === 'live') {
+    const ageMs = lastSyncAt ? Date.now() - lastSyncAt : 0;
+    if (ageMs > 60 * 60000) { label = 'Stale data'; cls = 'stale'; }
+    else if (ageMs > 5 * 60000) { label = 'Delayed data'; cls = 'delayed'; }
+    else { label = 'Live data'; cls = 'live'; }
+    if (lastFreshness?.partial) label += ', partial';
+  }
+  pill.innerHTML = `${icon('dot', 'modepilldot', 8)}<span class="modepilllabel">${label}</span>`;
+  pill.className = `modepill ${cls}`;
+  pill.title = lastFreshness?.basis
+    ? `Freshness from the ${lastFreshness.basis}. ${lastFreshness.availableViews} of ${lastFreshness.totalViews} views in this read.`
+    : 'Data freshness for the current read.';
   if (lastSyncAt) $('#syncTime').textContent = `Updated ${relTime(new Date(lastSyncAt).toISOString())}`;
-}, 30000);
+}
+function setMode(m, generatedAt = null, freshness = null) {
+  mode = m;
+  if (freshness) lastFreshness = freshness;
+  $('#sampleBanner').hidden = m === 'live';
+  const basis = freshness?.oldestCalculationAt || generatedAt;
+  const generated = basis ? new Date(basis).getTime() : NaN;
+  lastSyncAt = Number.isFinite(generated) ? generated : Date.now();
+  paintModePill();
+}
+setInterval(paintModePill, 30000);
 async function getOverview(force = false) {
   const stale = overviewCache?.generatedAt && Date.now() - new Date(overviewCache.generatedAt).getTime() > 60000;
   if (!overviewCache || force || stale) {
@@ -387,6 +461,40 @@ $('#refreshBtn').addEventListener('click', async () => {
   toast(ok ? 'Records refreshed.' : 'Refresh failed. Showing the last read.');
   render({ preserveScroll: true });
 });
+
+// Alert refresh timer: the Settings interval, wired for real. It
+// only runs while the tab is visible, pauses hidden, and checks
+// straight away on return if a check fell due while away. It never
+// repaints the current view; the radar badge carries the news.
+let pollTimer = null;
+let pollDueAt = 0;
+let pollRunning = false;
+async function runAlertPoll() {
+  if (pollRunning || document.hidden) return;
+  pollRunning = true;
+  try {
+    const before = state.alerts.length;
+    await getOverview(true);
+    if (state.alerts.length > before) {
+      const fresh = state.alerts.length - before;
+      toast(`${fresh} new radar alert${fresh === 1 ? '' : 's'} from watched assets.`);
+    }
+  } catch { /* next scheduled check retries; history stands */ }
+  pollRunning = false;
+  scheduleAlertPoll();
+}
+function scheduleAlertPoll() {
+  clearTimeout(pollTimer);
+  const seconds = Math.min(3600, Math.max(30, Number(state.settings?.pollSeconds) || 120));
+  pollDueAt = Date.now() + seconds * 1000;
+  pollTimer = setTimeout(runAlertPoll, seconds * 1000);
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { clearTimeout(pollTimer); return; }
+  if (Date.now() >= pollDueAt) runAlertPoll();
+  else scheduleAlertPoll();
+});
+scheduleAlertPoll();
 
 // Search results are cached briefly on this device so typing and
 // reopening the palette never hammer the records service.
@@ -413,7 +521,7 @@ function closeSearch() {
   $('#globalSearch').setAttribute('aria-expanded', 'false');
 }
 function paintSearchSel() {
-  const links = [...searchBox().querySelectorAll('a[data-search-main]')];
+  const links = [...searchBox().querySelectorAll('[data-search-main]')];
   links.forEach((a, i) => {
     a.classList.toggle('sel', i === searchSel);
     a.setAttribute('aria-selected', String(i === searchSel));
@@ -425,6 +533,45 @@ function paintSearchSel() {
     $('#globalSearch').removeAttribute('aria-activedescendant');
   }
 }
+// Recent searches live on this device only, newest first, capped.
+// Highlighting wraps the matched text in a mark element after
+// escaping, so a query can never inject markup into results.
+const RECENT_SEARCH_KEY = 'triadRecentSearches';
+const loadRecentSearches = () => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_SEARCH_KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter((q) => typeof q === 'string' && q.trim()).slice(0, 8) : [];
+  } catch { return []; }
+};
+function recordRecentSearch(q) {
+  const clean = String(q || '').trim().slice(0, 80);
+  if (clean.length < 2) return;
+  const next = [clean, ...loadRecentSearches().filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(0, 8);
+  try { localStorage.setItem(RECENT_SEARCH_KEY, JSON.stringify(next)); } catch { /* device storage blocked */ }
+}
+const highlightMatch = (text, q) => {
+  const safe = esc(text);
+  const needle = String(q || '').trim();
+  if (needle.length < 2) return safe;
+  const at = safe.toLowerCase().indexOf(esc(needle).toLowerCase());
+  if (at < 0) return safe;
+  const len = esc(needle).length;
+  return `${safe.slice(0, at)}<mark class="searchmark">${safe.slice(at, at + len)}</mark>${safe.slice(at + len)}`;
+};
+function showRecentSearches() {
+  const box = searchBox();
+  const recents = loadRecentSearches();
+  if (!recents.length) { closeSearch(); return; }
+  let idx = 0;
+  box.innerHTML = `<h4>Recent searches</h4>` + recents.map((q) =>
+    `<div class="searchResultRow"><button type="button" class="searchRecent" id="search-opt-${idx++}" data-search-main data-recent="${esc(q)}" role="option" aria-selected="false">${icon('search', 'searchresulticon', 16)}<span>${esc(q)}</span></button></div>`).join('')
+    + '<div class="searchResultRow"><button type="button" class="searchRecent searchClear" data-clear-recents>Clear recent searches</button></div>';
+  box.hidden = false;
+  $('#globalSearch').setAttribute('aria-expanded', 'true');
+}
+$('#globalSearch').addEventListener('focus', (e) => {
+  if (!e.target.value.trim()) showRecentSearches();
+});
 $('#globalSearch').addEventListener('input', (e) => {
   clearTimeout(searchTimer);
   const q = e.target.value.trim();
@@ -435,7 +582,7 @@ $('#globalSearch').addEventListener('input', (e) => {
       box.innerHTML = emptyBlock('search', 'Type at least 2 characters to search.', 'muted searchEmpty');
       box.hidden = false;
       e.target.setAttribute('aria-expanded', 'true');
-    } else closeSearch();
+    } else showRecentSearches();
     return;
   }
   const seq = ++searchSeq;
@@ -445,15 +592,18 @@ $('#globalSearch').addEventListener('input', (e) => {
       if (seq !== searchSeq) return; // a newer search owns the box
       const parts = [];
       let idx = 0;
+      const viewMatches = NAV.filter(([, label]) => label.toLowerCase().includes(q.toLowerCase()));
+      if (viewMatches.length) parts.push(`<h4>Views</h4>` + viewMatches.map(([route, label]) =>
+        `<div class="searchResultRow"><a id="search-opt-${idx++}" data-search-main role="option" aria-selected="false" href="#/${route}">${icon(route, 'searchresulticon', 16)}<strong>${highlightMatch(label, q)}</strong> <span class="muted">View</span></a></div>`).join(''));
       const link = (href, inner, social = '') => `<div class="searchResultRow"><a id="search-opt-${idx++}" data-search-main role="option" aria-selected="false" href="${href}">${inner}</a>${social}</div>`;
       if (data.assets.length) parts.push(`<h4>Assets</h4>` + data.assets.map((r) =>
-        link(assetHref(r.asset), `${icon('assets', 'searchresulticon', 16)}<strong>${esc(r.asset.ticker)}</strong> ${esc(r.asset.name)} <span class="muted">${esc(r.verdict)}, score ${minusText(r.score)}</span>`)).join(''));
+        link(assetHref(r.asset), `${icon('assets', 'searchresulticon', 16)}<strong>${highlightMatch(r.asset.ticker, q)}</strong> ${highlightMatch(r.asset.name, q)} <span class="muted">${layerBadge('calculated')} ${esc(r.verdict)}, score ${minusText(r.score)}</span>`)).join(''));
       if (data.traders.length) parts.push(`<h4>Traders</h4>` + data.traders.map((r) => {
         const m = richMetrics(r);
-        return link(esc(traderHref(r) || '#/discover'), `<span class="searchTrader">${traderAvatar(r, 34)}<span class="searchTraderText"><strong>${esc(traderNameOf(r))}</strong><small>${esc([traderMetaText(r, { compactAudience: true }), m.label, m.skillScore !== null ? `skill ${scoreText(m.skillScore)}` : null].filter(Boolean).join(' · '))}</small></span></span>`, socialLogoButtons(r, { className: 'socialLogoButtons--search' }));
+        return link(esc(traderHref(r) || '#/discover'), `<span class="searchTrader">${traderAvatar(r, 34)}<span class="searchTraderText"><strong>${highlightMatch(traderNameOf(r), q)}</strong><small>${esc([traderMetaText(r, { compactAudience: true }), m.label ? `Calculated: ${m.label}` : null, m.skillScore !== null ? `skill ${scoreText(m.skillScore)}` : null].filter(Boolean).join(' · '))}</small></span></span>`, socialLogoButtons(r, { className: 'socialLogoButtons--search' }));
       }).join(''));
       if (data.theses.length) parts.push(`<h4>Theses</h4>` + data.theses.map((t) =>
-        link(`#/thesis/${esc(t.id)}`, `${icon('thesisradar', 'searchresulticon', 16)}<strong>${esc(t.assetTicker || '')}</strong> ${esc(t.title)}`)).join(''));
+        link(`#/thesis/${esc(t.id)}`, `${icon('thesisradar', 'searchresulticon', 16)}<strong>${highlightMatch(t.assetTicker || '', q)}</strong> ${highlightMatch(t.title, q)}`)).join(''));
       box.innerHTML = parts.join('') || emptyBlock('search', 'No matches in tracked records. Try another ticker, trader or thesis.', 'muted searchEmpty');
       box.hidden = false;
       e.target.setAttribute('aria-expanded', 'true');
@@ -469,7 +619,7 @@ $('#globalSearch').addEventListener('keydown', (e) => {
   const box = searchBox();
   if (e.key === 'Escape' && !box.hidden) { e.preventDefault(); closeSearch(); return; }
   if (box.hidden) return;
-  const links = [...box.querySelectorAll('a[data-search-main]')];
+  const links = [...box.querySelectorAll('[data-search-main]')];
   if (!links.length) return;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
@@ -478,13 +628,36 @@ $('#globalSearch').addEventListener('keydown', (e) => {
   } else if (e.key === 'Enter') {
     e.preventDefault();
     const target = links[searchSel >= 0 ? searchSel : 0];
+    if (target.dataset.recent) {
+      e.target.value = target.dataset.recent;
+      e.target.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    recordRecentSearch(e.target.value);
     closeSearch();
     location.hash = target.getAttribute('href');
   }
 });
 document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-clear-recents]')) {
+    try { localStorage.removeItem(RECENT_SEARCH_KEY); } catch { /* blocked */ }
+    closeSearch();
+    $('#globalSearch').focus();
+    return;
+  }
+  const recent = e.target.closest('[data-recent]');
+  if (recent) {
+    const input = $('#globalSearch');
+    input.value = recent.dataset.recent;
+    input.focus();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    return;
+  }
   if (!e.target.closest('.globalsearch')) closeSearch();
-  if (e.target.closest('#searchResults a')) closeSearch();
+  if (e.target.closest('#searchResults a')) {
+    recordRecentSearch($('#globalSearch').value);
+    closeSearch();
+  }
 });
 
 // Command palette: keyboard first, opens instantly with no animation.
@@ -513,8 +686,8 @@ async function renderPalette(q) {
       const data = await api(`/api/search?q=${encodeURIComponent(q.trim())}`);
       if (seq !== paletteSeq || palette.hidden) return; // newer input owns the list
       const extra = [
-        ...data.assets.map((r) => ({ href: assetHref(r.asset), label: `${r.asset.ticker} ${r.asset.name}`, kind: 'Asset', iconName: 'assets' })),
-        ...data.traders.map((r) => ({ href: traderHref(r) || '#/discover', label: traderNameOf(r), meta: [traderMetaText(r, { compactAudience: true }), richMetrics(r).label].filter(Boolean).join(' · '), kind: 'Trader', trader: r })),
+        ...data.assets.map((r) => ({ href: assetHref(r.asset), label: `${r.asset.ticker} ${r.asset.name}`, meta: `Calculated: ${r.verdict}, score ${minusText(r.score)}`, kind: 'Asset', iconName: 'assets' })),
+        ...data.traders.map((r) => ({ href: traderHref(r) || '#/discover', label: traderNameOf(r), meta: [traderMetaText(r, { compactAudience: true }), richMetrics(r).label ? `Calculated: ${richMetrics(r).label}` : null].filter(Boolean).join(' · '), kind: 'Trader', trader: r })),
         ...data.theses.map((t) => ({ href: `#/thesis/${t.id}`, label: t.title, kind: 'Thesis', iconName: 'thesisradar' })),
       ];
       items = [...items, ...extra];
@@ -594,8 +767,10 @@ document.addEventListener('keydown', (e) => {
   }
   if (!shortcutsPanel.hidden && e.key === 'Tab') { e.preventDefault(); $('#shortcutsClose').focus(); }
   if (!palette.hidden && e.key === 'Tab') {
-    // Keep focus inside the dialog: input, then results, then back.
-    const focusables = [$('#paletteInput'), ...$('#paletteResults').querySelectorAll('a')];
+    // Keep focus inside the dialog: input, close, results, then back.
+    const focusables = [$('#paletteInput'), $('#paletteClose'),
+      ...$('#paletteResults').querySelectorAll('a,button')]
+      .filter((el) => el && !el.hidden && el.offsetParent !== null);
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
     if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -603,6 +778,8 @@ document.addEventListener('keydown', (e) => {
     else if (!palette.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
   }
   if (!palette.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter')) {
+    // A focused button keeps its own Enter and arrow behaviour.
+    if (document.activeElement?.closest?.('button')) return;
     const links = [...$('#paletteResults').querySelectorAll('a[data-palette-main]')];
     if (!links.length) return;
     e.preventDefault();
@@ -622,14 +799,14 @@ document.addEventListener('keydown', (e) => {
 const convergence = () => `<section class="converge" aria-label="How the three engines connect">
   <svg viewBox="0 0 920 240" role="img" aria-label="SignalProof, CrowdShift and ThesisRadar converge into TRIAD Intelligence">
     <defs><linearGradient id="convLine" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#20C997"/><stop offset=".55" stop-color="#448AFF"/><stop offset="1" stop-color="#A78BFA"/>
+      <stop offset="0" stop-color="#20C997"/><stop offset=".55" stop-color="#568CFF"/><stop offset="1" stop-color="#A78BFA"/>
     </linearGradient></defs>
     <path class="flow" d="M250 48 C 430 48, 520 104, 648 116" fill="none" stroke="url(#convLine)" stroke-width="1.6"/>
     <path class="flow" d="M250 120 L648 120" fill="none" stroke="url(#convLine)" stroke-width="1.6"/>
     <path class="flow" d="M250 192 C 430 192, 520 136, 648 124" fill="none" stroke="url(#convLine)" stroke-width="1.6"/>
     <g font-family="Inter, Geist, system-ui, sans-serif">
       <circle cx="238" cy="48" r="7" fill="#20C997" class="nodepulse"/>
-      <circle cx="238" cy="120" r="7" fill="#448AFF" class="nodepulse"/>
+      <circle cx="238" cy="120" r="7" fill="#568CFF" class="nodepulse"/>
       <circle cx="238" cy="192" r="7" fill="#A78BFA" class="nodepulse"/>
       <text x="222" y="44" text-anchor="end" fill="var(--text)" font-size="17" font-weight="700">SignalProof</text>
       <text x="222" y="64" text-anchor="end" fill="var(--muted)" font-size="13">Who is trading</text>
@@ -639,7 +816,7 @@ const convergence = () => `<section class="converge" aria-label="How the three e
       <text x="222" y="208" text-anchor="end" fill="var(--muted)" font-size="13">Why they hold it</text>
       <g fill="none" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
         <path d="M700 82 L668 138" stroke="#20C997"/>
-        <path d="M700 82 L732 138" stroke="#448AFF"/>
+        <path d="M700 82 L732 138" stroke="#568CFF"/>
         <path d="M672 148 H728" stroke="#A78BFA"/>
       </g>
       <path d="M700 112 L712 132 L688 132 Z" fill="var(--text)"/>
@@ -657,11 +834,13 @@ const convergence = () => `<section class="converge" aria-label="How the three e
 // Shared components
 const verdictClass = (v) => (v === 'FOLLOW' ? 'follow' : v === 'FADE' ? 'fade' : 'noedge');
 const labelClass = (l) => (l === 'Proven' ? 'proven' : l === 'Antiskilled pattern' ? 'anti' : 'noedge');
-const watchBtn = (kind, key, label, trader = null) => {
-  const watching = isWatched(state, kind, key);
+const watchBtn = (kind, key, label, trader = null, identity = null) => {
+  const slug = identity?.slug || null;
+  const ticker = identity?.ticker || null;
+  const watching = isWatched(state, kind, key, { slug, ticker });
   const social = trader ? socialProfiles(trader) : [];
   const avatarUrl = trader ? safeHttps(unwrapTrader(trader).avatarUrl || trader.avatarUrl) : null;
-  return `<button class="chip" type="button" data-watch="${kind}" data-key="${esc(key)}" data-label="${esc(label)}"${social.length ? ` data-social="${esc(JSON.stringify(social))}"` : ''}${avatarUrl ? ` data-avatar="${esc(avatarUrl)}"` : ''} aria-pressed="${watching}">${icon(watching ? 'check' : 'eye', 'btnicon', 15)}<span>${watching ? 'Watching' : 'Watch'}</span></button>`;
+  return `<button class="chip" type="button" data-watch="${kind}" data-key="${esc(key)}" data-label="${esc(label)}"${slug ? ` data-slug="${esc(slug)}"` : ''}${ticker ? ` data-ticker="${esc(ticker)}"` : ''}${social.length ? ` data-social="${esc(JSON.stringify(social))}"` : ''}${avatarUrl ? ` data-avatar="${esc(avatarUrl)}"` : ''} aria-pressed="${watching}" aria-label="${watching ? 'Stop watching' : 'Watch'} ${esc(label)}">${icon(watching ? 'check' : 'eye', 'btnicon', 15)}<span>${watching ? 'Watching' : 'Watch'}</span></button>`;
 };
 // Verdict and label pills carry a directional mark so FOLLOW, FADE
 // and NO EDGE differ by shape as well as colour.
@@ -692,7 +871,7 @@ function assetRow(r, note = '') {
   const a = r.asset;
   return `<a class="row" href="${assetHref(a)}">
     <span class="main"><span class="ticker">${esc(a.ticker)}</span> <span class="muted">${esc(a.name)} · ${esc(a.assetClass || '')}</span>
-    <div class="meta">${esc(note || `${r.direction || ''} positioning, net ${r.net === null || r.net === undefined ? 'no data' : minusText(r.net)}, coverage ${r.coverage} of 6 signals had data. ${verdictMeaning(r.verdict)}`)}</div></span>
+    <div class="meta">${esc(note || `${r.direction || ''} positioning, net ${r.net === null || r.net === undefined ? 'no data' : minusText(r.net)}, quick coverage ${r.coverage} of ${r.coverageTotal || 5} positioning signals had data. ${verdictMeaning(r.verdict)}`)}</div></span>
     <span class="right">${verdictPill(r.verdict)}<span class="score">${minusText(r.score)}</span></span></a>`;
 }
 // ---- Live trader identity and rich trader rows ----------------------
@@ -1327,7 +1506,7 @@ function conflictBlock(data, theses) {
   </section>`;
 }
 
-const GRAPH_COLORS = { asset: '#448AFF', trader: '#20C997', thesis: '#A78BFA', evidence: '#FFC24B' };
+const GRAPH_COLORS = { asset: '#568CFF', trader: '#20C997', thesis: '#A78BFA', evidence: '#FFC24B' };
 function graphBlock(data, theses, evidence) {
   const graph = buildIntelligenceGraph({
     asset: data.asset,
@@ -1487,8 +1666,8 @@ function verdictPanel(data) {
     <div class="actions">
       <button class="btn small" type="button" id="shareCardBtn">${btnIcon('download')}<span>Download verdict card</span></button>
       <button class="btn ghost small" type="button" id="copyShareBtn">${btnIcon('copy')}<span>Copy share text</span></button>
-      ${watchBtn('asset', a.ticker, `${a.ticker} ${a.name}`)}
-      <a class="btn ghost small" href="#/intelligence?q=${esc(a.ticker)}"><span>Full intelligence report</span>${btnIcon('arrowRight')}</a>
+      ${watchBtn('asset', assetRefOf(a), assetLabel(a), null, a)}
+      <a class="btn ghost small" href="#/intelligence?q=${esc(assetRefOf(a))}"><span>Full intelligence report</span>${btnIcon('arrowRight')}</a>
     </div>
     <p class="small muted" id="shareStatus"></p>
   </section>
@@ -1534,7 +1713,7 @@ function downloadCard() {
     ctx.lineTo(30 + x2 * 1.875, 55 + y2 * 1.875); ctx.stroke();
   };
   seg('#20C997', 32, 9, 15.5, 41);
-  seg('#448AFF', 32, 9, 48.5, 41);
+  seg('#568CFF', 32, 9, 48.5, 41);
   seg('#A78BFA', 17.5, 50, 46.5, 50);
   ctx.fillStyle = '#F4F7FC';
   ctx.beginPath();
@@ -1672,62 +1851,82 @@ async function viewOverview(params) {
   const ov = await getOverview();
   const watched = state.watchlists.flatMap((w) => w.items);
   const src = mode === 'live' ? 'Live data' : mode === 'sample' ? 'Sample data' : 'Data status loading';
-  const metric = (num, lbl) => `<article class="metric"><div class="num">${num ?? 'no data'}</div><div class="lbl">${lbl}</div><div class="src">${layerBadge('verified')} ${src}</div></article>`;
+  const metric = (num, lbl, definition) => `<article class="metric"><div class="num">${num ?? 'no data'}</div><div class="lbl">${lbl}</div><p class="metricdef">${definition}</p><div class="src">${layerBadge('verified')} ${src}</div></article>`;
   const topTraders = ov.topTraders || [];
   const recentActivity = ov.recentTraderActivity || ov.recentActivity || ov.traderActivity || [];
   const leadersPortfolios = ov.leadersPortfolios || ov.leaderPortfolios || ov.leadersBookPortfolios || [];
   const rankedTraders = firstVal(ov.summary?.rankedTraders, ov.summary?.rankedCandidates, ov.summary?.rankedTraderCount, ov.summary?.rankedTradersRead, ov.summary?.rankedTradersShown, ov.summary?.trackedTradersShown, topTraders.length);
+  // A failed component read is no data, never zero. The banner names
+  // what is missing in plain words; the metrics below follow suit.
+  const signalErrors = ov.signalErrors || {};
+  const missingParts = [
+    signalErrors.crowdFade ? 'crowded positioning' : null,
+    signalErrors.smartMoney ? 'smart against crowd' : null,
+    signalErrors.trending ? 'trending assets' : null,
+    signalErrors.early ? 'early opportunities' : null,
+    signalErrors.specialists ? 'specialist ideas' : null,
+    signalErrors.leadersBook ? 'leaders book' : null,
+    ov.thesesAvailable === false ? 'ranked theses' : null,
+    ov.recentTraderActivityError ? 'recent trader activity' : null,
+  ].filter(Boolean);
+  const degradedBanner = missingParts.length
+    ? `<p class="error degradedBanner" role="status">${icon('alert', 'btnicon', 16)}<span>Part of this read is unavailable: ${esc(missingParts.join(', '))}. Those counts read no data, not zero, and nothing is invented to fill the gap.</span></p>`
+    : '';
+  const crowdedMetric = signalErrors.crowdFade ? null : ov.summary.crowdedCount;
+  const disagreementMetric = signalErrors.smartMoney ? null : ov.summary.disagreementCount;
+  const thesesMetric = ov.thesesAvailable === false ? null : ov.summary.thesesShown;
   view().innerHTML = `
   <section class="dashhead hero heroPanel">
     <p class="kicker">TRIAD Intelligence · Powered by Centaur</p>
-    <h1>Market intelligence, without the noise.</h1>
-    <p class="lede">Three intelligence engines. One clearer market perspective. Loud calls are easy to copy and expensive to trust, so check the trader, the crowd and the thesis before you copy that trade.</p>
+    <h1>Three intelligence engines. One clearer view of the market.</h1>
+    <p class="lede">Evaluate the trader, the positioning and the thesis before you copy a trade. Loud calls are easy to copy and expensive to trust, so TRIAD checks the receipts, the crowd and the argument first.</p>
     ${checkForm(params.get('q') || '', params.get('trader') || '', ov.examples)}
   </section>
+  ${degradedBanner}
   <section class="metricstrip" aria-label="Intelligence summary">
-    ${metric(rankedTraders, 'Ranked traders')}
-    ${metric(ov.summary.crowdedCount, 'Crowded trades')}
-    ${metric(ov.summary.disagreementCount, 'Smart against crowd')}
-    ${metric(ov.summary.thesesShown, 'Ranked theses')}
+    ${metric(rankedTraders, 'Ranked traders', 'Traders with a rank in the records returned for this read. Not the full tracked universe.')}
+    ${metric(crowdedMetric, 'Crowded trades', 'Assets in the Crowd Fade view among rows returned. One sided positioning, counted in traders, not capital.')}
+    ${metric(disagreementMetric, 'Smart against crowd', 'Returned assets where stronger records stand opposite the crowd side.')}
+    ${metric(thesesMetric, 'Ranked theses', 'Theses returned in this read, ranked by importance. Popularity is not correctness.')}
   </section>
   ${layerLegend()}
   <section class="section realTradersSection">
-    <div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('discover', 42)}<span>Real traders</span></h2><p>${layerBadge('verified')} Ranked by evidence, skill and sample. Audience is shown for identity, never counted as skill.</p></div><a href="#/discover"><span>Discover traders</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
+    <div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('discover', 42)}<span>Real traders</span></h2><p>${layerBadge('verified')} Ranked by evidence, skill and sample. Audience is shown for identity, never counted as skill.</p></div><a href="#/discover"><span>Discover traders</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
     ${topTraders.length ? `<div class="grid grid3 traderGrid">${topTraders.slice(0, 6).map((r, i) => traderCard(r, { rank: rankOf(r) ?? i + 1 })).join('')}</div>` : emptyBlock('users', 'No ranked traders returned right now.')}
   </section>
   ${convergence()}
   <div class="editorial">
-    <section class="panel"><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('crowdshift', 42)}<span>Market positioning</span></h2><p>Where positioning is one sided right now.</p></div><a href="#/crowdshift"><span>Open CrowdShift</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
+    <section class="panel"><div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('crowdshift', 42)}<span>Market positioning</span></h2><p>Where positioning is one sided right now.</p></div><a href="#/crowdshift"><span>Open CrowdShift</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
       <p class="small muted">Open an asset for the full second opinion.</p>
-      <div class="rows">${ov.crowded.map((r) => assetRow(r)).join('') || emptyBlock('crowdshift', 'Nothing crowded right now.')}</div></section>
-    <section class="panel"><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('crowdshift', 42)}<span>Smart Money vs Crowd</span></h2><p>${layerBadge('verified')} The disagreement that makes copying dangerous.</p></div></div>
-      <div class="rows">${ov.disagreement.slice(0, 5).map((r) => assetRow(r, `Smart ${r.smartDirection}, crowd ${r.crowdDirection}, gap ${r.gap}`)).join('') || emptyBlock('check', 'No disagreement rows right now.')}</div></section>
-    <section><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('crowdshift', 42)}<span>Trending assets</span></h2><p>${layerBadge('verified')} Net change over seven days.</p></div></div>
+      <div class="rows">${ov.crowded.map((r) => assetRow(r)).join('') || emptyBlock('crowdshift', signalErrors.crowdFade ? 'Crowded positioning is unavailable in this read.' : 'Nothing crowded right now.')}</div></section>
+    <section class="panel"><div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('crowdshift', 42)}<span>Smart Money vs Crowd</span></h2><p>${layerBadge('verified')} The disagreement that makes copying dangerous.</p></div></div>
+      <div class="rows">${ov.disagreement.slice(0, 5).map((r) => assetRow(r, `Smart ${r.smartDirection}, crowd ${r.crowdDirection}, gap ${r.gap}`)).join('') || emptyBlock('check', signalErrors.smartMoney ? 'Smart against crowd is unavailable in this read.' : 'No disagreement rows right now.')}</div></section>
+    <section><div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('crowdshift', 42)}<span>Trending assets</span></h2><p>${layerBadge('verified')} Net change over seven days.</p></div></div>
       <div class="rows">${ov.trending.slice(0, 5).map((r) => assetRow(r, `${r.direction}, net change ${signed(r.delta)}`)).join('') || emptyBlock('trendingUp', 'None right now.')}</div></section>
-    <section><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('discover', 42)}<span>Early Opportunities</span></h2><p>${layerBadge('verified')} Lightly held, already moving.</p></div></div>
+    <section><div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('discover', 42)}<span>Early Opportunities</span></h2><p>${layerBadge('verified')} Lightly held, already moving.</p></div></div>
       <div class="rows">${ov.early.map((r) => assetRow(r, `${r.direction}, movement ${pct(r.movementPercent)}, ${r.traderCount} traders`)).join('') || emptyBlock('discover', 'None right now.')}</div></section>
-    <section><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('signalproof', 42)}<span>Specialist Ideas</span></h2><p>${layerBadge('verified')} Proven specialists on that exact asset agree.</p></div></div>
+    <section><div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('signalproof', 42)}<span>Specialist Ideas</span></h2><p>${layerBadge('verified')} Proven specialists on that exact asset agree.</p></div></div>
       <div class="rows">${(ov.specialists || []).slice(0, 5).map((r) => assetRow(r, `${r.direction}, ${r.specialistCount} specialists`)).join('') || emptyBlock('signalproof', 'None right now.')}</div></section>
-    <section><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('signalproof', 42)}<span>Leaders' Book</span></h2><p>${layerBadge('verified')} Where top ranked traders cluster together.</p></div></div>
+    <section><div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('signalproof', 42)}<span>Leaders' Book</span></h2><p>${layerBadge('verified')} Where top ranked traders cluster together.</p></div></div>
       <div class="rows">${(ov.leaders || []).slice(0, 5).map((r) => assetRow(r, `${r.direction}, leader net ${signed(r.leaderNet)}, ${r.traderCount ?? 'no data'} leaders`)).join('') || emptyBlock('reports', 'None right now.')}</div></section>
   </div>
   ${sourceLine(ov.generatedAt)}
   <section class="section recentActivitySection">
-    <div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('evidence', 42)}<span>Recent trader activity</span></h2><p>${layerBadge('verified')} Original posts from tracked traders, with the trading events and trade views attached.</p></div><a href="#/evidence"><span>Evidence Explorer</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
-    ${recentActivity.length ? `<div class="grid grid2 activityGrid">${recentActivity.slice(0, 6).map(activityCard).join('')}</div>` : emptyBlock('evidence', 'No recent trader posts returned right now.')}
+    <div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('evidence', 42)}<span>Recent trader activity</span></h2><p>${layerBadge('verified')} Original posts from tracked traders, with the trading events and trade views attached.</p></div><a href="#/evidence"><span>Evidence Explorer</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
+    ${recentActivity.length ? `<div class="grid grid2 activityGrid">${recentActivity.slice(0, 6).map(activityCard).join('')}</div>` : emptyBlock('evidence', ov.recentTraderActivityError ? 'Recent trader activity is unavailable in this read.' : 'No recent trader posts returned right now.')}
   </section>
   <section class="section leadersPortfolioSection">
-    <div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('signalproof', 42)}<span>Leaders portfolios</span></h2><p>${layerBadge('verified')} What top ranked traders currently hold, with evaluated record and open returns.</p></div><a href="#/signalproof"><span>SignalProof</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
+    <div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('signalproof', 42)}<span>Leaders portfolios</span></h2><p>${layerBadge('verified')} What top ranked traders currently hold, with evaluated record and open returns.</p></div><a href="#/signalproof"><span>SignalProof</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
     ${leadersPortfolios.length ? `<div class="grid grid3 portfolioGrid">${leadersPortfolios.slice(0, 6).map(portfolioCard).join('')}</div>` : emptyBlock('reports', 'No leaders portfolios returned right now.')}
   </section>
-  <section class="section"><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('thesisradar', 42)}<span>Emerging theses</span></h2><p>Strongest ranked arguments across assets.</p></div><a href="#/thesisradar">Open ThesisRadar</a></div>
-    <div class="grid grid3">${ov.thesisDevelopments.slice(0, 3).map(thesisCard).join('') || emptyBlock('thesisradar', 'No emerging theses right now.')}</div></section>
+  <section class="section"><div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('thesisradar', 42)}<span>Emerging theses</span></h2><p>Strongest ranked arguments across assets.</p></div><a href="#/thesisradar">Open ThesisRadar</a></div>
+    <div class="grid grid3">${ov.thesisDevelopments.slice(0, 3).map(thesisCard).join('') || emptyBlock('thesisradar', ov.thesesAvailable === false ? 'Ranked theses are unavailable in this read.' : 'No emerging theses right now.')}</div></section>
   <div class="grid grid2 section">
-    <section class="panel"><h2 class="sectionTitle">{sectionIcon('evidence', 42)}<span>Recent evidence</span></h2>
+    <section class="panel"><h2 class="sectionTitle">${sectionIcon('evidence', 42)}<span>Recent evidence</span></h2>
       <p class="muted">${layerBadge('verified')} Original posts and trading events, as published.</p>
       <div class="actions"><a class="btn ghost small" href="#/evidence">Open Evidence Explorer</a></div></section>
-    <section class="panel"><h2 class="sectionTitle">{sectionIcon('watchlist', 42)}<span>Watchlist activity</span></h2>
-      ${watched.length ? `<div class="chips">${watched.map((i) => `<span class="chip watchedChip"><span>${esc(i.kind)} · ${esc(i.label)}</span>${i.kind === 'trader' ? socialLogoButtons({ name: i.label, linkedAccounts: i.socialProfiles || [] }, { className: 'socialLogoButtons--chip' }) : ''}</span>`).join('')}</div>` : emptyPlain('watchlists', 'Nothing watched yet. Watch an asset, trader or thesis and Intelligence Radar alerts derive from fresh reads on refresh.')}
+    <section class="panel"><h2 class="sectionTitle">${sectionIcon('watchlist', 42)}<span>Watchlist activity</span></h2>
+      ${watched.length ? `<div class="chips">${watched.map((i) => `<span class="chip watchedChip"><span>${esc(i.kind)} · ${esc(i.label)}</span>${i.kind === 'trader' ? socialLogoButtons({ name: i.label, linkedAccounts: i.socialProfiles || [] }, { className: 'socialLogoButtons--chip' }) : ''}</span>`).join('')}</div>` : emptyPlain('watchlists', 'Nothing watched yet. Watch an asset and Intelligence Radar alerts derive from fresh reads on refresh. Trader and thesis watches are saved for research and do not raise alerts.')}
       <div class="actions"><a class="btn ghost small" href="#/watchlists">Manage watchlists</a><a class="btn ghost small" href="#/alerts">Intelligence Radar</a></div></section>
   </div>
   ${cliSection('overview', ov.examples)}`;
@@ -1919,6 +2118,31 @@ function traderEvidenceSection(layer) {
   </section>`;
 }
 
+// SignalProof metric coverage: name what the record carries and
+// what it does not. Profit factor, drawdown, holding period and
+// total return are unavailable in the retrieved record shape, so
+// they read Unavailable, never zero. A zero would claim a measured
+// value where none exists.
+function metricCoverageBlock(layer, m) {
+  const a = layer.assessment || {};
+  const pick = (...vals) => vals.find((v) => v !== null && v !== undefined && v !== '');
+  const rows = [
+    ['Sample size', m.sampleSize === null ? null : `${numFmt(m.sampleSize)} scored calls`],
+    ['Win rate, 30 day', m.winRate30d === null ? null : pct(m.winRate30d)],
+    ['Median return, 30 day', m.median30d === null ? null : signedPct(m.median30d)],
+    ['Sharpe ratio, 30 day', m.sharpe30d === null || m.sharpe30d === undefined ? null : scoreText(m.sharpe30d)],
+    ['Profit factor', pick(a.profitFactor, layer.profitFactor)],
+    ['Maximum drawdown', pick(a.maxDrawdown, a.maximumDrawdown, layer.maxDrawdown)],
+    ['Holding period', pick(a.holdingPeriod, a.medianHoldingDays, layer.holdingPeriod)],
+    ['Total return', pick(a.totalReturn, a.totalReturnPercent, layer.totalReturn)],
+  ];
+  return `<div class="metricCoverage" aria-label="SignalProof metric coverage">
+    <h3>${layerBadge('calculated')} Metric coverage</h3>
+    <div class="coverageGrid">${rows.map(([label, value]) =>
+      `<div class="coverageItem"><span>${label}</span><strong>${value === null || value === undefined ? 'Unavailable' : esc(value)}</strong></div>`).join('')}</div>
+    <p class="small muted">Methodology: skill rests on scored public calls in the 1, 7 and 30 day windows, with a small sample penalty. Unavailable means the retrieved record carries no such measure. It is never shown as zero, and no label rests on it.</p>
+  </div>`;
+}
 function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') {
   const t = unwrapTrader(layer);
   const a = layer.assessment || {};
@@ -1961,6 +2185,7 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
       ${profileMetric('Positions', `${numFmt(layer.recordCounts.positions)} tracked`)}
     </div>
     <p class="small muted">${esc(layer.recordMethodology || 'Trade views carry no performance. Only positions enter scored calls.')}</p>` : ''}
+    ${metricCoverageBlock(layer, m)}
     <div class="profileLayerRow">${layerBadge('calculated')}<p>Skill score <strong>${scoreText(m.skillScore)}</strong><span aria-hidden="true">·</span>Confidence <strong>${confidenceText(m.confidence)}</strong>${m.label ? `<span aria-hidden="true">·</span>Label <strong>${esc(m.label)}</strong>` : ''}<span aria-hidden="true">·</span><a href="#/settings">Formula in Settings</a></p></div>
     ${layer.ranking?.basis ? `<p class="small muted">Ranking basis: ${esc(layer.ranking.basis)}.</p>` : ''}
     ${reasons.length ? `<p>${reasons.map(esc).join('. ')}.</p>` : ''}
@@ -2098,6 +2323,10 @@ async function viewCrowdShift() {
   <p class="kicker">CrowdShift</p><h1>Understand the market.</h1>
   <p class="lede">Positioning across crypto, equities, commodities and indices.</p>
   ${layerLegend()}
+  <article class="card denominatorNote"><h2>How to read these counts</h2>
+    <p>Counts are tracked traders, not capital. Net is long count minus short count among traders returned in that view. The denominator is those returned traders, not all market participants and not dollars at risk, so a net of 20 among 22 traders is a different crowd from a net of 20 among 200. Position size and fees are not in the record.</p>
+    <p class="small muted">Supported periods: Trending and Early Opportunities measure seven day change. Crowd Fade, Smart Money vs Crowd, Specialist Ideas and Leaders' Book are current positioning snapshots at their calculation time, shown on each view. No other period is calculated or implied.</p>
+  </article>
   <p class="small muted">Open an asset for the full second opinion.</p>
   ${crowdCategoriesBlock(ov)}
   ${block('Trending', 'Net trader change over seven days.', ov.trending, (r) => `${r.direction}, net change ${signed(r.delta)}, net now ${r.net ?? 'no data'}`, 'trending')}
@@ -2119,6 +2348,10 @@ async function viewThesisRadar(params) {
   view().innerHTML = `
   <p class="kicker">ThesisRadar</p><h1>Verify the thesis.</h1>
   <p class="lede">Ranked arguments with backers, what must be true, and what would prove each one wrong.</p>
+  <article class="card denominatorNote"><h2>How thesis ranking works</h2>
+    <p>Importance is a Centaur ranking score and backer count is popularity. Neither is correctness, and neither is a probability that the thesis pays. A crowded thesis can be wrong together. Judge each argument by its must be true line, its wrong if line, and the receipts of the traders backing it.</p>
+    <p class="small muted">Lifecycle: a thesis is voiced, gathers backers and support, is challenged by opposing theses, and can merge into a surviving thesis or close. The detail page shows the current status, generation and support recency from the record.</p>
+  </article>
   <form class="checkform" id="thesisForm">
     <input id="thesisQ" aria-label="Search thesis text" placeholder="Search thesis text" value="${esc(q)}">
     <select id="thesisSide" aria-label="Thesis side">
@@ -2155,7 +2388,14 @@ async function viewThesis(id) {
       <p><strong>Must be true:</strong> ${esc(t.mustBeTrue || 'not stated')}</p>
       <p><strong>Wrong if:</strong> ${esc(t.wrongIf || 'not stated')}</p>
       <p class="small muted">Status ${esc(t.status || '')} · category ${esc(t.category || '')} · horizon ${esc(t.horizon || '')} · ${t.backerCount} backers</p>
-      <p class="small">${layerBadge('calculated')} Importance is a ranking score, not a fact.</p>
+      <p class="small">${layerBadge('calculated')} Importance is a ranking score, not a fact. Backer count is popularity, not correctness and not a probability.</p>
+      <div class="lifecycle" aria-label="Thesis lifecycle">
+        <span class="lifecycleStep is-done">Voiced</span><span class="crumbsep" aria-hidden="true">/</span>
+        <span class="lifecycleStep ${t.backerCount ? 'is-done' : ''}">Backed</span><span class="crumbsep" aria-hidden="true">/</span>
+        <span class="lifecycleStep">Challenged</span><span class="crumbsep" aria-hidden="true">/</span>
+        <span class="lifecycleStep ${data.mergedFromId ? 'is-done' : ''}">${data.mergedFromId ? 'Merged' : 'Open or closed by status'}</span>
+      </div>
+      <p class="small muted">Current status ${esc(t.status || 'not stated')}${t.generation !== null && t.generation !== undefined ? `, generation ${esc(t.generation)}` : ''}${t.firstVoicedAt ? `, first voiced ${esc(humanTime(t.firstVoicedAt) || 'date unavailable')}` : ''}${t.lastSupportAt ? `, last support ${esc(humanTime(t.lastSupportAt) || 'date unavailable')}` : ''}. Support can cool or go stale; the monitor below names recency from the record, never a guessed trend.</p>
       ${t.supportCounts ? `<p class="small">Support: ${t.supportCounts.voices} voices, ${t.supportCounts.tradeEvents} trading events, ${t.supportCounts.tradeViews} trade views.</p>` : ''}
       ${t.debate?.crux ? `<p class="small"><strong>Crux:</strong> ${esc(t.debate.crux)}</p>` : ''}
       <div class="actions">${data.asset ? `<a class="btn ghost small" href="${assetHref(data.asset)}">Open ${esc(assetLabel(data.asset))}</a>` : ''}${watchBtn('thesis', String(t.id), t.title)}</div></article>
@@ -2413,8 +2653,8 @@ async function viewAssets(params) {
       <div class="meta">${esc(r.asset.name)} · ${esc(r.asset.assetClass || '')}</div></span>
       <span class="right">${verdictPill(r.verdict)}<span class="score">${minusText(r.score)}</span></span></div>
     ${positioningBar(r.positioning)}
-    <p class="small muted">${esc(verdictMeaning(r.verdict))} Coverage ${r.coverage} of 6 signals had data. Crowd ${esc(r.crowdDirection || 'unclear')}.</p>
-    <div class="actions"><a class="btn ghost small" href="${assetHref(r.asset)}"><span>Open asset</span>${btnIcon('arrowRight')}</a>${watchBtn('asset', assetRefOf(r.asset), assetLabel(r.asset))}</div>
+    <p class="small muted">${esc(verdictMeaning(r.verdict))} Coverage ${r.coverage} of ${r.coverageTotal || 6} signals had data. Crowd ${esc(r.crowdDirection || 'unclear')}.</p>
+    <div class="actions"><a class="btn ghost small" href="${assetHref(r.asset)}"><span>Open asset</span>${btnIcon('arrowRight')}</a>${watchBtn('asset', assetRefOf(r.asset), assetLabel(r.asset), null, r.asset)}</div>
   </article>`).join('') || emptyBlock('assets', 'No assets matched.')}</div>`;
   $('#assetForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -2529,7 +2769,7 @@ async function viewIntelligence(params) {
 // card: an A frame, two eyes, one watchful core. One mark everywhere,
 // recoloured by theme tokens only.
 const guardianMark = (cls = 'guardianFace', size = 64) =>
-  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216e" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
+  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216g" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
 
 function guardianSuggestionGroups(examples) {
   const asset = examples?.asset?.name || examples?.asset?.ticker || null;
@@ -2614,6 +2854,8 @@ function saveGuardianHistory(history) {
 }
 const trimGuardianAnswer = (data, applied) => ({
   answer: data.answer, grounded: Boolean(data.grounded), mode: data.mode,
+  generatedAt: data.generatedAt || data.retrievedAt || null,
+  period: data.period || 'current retrieved records',
   steps: (data.steps || []).map((s) => ({ label: s.label, detail: s.detail, status: s.status })),
   claims: (data.claims || []).map((c) => ({ text: c.text, validationStatus: c.validationStatus })),
   records: (data.records || []).map((r) => ({ label: r.label, detail: r.detail, href: r.href })),
@@ -2623,9 +2865,31 @@ const trimGuardianAnswer = (data, applied) => ({
   injectionDetected: Boolean(data.injectionDetected),
 });
 
+// Plain text form of an answer, shared by copy, save and export so
+// all three carry the same structure and limits.
+function guardianAnswerText(data, question = '') {
+  const lines = [];
+  if (question) lines.push(`Question: ${question}`, '');
+  lines.push('Direct answer', data.answer || '', '');
+  if (data.claims?.length) {
+    lines.push('Checked claims');
+    for (const claim of data.claims) lines.push(`- ${claim.text} (${/verif|support/i.test(claim.validationStatus || '') ? 'supported' : 'treat with care'})`);
+    lines.push('');
+  }
+  if (data.records?.length) {
+    lines.push('Sources');
+    for (const record of data.records) lines.push(`- ${record.label}: ${record.detail}`);
+    lines.push('');
+  }
+  lines.push(`Sample and period: ${data.mode === 'live' ? 'live records' : 'sample records'}, ${data.period || 'current retrieved records'}.`);
+  lines.push('Limits: public calls tracked by Centaur, never a full brokerage record. Positioning research, not financial advice.');
+  if (data.generatedAt) lines.push(`Updated: ${humanTime(data.generatedAt) || data.generatedAt}`);
+  return lines.join('\n');
+}
+
 // Plain language only on screen: steps, claims and sources render by
 // label and detail, never by internal names or record codes.
-function guardianAnswerHtml(data) {
+function guardianAnswerHtml(data, question = '', answerIndex = -1) {
   const stepIcon = (status) => icon(status === 'done' ? 'check' : status === 'refused' ? 'alert' : 'minus', 'btnicon', 14);
   const checkedCount = (data.steps || []).filter((step) => step.status === 'done').length;
   return `<div class="guardianMeta">
@@ -2637,6 +2901,12 @@ function guardianAnswerHtml(data) {
       ${layerBadge('interpretation')}
     </div>
     <p class="guardianAnswer">${esc(data.answer)}</p>
+    <p class="small muted guardianStructure">How to read this: direct answer first, then checked claims, then sources. Sample and period: ${data.mode === 'live' ? 'live records' : 'sample records'}, ${esc(data.period || 'current retrieved records')}. Limits: public calls tracked by Centaur, never a full brokerage record.${data.generatedAt ? ` Updated ${esc(relTime(data.generatedAt))}.` : ''}</p>
+    <div class="actions guardianAnswerActions">
+      <button class="btn ghost small" type="button" data-guardian-copy="${answerIndex}">${btnIcon('copy')}<span>Copy answer</span></button>
+      <button class="btn ghost small" type="button" data-guardian-save="${answerIndex}">${btnIcon('check')}<span>Save to research</span></button>
+      <button class="btn ghost small" type="button" data-guardian-export="${answerIndex}">${btnIcon('reports')}<span>Export</span></button>
+    </div>
     ${data.clientAction?.type === 'watch_add' ? `<p class="guardianWatchNote">${icon('check', 'btnicon', 15)}<span><strong>${esc(data.clientAction.label)}</strong> is on your main watchlist. <a href="#/watchlists">Open watchlists</a></span></p>` : ''}
     ${data.injectionDetected ? '<p class="small error">Instruction like text in source material was isolated and ignored.</p>' : ''}
     ${data.steps?.length ? `<details class="guardianDetails">
@@ -2750,7 +3020,7 @@ async function viewGuardian(params) {
         ${cliSection('guardian', ov?.examples)}
       </aside>
 
-      <main class="guardianMain">
+      <section class="guardianMain" aria-label="Guardian conversation and composer">
         <section class="guardianThreadPanel" aria-labelledby="guardianThreadLabel">
           <div class="guardianThreadHead">
             <div>
@@ -2771,19 +3041,58 @@ async function viewGuardian(params) {
           </form>
           <p class="guardianNote">Session only. Positioning research, not financial advice.</p>
         </div>
-      </main>
+      </section>
     </div>
   </section>`;
 
   const log = $('#chatLog');
+  const guardianAnswers = () => history.filter((e) => e.role === 'guardian').map((e) => e.data);
+  const questionFor = (data) => {
+    const at = history.findIndex((e) => e.role === 'guardian' && e.data === data);
+    for (let i = at - 1; i >= 0; i -= 1) if (history[i].role === 'user') return history[i].text;
+    return '';
+  };
   const renderHistory = () => {
+    let answerIndex = -1;
     log.innerHTML = history.length
-      ? history.map((entry) => (entry.role === 'user'
+      ? history.map((entry, i) => (entry.role === 'user'
         ? guardianUserBubble(entry.text)
-        : guardianBubble(guardianAnswerHtml(entry.data)))).join('')
+        : guardianBubble(guardianAnswerHtml(entry.data, history[i - 1]?.role === 'user' ? history[i - 1].text : '', ++answerIndex)))).join('')
       : guardianEmptyHtml();
     $('#guardianClear').hidden = history.length === 0;
   };
+  log.addEventListener('click', async (e) => {
+    const copyBtn = e.target.closest('[data-guardian-copy]');
+    const saveBtn = e.target.closest('[data-guardian-save]');
+    const exportBtn = e.target.closest('[data-guardian-export]');
+    const btn = copyBtn || saveBtn || exportBtn;
+    if (!btn) return;
+    const index = Number(btn.dataset.guardianCopy ?? btn.dataset.guardianSave ?? btn.dataset.guardianExport);
+    const data = guardianAnswers()[index];
+    if (!data) { toast('That answer is no longer in this conversation.'); return; }
+    const question = questionFor(data);
+    const text = guardianAnswerText(data, question);
+    if (copyBtn) {
+      toast(await copyText(text) ? 'Answer copied.' : 'Copy failed. Select the answer text instead.');
+    } else if (saveBtn) {
+      state = saveResearch(state, {
+        kind: 'guardian',
+        title: question ? `Guardian: ${question}` : 'Guardian answer',
+        body: text, href: '#/ai',
+      });
+      saveState();
+      toast('Saved to Saved Research.');
+    } else {
+      const blob = new Blob([text], { type: 'text/markdown' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'triad-guardian-answer.md';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast('Answer exported.');
+    }
+  });
   renderHistory();
 
   const paintChips = (list) => {
@@ -2797,7 +3106,8 @@ async function viewGuardian(params) {
     if (action?.type !== 'watch_add') return false;
     if (!['asset', 'trader', 'thesis'].includes(action.kind) || !action.key) return false;
     state = addItem(state, state.watchlists[0].id, {
-      kind: action.kind, key: String(action.key), label: String(action.label || action.key),
+      kind: action.kind, key: String(action.key), slug: action.slug || null, ticker: action.ticker || null,
+      label: String(action.label || action.key),
       socialProfiles: Array.isArray(action.socialProfiles) ? action.socialProfiles : [],
       avatarUrl: action.avatarUrl || null,
     });
@@ -2832,7 +3142,7 @@ async function viewGuardian(params) {
       });
       const applied = applyClientAction(data);
       const trimmed = trimGuardianAnswer(data, applied);
-      bubble.querySelector('.guardianBubble').innerHTML = guardianAnswerHtml(trimmed);
+      bubble.querySelector('.guardianBubble').innerHTML = guardianAnswerHtml(trimmed, question, guardianAnswers().length);
       history.push({ role: 'guardian', data: trimmed });
       saveGuardianHistory(history);
       paintChips(data.suggestedPrompts);
@@ -2870,21 +3180,80 @@ async function viewGuardian(params) {
     toast('Conversation cleared.');
     $('#aiQ').focus();
   });
+  // A preset question from a link never runs on its own: it can add
+  // to a watchlist, so it waits for an explicit tap. Retrieved
+  // history above stays untouched either way.
   const preset = params?.get('q')?.trim();
-  if (preset) ask(preset.slice(0, 200));
+  if (preset) {
+    const clean = preset.slice(0, 200);
+    $('#aiQ').value = clean;
+    log.insertAdjacentHTML('beforeend',
+      `<div class="guardianPreset"><p>Question from your link. Nothing has run yet.</p><p><strong>${esc(clean)}</strong></p><div class="actions"><button class="btn ai small" type="button" id="guardianPresetAsk"><span>Ask this</span>${btnIcon('arrowUpRight')}</button><button class="btn ghost small" type="button" id="guardianPresetDismiss"><span>Dismiss</span></button></div></div>`);
+    $('#guardianPresetAsk').addEventListener('click', (e) => {
+      e.currentTarget.closest('.guardianPreset')?.remove();
+      $('#aiQ').value = '';
+      ask(clean);
+    });
+    $('#guardianPresetDismiss').addEventListener('click', (e) => {
+      e.currentTarget.closest('.guardianPreset')?.remove();
+      $('#aiQ').value = '';
+      $('#aiQ').focus();
+    });
+  }
+}
+
+async function viewOpportunities() {
+  loading('Reading opportunities');
+  const ov = await getOverview();
+  const block = (title, sub, rows, noteFn) => `<section class="section"><div class="sectionhead"><div><h2>${title}</h2><p>${sub}</p></div></div>
+    <div class="rows">${rows.map((r) => assetRow(r, noteFn(r))).join('') || emptyBlock('discover', 'No rows right now.')}</div></section>`;
+  view().innerHTML = `
+  <p class="kicker">Discover · Opportunities</p><h1>Where to look next.</h1>
+  <p class="lede">Early, specialist backed and disagreed positioning among rows returned in this read. Research flags with denominators named, never recommendations. Counts are tracked traders, not capital.</p>
+  ${layerLegend()}
+  ${block('Early Opportunities', 'Lightly held and already moving over seven days.', ov.early || [], (r) => `${r.direction}, movement ${pct(r.movementPercent)}, ${r.traderCount} traders, quick coverage ${r.coverage} of ${r.coverageTotal || 5}`)}
+  ${block('Specialist Ideas', 'Proven specialists on that exact asset agree.', ov.specialists || [], (r) => `${r.direction}, ${r.specialistCount} specialists`)}
+  ${block('Smart Money vs Crowd', 'Stronger records opposite the loud side.', ov.disagreement || [], (r) => `Smart ${r.smartDirection}, crowd ${r.crowdDirection}, gap ${r.gap}`)}
+  ${sourceLine(ov.freshness?.oldestCalculationAt || ov.generatedAt)}`;
+}
+
+function viewSavedResearch() {
+  const items = state.savedResearch || [];
+  view().innerHTML = `
+  <p class="kicker">Workspace · Saved Research</p><h1>Research you kept.</h1>
+  <p class="lede">Guardian answers and reports saved on this device. No account needed, and nothing leaves this browser.</p>
+  ${items.length ? `<div class="grid grid2">${items.map((item) => `<article class="card savedCard">
+    <p class="tag">${esc(item.kind)}${item.createdAt ? ` · saved ${esc(relTime(item.createdAt))}` : ''}</p>
+    <h2>${esc(item.title)}</h2>
+    <p class="savedBody">${esc(item.body).replace(/\n/g, '<br>')}</p>
+    <div class="actions">
+      <a class="btn ghost small" href="${esc(item.href)}"><span>Open source view</span>${btnIcon('arrowRight')}</a>
+      <button class="btn ghost small" type="button" data-copy-saved="${esc(item.id)}">${btnIcon('copy')}<span>Copy</span></button>
+      <button class="btn ghost small" type="button" data-remove-saved="${esc(item.id)}" aria-label="Remove ${esc(item.title)} from Saved Research">${btnIcon('trash')}<span>Remove</span></button>
+    </div></article>`).join('')}</div>`
+    : emptyBlock('reports', 'Nothing saved yet. Save a Guardian answer or a report and it will live here on this device.')}
+  <div class="actions"><a class="btn ghost small" href="#/ai"><span>Ask the Guardian</span>${btnIcon('arrowRight')}</a><a class="btn ghost small" href="#/reports"><span>Open Reports</span>${btnIcon('arrowRight')}</a></div>`;
+  document.querySelectorAll('[data-remove-saved]').forEach((b) => b.addEventListener('click', () => {
+    state = removeSavedResearch(state, b.dataset.removeSaved);
+    saveState(); render({ preserveScroll: true }); toast('Removed from Saved Research.');
+  }));
+  document.querySelectorAll('[data-copy-saved]').forEach((b) => b.addEventListener('click', async () => {
+    const item = (state.savedResearch || []).find((r) => r.id === b.dataset.copySaved);
+    toast(item && await copyText(`${item.title}\n\n${item.body}`) ? 'Saved research copied.' : 'Copy failed.');
+  }));
 }
 
 function viewWatchlists() {
   view().innerHTML = `
   <p class="kicker">Watchlists</p><h1>Your research lists.</h1>
-  <p class="lede">Saved on this device. No account needed, and nothing is locked behind a sign in.</p>
+  <p class="lede">Saved on this device. No account needed, and nothing is locked behind a sign in. Alerts derive from watched assets only.</p>
   <form class="checkform" id="newListForm"><input id="newListName" aria-label="New watchlist name" placeholder="New watchlist name"><button class="btn" type="submit">${btnIcon('plus')}<span>Create list</span></button></form>
   <div class="grid grid2">
   ${state.watchlists.map((w) => `<article class="card">
     <h2>${esc(w.name)}</h2>
-    ${w.items.length ? `<div class="rows">${w.items.map((i) => `<div class="row watchRow">${i.kind === 'trader' ? traderAvatar({ name: i.label, slug: i.key, avatarUrl: i.avatarUrl }, 42) : ''}<span class="main"><strong>${esc(i.label)}</strong><div class="meta">${esc(i.kind)}</div></span>
-      <span class="right">${i.kind === 'trader' ? socialLogoButtons({ name: i.label, linkedAccounts: i.socialProfiles || [] }) : ''}${i.kind === 'asset' ? `<a class="chip" href="#/asset/${esc(i.key)}"><span>Open</span>${icon('arrowRight', 'btnicon', 14)}</a>` : i.kind === 'trader' ? `<a class="chip" href="#/trader/${esc(i.key)}"><span>Open</span>${icon('arrowRight', 'btnicon', 14)}</a>` : `<a class="chip" href="#/thesis/${esc(i.key)}"><span>Open</span>${icon('arrowRight', 'btnicon', 14)}</a>`}
-      <button class="chip" type="button" data-remove="${esc(w.id)}" data-kind="${esc(i.kind)}" data-key="${esc(i.key)}" aria-label="Remove ${esc(i.label)} from ${esc(w.name)}">${icon('close', 'btnicon', 14)}<span>Remove</span></button></span></div>`).join('')}</div>`
+    ${w.items.length ? `<div class="rows">${w.items.map((i) => `<div class="row watchRow">${i.kind === 'trader' ? traderAvatar({ name: i.label, slug: i.key, avatarUrl: i.avatarUrl }, 42) : ''}<span class="main"><strong>${esc(i.label)}</strong><div class="meta">${esc(i.kind)}${i.kind === 'asset' && i.ticker ? ` · ${esc(i.ticker)}` : ''}</div></span>
+      <span class="right">${i.kind === 'trader' ? socialLogoButtons({ name: i.label, linkedAccounts: i.socialProfiles || [] }) : ''}${i.kind === 'asset' ? `<a class="chip" href="#/asset/${encodeURIComponent(i.slug || i.key)}"><span>Open</span>${icon('arrowRight', 'btnicon', 14)}</a>` : i.kind === 'trader' ? `<a class="chip" href="#/trader/${encodeURIComponent(i.key)}"><span>Open</span>${icon('arrowRight', 'btnicon', 14)}</a>` : `<a class="chip" href="#/thesis/${encodeURIComponent(i.key)}"><span>Open</span>${icon('arrowRight', 'btnicon', 14)}</a>`}
+      <button class="chip" type="button" data-remove="${esc(w.id)}" data-kind="${esc(i.kind)}" data-key="${esc(i.key)}"${i.slug ? ` data-slug="${esc(i.slug)}"` : ''}${i.ticker ? ` data-ticker="${esc(i.ticker)}"` : ''} aria-label="Remove ${esc(i.label)} from ${esc(w.name)}">${icon('close', 'btnicon', 14)}<span>Remove</span></button></span></div>`).join('')}</div>`
       : emptyPlain('watchlists', 'Empty. Watch assets, traders or theses from any view.')}
     <form class="checkform" data-rename="${esc(w.id)}"><input placeholder="Rename list" aria-label="Rename ${esc(w.name)}"><button class="btn ghost small" type="submit">${btnIcon('check')}<span>Rename</span></button>
     ${state.watchlists.length > 1 ? `<button class="btn ghost small" type="button" data-delete="${esc(w.id)}" aria-label="Delete list ${esc(w.name)}">${btnIcon('trash')}<span>Delete list</span></button>` : ''}</form>
@@ -2909,7 +3278,7 @@ function viewWatchlists() {
     saveState(); render({ preserveScroll: true }); toast('Watchlist deleted.');
   }));
   document.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => {
-    state = removeItem(state, b.dataset.remove, b.dataset.kind, b.dataset.key);
+    state = removeItem(state, b.dataset.remove, b.dataset.kind, b.dataset.key, { slug: b.dataset.slug || null, ticker: b.dataset.ticker || null });
     saveState(); render({ preserveScroll: true }); toast('Removed from watchlist.');
   }));
 }
@@ -2936,12 +3305,12 @@ async function viewAlerts() {
       <span class="right"><span class="pill noedge">${icon('alerts', 'pillicon', 13)}<span>${esc(a.kind)}</span></span><span class="pill ${a.read ? 'noedge' : 'fade'}">${icon(a.read ? 'check' : 'dot', 'pillicon', 13)}<span>${a.read ? 'read' : 'new'}</span></span></span></a>`;
   view().innerHTML = `
   <p class="kicker">Intelligence Radar · Alerts</p><h1>Signals worth a look.</h1>
-  <p class="lede">Alerts are worked out from your watchlists whenever records refresh. They update when you check, not in real time, and there is no email or push delivery.</p>
+  <p class="lede">Alerts are worked out from your watched assets whenever records refresh. Trader and thesis watches do not raise alerts. They update when you check, not in real time, and there is no email or push delivery.</p>
   ${layerLegend()}
   <div class="grid grid3">
     <article class="card productcard"><h3>${layerBadge('calculated')} Delivery model</h3>
       <p class="dnavalue">Polling on refresh</p>
-      <p class="small muted">Alerts check your watchlist when you open or refresh this page.</p>
+      <p class="small muted">Alerts check your watched assets when you open or refresh this page, and on the refresh timer in Settings while this tab is visible.</p>
       <div class="actions"><button class="btn small" type="button" id="radarCheck">${btnIcon('refresh')}<span>Check now</span></button></div>
       <p class="small muted" id="radarStatus">${ov ? `Updated ${relTime(ov.generatedAt)} · ${mode === 'live' ? 'live data' : mode === 'sample' ? 'sample data' : 'data status loading'}.` : 'Snapshot read failed. History below is the last derived state on this device.'}</p></article>
     <article class="card productcard"><h3>${layerBadge('verified')} Live updates</h3>
@@ -2955,6 +3324,20 @@ async function viewAlerts() {
       <p class="small muted">${unread} unread of ${state.alerts.length} alerts in history on this device. Saved on this device.</p>
       <div class="actions"><a class="btn ghost small" href="#/watchlists"><span>Manage watchlists</span>${btnIcon('arrowRight')}</a></div></article>
   </div>
+  <section class="card section"><h2>Your crowded thresholds</h2>
+    <p class="small muted">Set a net trader threshold for an asset. When a refresh finds it crowded at or above your number, an alert lands in history and the rule reads triggered with the time. Falling back below arms it again. Counts are tracked traders, not capital.</p>
+    <form class="checkform" id="alertRuleForm">
+      <label class="filterField"><span>Asset ticker</span><input id="alertRuleTicker" aria-label="Asset ticker for custom alert" placeholder="Ticker" maxlength="16" autocapitalize="characters" spellcheck="false"></label>
+      <label class="filterField"><span>Net threshold</span><input id="alertRuleThreshold" aria-label="Crowded net threshold" type="number" min="1" max="1000" step="1" placeholder="Net traders"></label>
+      <button class="btn" type="submit">${btnIcon('plus')}<span>Create alert rule</span></button>
+    </form>
+    ${(state.alertRules || []).length ? `<div class="rows">${state.alertRules.map((rule) => `<div class="row">
+      <span class="main"><strong>${esc(rule.assetTicker)} crowded at net ${rule.threshold} or above</strong>
+      <div class="meta">Status ${esc(rule.status)}${rule.lastTriggered ? ` · last triggered ${esc(humanTime(rule.lastTriggered) || 'date unavailable')}` : ' · never triggered yet'}</div></span>
+      <span class="right"><span class="pill ${rule.status === 'triggered' ? 'fade' : 'noedge'}">${esc(rule.status)}</span>
+      <button class="chip" type="button" data-delete-rule="${esc(rule.id)}" aria-label="Delete alert rule for ${esc(rule.assetTicker)}">${icon('trash', 'btnicon', 14)}<span>Delete rule</span></button></span></div>`).join('')}</div>`
+      : emptyPlain('alerts', 'No custom rules yet. Add a ticker and a net threshold above.')}
+  </section>
   <section class="card section"><h2>Preferences</h2>
     <p class="small muted">Preferences gate which derived alerts enter history. Turning one off never deletes existing history.</p>
     <div class="grid grid2">${Object.entries(RADAR_PREFS).map(([k, [label, sub]]) => `
@@ -2969,6 +3352,24 @@ async function viewAlerts() {
   ${state.alerts.length ? state.alerts.map(historyRow).join('')
     : emptyBlock('thesisradar', 'No alerts yet. Watch an asset, then check now. Crowded, disagreement, fade and thesis alerts come from the latest check. An empty radar means no watched asset tripped a preference on the last check, or nothing is watched yet.')}
   </div></section>`;
+  $('#alertRuleForm')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const ticker = $('#alertRuleTicker').value.trim();
+    const threshold = Number($('#alertRuleThreshold').value);
+    if (!ticker || !Number.isFinite(threshold) || threshold < 1) {
+      toast('Enter a ticker and a net threshold of 1 or more.');
+      return;
+    }
+    const before = (state.alertRules || []).length;
+    state = createAlertRule(state, { assetTicker: ticker, threshold });
+    if ((state.alertRules || []).length === before) { toast('That rule already exists.'); return; }
+    if (ov) state = deriveAlerts(state, ov);
+    saveState(); render({ preserveScroll: true }); toast('Alert rule created.');
+  });
+  document.querySelectorAll('[data-delete-rule]').forEach((b) => b.addEventListener('click', () => {
+    state = deleteAlertRule(state, b.dataset.deleteRule);
+    saveState(); render({ preserveScroll: true }); toast('Alert rule deleted.');
+  }));
   document.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
     state.alertPrefs[b.dataset.pref] = !state.alertPrefs[b.dataset.pref];
     saveState(); render({ preserveScroll: true });
@@ -3010,7 +3411,16 @@ async function viewReports(params) {
   <div class="actions">
     <button class="btn small" type="button" onclick="window.print()">${btnIcon('print')}<span>Print or save PDF</span></button>
     <button class="btn ghost small" type="button" id="copyReportLink">${btnIcon('copy')}<span>Copy report link</span></button>
+    <button class="btn ghost small" type="button" id="saveReport">${btnIcon('check')}<span>Save to research</span></button>
   </div><p class="small muted" id="reportStatus"></p>`;
+  $('#saveReport').addEventListener('click', () => {
+    state = saveResearch(state, {
+      kind: 'report', title: data.report.title || 'TRIAD report',
+      body: (data.report.sections || []).map((sec) => `${sec.heading}\n${(sec.lines || []).join('\n')}`).join('\n\n'),
+      href: location.hash || '#/reports',
+    });
+    saveState(); toast('Saved to Saved Research.');
+  });
   $('#reportForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const type = $('#reportType').value;
@@ -3126,6 +3536,8 @@ let howOpener = null;
 function openHow(opener = null) {
   const modal = $('#howModal');
   if (!modal || !modal.hidden) return;
+  const intro = $('#intro');
+  if (intro && !intro.hidden) { intro.hidden = true; settleIntro(); }
   howOpener = opener || document.activeElement;
   // Instant: static guide renders in the same frame, no fetch, no
   // loading text, no resizing after open.
@@ -3201,8 +3613,9 @@ async function viewSettings() {
     </article>
     <article class="card howCard"><h2>Alerts and watchlists</h2>
       <p>${watchCount} watched items on this device. ${unread} unread radar alerts.</p>
-      <div class="field"><label for="pollSeconds">Alert refresh guidance, seconds</label>
-      <input id="pollSeconds" type="number" min="30" step="30" value="${state.settings.pollSeconds}"></div>
+      <div class="field"><label for="pollSeconds">Alert refresh timer, seconds</label>
+      <input id="pollSeconds" type="number" min="30" max="3600" step="30" value="${state.settings.pollSeconds}"></div>
+      <p class="small muted">While this tab is visible, watched assets are checked on this timer. Hidden tabs pause and check again when you return. Asset watches only.</p>
       <div class="actions"><button class="btn small" id="saveSettings" type="button">${btnIcon('check')}<span>Save settings</span></button>
       <a class="btn ghost small" href="#/watchlists"><span>Watchlists</span></a>
       <a class="btn ghost small" href="#/alerts"><span>Intelligence Radar</span></a></div>
@@ -3231,9 +3644,10 @@ async function viewSettings() {
     toast(on ? 'Motion on.' : 'Motion off.');
   });
   $('#saveSettings').addEventListener('click', () => {
-    state.settings.pollSeconds = Math.max(30, Number($('#pollSeconds').value) || 120);
+    state.settings.pollSeconds = Math.min(3600, Math.max(30, Math.round(Number($('#pollSeconds').value) || 120)));
     $('#pollSeconds').value = state.settings.pollSeconds;
     saveState();
+    scheduleAlertPoll();
     $('#settingsStatus').textContent = 'Settings saved on this device.';
   });
 }
@@ -3243,16 +3657,21 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-watch]');
   if (!b) return;
   const listId = state.watchlists[0].id;
-  if (isWatched(state, b.dataset.watch, b.dataset.key)) {
-    state.watchlists.forEach((w) => { state = removeItem(state, w.id, b.dataset.watch, b.dataset.key); });
-    b.textContent = 'Watch';
+  const identity = { slug: b.dataset.slug || null, ticker: b.dataset.ticker || null };
+  let watching;
+  if (isWatched(state, b.dataset.watch, b.dataset.key, identity)) {
+    state.watchlists.forEach((w) => { state = removeItem(state, w.id, b.dataset.watch, b.dataset.key, identity); });
+    watching = false;
   } else {
     let socialProfiles = [];
     try { socialProfiles = JSON.parse(b.dataset.social || '[]'); } catch { socialProfiles = []; }
-    state = addItem(state, listId, { kind: b.dataset.watch, key: b.dataset.key, label: b.dataset.label, socialProfiles, avatarUrl: b.dataset.avatar || null });
-    b.textContent = 'Watching';
+    state = addItem(state, listId, { kind: b.dataset.watch, key: b.dataset.key, ...identity, label: b.dataset.label, socialProfiles, avatarUrl: b.dataset.avatar || null });
+    watching = true;
     toast(`Watching ${b.dataset.label}.`);
   }
+  b.setAttribute('aria-pressed', String(watching));
+  b.setAttribute('aria-label', `${watching ? 'Stop watching' : 'Watch'} ${b.dataset.label}`);
+  b.innerHTML = `${icon(watching ? 'check' : 'eye', 'btnicon', 15)}<span>${watching ? 'Watching' : 'Watch'}</span>`;
   saveState();
 });
 
@@ -3261,12 +3680,12 @@ document.addEventListener('click', (e) => {
 // Navigating shows a loading state straight away while the queued
 // render catches up.
 const ROUTE_TITLES = {
-  overview: 'Dashboard', discover: 'Discover Traders', signalproof: 'SignalProof',
-  trader: 'Trader receipts', compare: 'Compare traders', crowdshift: 'CrowdShift',
-  thesisradar: 'ThesisRadar', thesis: 'Thesis', evidence: 'Evidence Explorer',
-  replay: 'History', assets: 'Asset Explorer', asset: 'Asset',
-  intelligence: 'TRIAD Intelligence', ai: 'Guardian Agent', watchlists: 'Watchlists',
-  alerts: 'Intelligence Radar', reports: 'Reports', settings: 'Settings',
+  overview: 'Overview', discover: 'Traders', opportunities: 'Opportunities',
+  signalproof: 'SignalProof', trader: 'Trader receipts', compare: 'Compare traders',
+  crowdshift: 'CrowdShift', thesisradar: 'ThesisRadar', thesis: 'Thesis',
+  evidence: 'Evidence Explorer', replay: 'History', assets: 'Assets', asset: 'Asset',
+  intelligence: 'TRIAD Intelligence', ai: 'Guardian Agent', saved: 'Saved Research',
+  watchlists: 'Watchlists', alerts: 'Alerts', reports: 'Reports', settings: 'Settings',
 };
 let renderBusy = false;
 let renderPending = null;
@@ -3325,6 +3744,8 @@ async function doRender(options = {}) {
     else if (route === 'asset') await viewAssets(params);
     else if (route === 'intelligence') await viewIntelligence(params);
     else if (route === 'ai') await viewGuardian(params);
+    else if (route === 'opportunities') await viewOpportunities();
+    else if (route === 'saved') viewSavedResearch();
     else if (route === 'watchlists') viewWatchlists();
     else if (route === 'alerts') await viewAlerts();
     else if (route === 'reports') await viewReports(params);
@@ -3340,15 +3761,24 @@ async function doRender(options = {}) {
   } catch (err) {
     fail(err);
   }
+  view().insertAdjacentHTML('afterbegin', breadcrumbHtml(route, segments));
   document.querySelectorAll('table').forEach((table) => {
     const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
     table.querySelectorAll('tbody tr').forEach((tr) =>
       [...tr.children].forEach((td, i) => { if (heads[i]) td.dataset.label = heads[i]; }));
   });
   const hashNow = location.hash;
+  const navigated = !options.preserveScroll && hashNow !== lastRenderedHash && lastRenderedHash !== null;
   if (options.preserveScroll && options.scrollY) window.scrollTo({ top: options.scrollY });
   else if (!options.preserveScroll && hashNow !== lastRenderedHash) window.scrollTo({ top: 0 });
   lastRenderedHash = hashNow;
+  // Land keyboard and screen reader focus on the new heading after a
+  // route change, unless an overlay owns focus right now.
+  if (navigated && $('#howModal')?.hidden && $('#palette')?.hidden && $('#intro')?.hidden) {
+    const heading = view().querySelector('h1');
+    if (heading) { heading.setAttribute('tabindex', '-1'); heading.focus({ preventScroll: true }); }
+    else view().focus({ preventScroll: true });
+  }
 }
 window.addEventListener('hashchange', () => render());
 
@@ -3366,15 +3796,15 @@ try {
 render();
 // Guide popup on load and reload, with a clear close and a
 // do not show again choice saved on this device.
-setTimeout(() => {
+introGate.then(() => setTimeout(() => {
   let hidden = false;
   try { hidden = localStorage.getItem('triadHowHidden') === '1'; } catch { hidden = false; }
   if (!hidden) openHow(null);
-}, 650);
+}, 650));
 
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js?v=20261216e', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=20261216g', { updateViaCache: 'none' }).catch(() => {});
   });
 }

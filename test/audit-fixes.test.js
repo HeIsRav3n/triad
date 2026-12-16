@@ -96,7 +96,7 @@ test('score: missing specialist win rates are named, not invented', () => {
   assert.match(detail.note, /no specialist win rates/);
 });
 
-test('trader: win rate clamped, denominators named, calls deduped with basis', () => {
+test('trader: invalid win rate rejected, denominators named, calls deduped with basis', () => {
   const a = assessTrader({
     summary: {
       timeBasedPerformances: {
@@ -107,7 +107,8 @@ test('trader: win rate clamped, denominators named, calls deduped with basis', (
       },
     },
   });
-  assert.ok(a.adjustedWinRate <= 100);
+  assert.equal(a.adjustedWinRate, null);
+  assert.equal(a.label, 'Unproven');
   assert.equal(a.positionsCount, 40);
   assert.equal(a.coverageRatio, 0.75);
   const pos = (id, r) => ({ id, traderId: 101, assetId: 1, direction: 'long', openAt: '2026-01-01', timeBasedPerformances: { '30D': { returnPercentage: r } } });
