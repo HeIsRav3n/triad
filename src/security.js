@@ -148,7 +148,7 @@ const pass = (value) => ({ ok: true, value, error: null });
 export function validateTicker(input) {
   if (typeof input !== 'string') return fail('Ticker must be text.');
   const value = input.trim().toUpperCase();
-  if (!value) return fail('Pass a ticker like BTC, ETH, NVDA or TSLA.');
+  if (!value) return fail('Pass a ticker or asset name.');
   if (value.length > 20) return fail('Ticker is too long.');
   if (!/^[A-Z0-9][A-Z0-9.\-/^=]*$/.test(value)) {
     return fail('Ticker may only contain letters, digits and . - / ^ = characters.');

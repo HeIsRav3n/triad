@@ -164,58 +164,36 @@ function mayNameTrader(question, parsed) {
 }
 
 const DEFAULT_SUGGESTIONS = [
-  'Check BTC',
   'What is crowded or trending right now?',
-  'Explain the BTC thesis',
   'Which traders read proven?',
 ];
 
 function suggestionsFor(intent, { asset, trader } = {}) {
-  const ticker = asset ? cleanTicker(asset).toUpperCase() : 'BTC';
+  const ticker = asset ? cleanTicker(asset).toUpperCase() : null;
+  const assetPrompts = ticker ? [
+    `Explain the ${ticker} thesis`,
+    `Summarize the ${ticker} report`,
+    `Watch ${ticker}`,
+    `Check ${ticker}`,
+  ] : [];
   const byIntent = {
-    check_asset: [
-      `Explain the ${ticker} thesis`,
-      `Summarize the ${ticker} report`,
-      `Watch ${ticker}`,
-      'What is crowded or trending right now?',
-    ],
+    check_asset: [...assetPrompts.slice(0, 3), 'Which traders read proven?', 'What is crowded or trending right now?'],
     check_with_trader: [
       `Show receipts for ${trader?.name || 'that trader'}`,
-      `Explain the ${ticker} thesis`,
-      `Watch ${ticker}`,
+      ...assetPrompts.slice(0, 2),
     ],
-    crowded_trending: [
-      'Check BTC',
-      'Explain the BTC thesis',
-      'Which traders read proven?',
-    ],
-    thesis_explain: [
-      `Check ${ticker}`,
-      `Summarize the ${ticker} report`,
-      'What is crowded or trending right now?',
-    ],
+    crowded_trending: [...assetPrompts.slice(0, 1), 'Which traders read proven?'],
+    thesis_explain: [...assetPrompts.slice(1), 'Which traders read proven?', 'What is crowded or trending right now?'],
     trader_receipts: [
-      `Check BTC with ${trader?.name || 'a proven trader'}`,
-      'What is crowded or trending right now?',
-      'Check BTC',
-    ],
-    compare_traders: [
-      'Which traders read proven?',
-      'Check BTC',
-      'What is crowded or trending right now?',
-    ],
-    report_summary: [
-      `Explain the ${ticker} thesis`,
-      `Watch ${ticker}`,
-      'What is crowded or trending right now?',
-    ],
-    watch_add: [
-      'Check BTC',
+      ...(ticker && trader?.name ? [`Check ${ticker} with ${trader.name}`] : []),
       'What is crowded or trending right now?',
       'Which traders read proven?',
     ],
+    compare_traders: ['Which traders read proven?', 'What is crowded or trending right now?'],
+    report_summary: [...assetPrompts.slice(0, 2), 'Which traders read proven?', 'What is crowded or trending right now?'],
+    watch_add: [...assetPrompts.slice(0, 2), 'What is crowded or trending right now?', 'Which traders read proven?'],
   };
-  return byIntent[intent] || DEFAULT_SUGGESTIONS;
+  return [...new Set(byIntent[intent] || DEFAULT_SUGGESTIONS)].filter(Boolean);
 }
 
 export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}) {
@@ -265,7 +243,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
   }
   if (!q) {
     step('guard', 'Checking the request', 'No question came through.', 'refused');
-    return refuse('unknown', 'Ask me something first, like check BTC, or tap a suggestion below.');
+    return refuse('unknown', 'Ask me something first, or tap a suggestion below.');
   }
 
   let parsed = parseAgentIntent(q);
@@ -286,7 +264,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
       steps[steps.length - 1].status = 'refused';
       steps[steps.length - 1].detail = `No records came back for ${cleanTicker(asset).toUpperCase()}.`;
       return refuse(intent,
-        `Not enough evidence to answer that well. No tracked asset matched ${cleanTicker(asset).toUpperCase()}. Try BTC, ETH, NVDA, TSLA or XAU.`,
+        `Not enough evidence to answer that well. No tracked asset matched ${cleanTicker(asset).toUpperCase()}. Try a ticker or asset name from Asset Explorer.`,
         suggestionContext);
     }
     const ticker = cleanTicker(verdict.asset.ticker);
@@ -427,7 +405,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
         steps[steps.length - 1].status = 'refused';
         steps[steps.length - 1].detail = `No records came back for ${cleanTicker(asset).toUpperCase()}.`;
         return refuse(intent,
-          `Not enough evidence to answer that well. No tracked asset matched ${cleanTicker(asset).toUpperCase()}. Try BTC, ETH, NVDA, TSLA or XAU.`,
+          `Not enough evidence to answer that well. No tracked asset matched ${cleanTicker(asset).toUpperCase()}. Try a ticker or asset name from Asset Explorer.`,
           suggestionContext);
       }
       const ticker = cleanTicker(data.verdict.asset.ticker);
@@ -445,7 +423,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
       steps[steps.length - 1].status = 'refused';
       steps[steps.length - 1].detail = 'No ranked theses came back.';
       return refuse(intent,
-        'Not enough evidence to answer that well. No ranked theses came back in this read. Ask about a named asset, like explain the BTC thesis.',
+        'Not enough evidence to answer that well. No ranked theses came back in this read. Ask about a named asset from Asset Explorer.',
         suggestionContext);
     }
     const claimText = `Strongest arguments right now: ${theses.map((t) => `${cleanName(t.side)} on ${cleanTicker(t.assetTicker || 'the market')}, ${cleanName(t.title, 'untitled thesis')}, importance ${numText(t.importance)}, wrong if ${cleanName(String(t.wrongIf || 'not stated').toLowerCase(), 'not stated')}`).join('; ')}.`;
@@ -589,7 +567,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
       step('report_summary', 'Building report summary',
         'A named asset or trader is needed first.', 'refused');
       return refuse(intent,
-        'Not enough evidence to answer that well. Name an asset or a trader for the report, like summarize the BTC report.',
+        'Not enough evidence to answer that well. Name an asset or a trader for the report.',
         suggestionContext);
     }
     step('report_summary', 'Building report summary',
@@ -603,7 +581,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
       steps[steps.length - 1].status = 'refused';
       steps[steps.length - 1].detail = 'The records for that report did not come back.';
       return refuse(intent,
-        `Not enough evidence to answer that well. No records came back for ${asset ? cleanTicker(asset).toUpperCase() : cleanName(trader.name)}. Try BTC, ETH, NVDA, TSLA or XAU, or a trader name from Discover Traders.`,
+        `Not enough evidence to answer that well. No records came back for ${asset ? cleanTicker(asset).toUpperCase() : cleanName(trader.name)}. Try an asset from Asset Explorer, or a trader name from Discover Traders.`,
         suggestionContext);
     }
     const claims = [];
@@ -673,7 +651,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
       steps[steps.length - 1].status = 'refused';
       steps[steps.length - 1].detail = 'No tracked record matched that name.';
       return refuse(intent,
-        'Not enough evidence to answer that well. No tracked asset or trader matched that name, so nothing was added. Try watch BTC, or a trader name from Discover Traders.',
+        'Not enough evidence to answer that well. No tracked asset or trader matched that name, so nothing was added. Try an asset from Asset Explorer, or a trader name from Discover Traders.',
         suggestionContext);
     }
     const label = cleanName(target.label);

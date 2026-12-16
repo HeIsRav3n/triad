@@ -57,7 +57,7 @@ export function deriveAlerts(state, overview, now = new Date().toISOString()) {
   const fresh = [];
   const seen = new Set(state.alerts.map((a) => a.id));
   const push = (id, kind, title, detail, href) => {
-    if (!seen.has(id)) fresh.push({ id, kind, title, detail, href, at: now, read: false });
+    if (!seen.has(id)) fresh.push({ id, kind, title, detail, href, at: now, read: false, mode: overview?.mode || null });
   };
   for (const row of overview?.crowded || []) {
     const ticker = row.asset?.ticker;
@@ -79,7 +79,8 @@ export function deriveAlerts(state, overview, now = new Date().toISOString()) {
       push(`thesis:${t.id}`, 'thesis', `Thesis on ${t.assetTicker}: ${t.title}`, `${t.side} side, importance ${t.importance}, ${t.backerCount} backers.`, '#/thesisradar');
     }
   }
-  return { ...state, alerts: [...fresh, ...state.alerts].slice(0, 100) };
+  const retained = overview?.mode ? state.alerts.filter((a) => a.mode === overview.mode) : state.alerts;
+  return { ...state, alerts: [...fresh, ...retained].slice(0, 100) };
 }
 export function markAlertsRead(state) {
   return { ...state, alerts: state.alerts.map((a) => ({ ...a, read: true })) };
@@ -108,7 +109,7 @@ export function sanitizeState(raw) {
     : [];
   const alerts = Array.isArray(raw.alerts)
     ? raw.alerts.filter((a) => a && typeof a === 'object' && a.id && a.title)
-        .map((a) => ({ ...a, read: Boolean(a.read), at: String(a.at || ''), href: String(a.href || '#/alerts') }))
+        .map((a) => ({ ...a, read: Boolean(a.read), at: String(a.at || ''), href: String(a.href || '#/alerts'), mode: ['live','sample'].includes(a.mode) ? a.mode : null }))
     : [];
   const prefs = raw.alertPrefs && typeof raw.alertPrefs === 'object' ? raw.alertPrefs : {};
   const poll = Number(raw.settings?.pollSeconds);

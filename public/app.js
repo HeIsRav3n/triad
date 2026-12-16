@@ -25,7 +25,7 @@ const humanTime = (iso) => {
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 };
-let mode = 'sample';
+let mode = null; // unknown until a records read confirms live or sample
 let overviewCache = null;
 let currentVerdict = null;
 
@@ -34,7 +34,7 @@ try { state = sanitizeState(JSON.parse(localStorage.getItem('triadState') || '{}
 catch { state = emptyState(); }
 function saveState() {
   try { localStorage.setItem('triadState', JSON.stringify(state)); } catch { /* storage full or blocked: keep working in memory */ }
-  const unread = state.alerts.filter((a) => !a.read).length;
+  const unread = state.alerts.filter((a) => !a.read && (!mode || a.mode === mode)).length;
   const badge = $('#alertCount');
   badge.hidden = unread === 0;
   badge.textContent = unread;
@@ -191,17 +191,22 @@ function toast(message) {
 // Guardian rail and in Settings. Commands are plain text in data
 // attributes, copied exactly as shown, with a textarea fallback for
 // browsers that block the async clipboard outside secure contexts.
-const CLI_COMMANDS = [
-  ['triad check BTC', 'Full verdict with evidence'],
-  ['triad check NVDA --trader handle', 'Second opinion on a named source'],
-  ['triad crowded', 'Where the crowd is piled in'],
-  ['triad theses', 'Strongest ranked arguments'],
-];
-function cliSection(variant) {
+function cliCommands(examples = null) {
+  const commands = [];
+  const ticker = examples?.asset?.ticker;
+  const strong = examples?.strongTrader;
+  const ref = strong?.ref || strong?.handle || strong?.slug;
+  if (ticker) commands.push([`triad check ${ticker}`, 'Full verdict with evidence']);
+  if (ticker && ref) commands.push([`triad check ${ticker} --trader ${ref}`, 'Second opinion on a named source']);
+  commands.push(['triad crowded', 'Where the crowd is piled in'], ['triad theses', 'Strongest ranked arguments']);
+  return commands;
+}
+function cliSection(variant, examples = null) {
+  const commands = cliCommands(examples);
   const heading = variant === 'guardian'
     ? 'Use TRIAD in your terminal'
     : 'Copy a command. Get a second opinion.';
-  const rows = CLI_COMMANDS.map(([command, note]) => `
+  const rows = commands.map(([command, note]) => `
         <li class="cliRow">
           <span class="cliCommandText">
             <code><span class="cliPrompt" aria-hidden="true">$</span> ${esc(command)}</code>
@@ -209,20 +214,20 @@ function cliSection(variant) {
           </span>
           <button class="cliCopy" type="button" data-copy-command="${esc(command)}" aria-label="Copy command: ${esc(command)}">${btnIcon('copy')}<span>Copy</span></button>
         </li>`).join('');
-  const all = CLI_COMMANDS.map(([command]) => esc(command)).join('&#10;');
+  const all = commands.map(([command]) => esc(command)).join('&#10;');
   return `
   <section class="cliSection cliSection--${variant}" aria-labelledby="cliTitle-${variant}">
     <div class="cliIntro">
       <p class="cliEyebrow">Terminal</p>
       <h2 id="cliTitle-${variant}">${heading}</h2>
-      <p>The same checks, without opening the dashboard. Copy one line, paste it in your terminal, read the verdict.</p>
+      <p>The same checks, without opening the dashboard. Copy one line, paste it in your terminal, read the verdict.${examples?.asset?.ticker ? ' Named commands use the current retrieved example.' : ''}</p>
       <p class="cliNote">From the project folder, run <code>npm link</code> once to put <code>triad</code> on your path. No key needed in the terminal.</p>
     </div>
     <div class="cliTerminal" aria-label="TRIAD command line examples">
       <div class="cliTerminalHead">
         <span class="cliDots" aria-hidden="true"><i></i><i></i><i></i></span>
         <span class="cliTerminalTitle">triad terminal</span>
-        <button class="cliCopy cliCopyAll" type="button" data-copy-all-cli="${all}" aria-label="Copy all four TRIAD commands">${btnIcon('copy')}<span>Copy all</span></button>
+        <button class="cliCopy cliCopyAll" type="button" data-copy-all-cli="${all}" aria-label="Copy all TRIAD commands">${btnIcon('copy')}<span>Copy all</span></button>
       </div>
       <ol class="cliRows">${rows}
       </ol>
@@ -282,9 +287,7 @@ $('#avatarBtn').addEventListener('click', () => {
   const menu = $('#avatarMenu');
   menu.hidden = !menu.hidden;
   $('#avatarBtn').setAttribute('aria-expanded', String(!menu.hidden));
-  $('#avatarStatus').textContent = mode === 'live'
-    ? 'Live data is on.'
-    : 'Sample data is on show.';
+  $('#avatarStatus').textContent = mode === 'live' ? 'Live data is on.' : mode === 'sample' ? 'Sample data is on show.' : 'Checking data status.';
 });
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.avatarwrap')) { $('#avatarMenu').hidden = true; $('#avatarBtn').setAttribute('aria-expanded', 'false'); }
@@ -308,24 +311,26 @@ async function api(path, options) {
   catch { throw new Error('Could not reach the records. Check your connection and try again.'); }
   const body = await res.json().catch(() => null);
   if (!res.ok || !body?.success) throw new Error(plainError(body?.error?.message));
-  if (body.data?.mode) setMode(body.data.mode);
+  if (body.data?.mode) setMode(body.data.mode, body.data.generatedAt);
   return body.data;
 }
-function setMode(m) {
+function setMode(m, generatedAt = null) {
   mode = m;
   const pill = $('#modePill');
   pill.innerHTML = `${icon('dot', 'modepilldot', 10)}<span class="modepilllabel">${m === 'live' ? 'Live data' : 'Sample data'}</span>`;
   pill.className = `modepill ${m}`;
   $('#sampleBanner').hidden = m === 'live';
-  lastSyncAt = Date.now();
-  $('#syncTime').textContent = 'Updated just now';
+  const generated = generatedAt ? new Date(generatedAt).getTime() : NaN;
+  lastSyncAt = Number.isFinite(generated) ? generated : Date.now();
+  $('#syncTime').textContent = `Updated ${relTime(new Date(lastSyncAt).toISOString())}`;
 }
 let lastSyncAt = null;
 setInterval(() => {
   if (lastSyncAt) $('#syncTime').textContent = `Updated ${relTime(new Date(lastSyncAt).toISOString())}`;
 }, 30000);
 async function getOverview(force = false) {
-  if (!overviewCache || force) {
+  const stale = overviewCache?.generatedAt && Date.now() - new Date(overviewCache.generatedAt).getTime() > 60000;
+  if (!overviewCache || force || stale) {
     overviewCache = await api('/api/overview');
     state = deriveAlerts(state, overviewCache);
     saveState();
@@ -408,7 +413,7 @@ $('#globalSearch').addEventListener('input', (e) => {
       }).join(''));
       if (data.theses.length) parts.push(`<h4>Theses</h4>` + data.theses.map((t) =>
         link(`#/thesis/${esc(t.id)}`, `${icon('thesisradar', 'searchresulticon', 16)}<strong>${esc(t.assetTicker || '')}</strong> ${esc(t.title)}`)).join(''));
-      box.innerHTML = parts.join('') || emptyBlock('search', 'No matches in tracked records. Try a ticker like BTC or NVDA.', 'muted searchEmpty');
+      box.innerHTML = parts.join('') || emptyBlock('search', 'No matches in tracked records. Try another ticker, trader or thesis.', 'muted searchEmpty');
       box.hidden = false;
       e.target.setAttribute('aria-expanded', 'true');
     } catch {
@@ -752,7 +757,7 @@ function biasText(bias) {
   if (bias.label) parts.push(bias.label);
   const longCount = numOrNull(bias.longCount);
   const shortCount = numOrNull(bias.shortCount);
-  if (longCount !== null || shortCount !== null) parts.push(`${longCount ?? 0} long, ${shortCount ?? 0} short`);
+  if (longCount !== null || shortCount !== null) parts.push(`${longCount ?? 'no data'} long, ${shortCount ?? 'no data'} short`);
   else if (bias.longPercentage !== undefined && bias.shortPercentage !== undefined) {
     parts.push(`${Math.round(bias.longPercentage)}% long, ${Math.round(bias.shortPercentage)}% short`);
   }
@@ -947,9 +952,11 @@ function thesisCard(t, opts = {}) {
   </article>`;
 }
 function positioningBar(p) {
-  if (!p) return emptyPlain('crowdshift', 'No positioning summary right now.');
-  return `<div class="bar" role="img" aria-label="${p.longPercentage} percent long"><span class="long" style="width:${p.longPercentage}%"></span><span class="short" style="width:${p.shortPercentage}%"></span></div>
-  <p class="small"><span class="pos">${p.longCount} long (${pct(p.longPercentage)})</span> · <span class="neg">${p.shortCount} short (${pct(p.shortPercentage)})</span></p>`;
+  const longPct = numOrNull(p?.longPercentage);
+  const shortPct = numOrNull(p?.shortPercentage);
+  if (!p || longPct === null || shortPct === null) return emptyPlain('crowdshift', 'No positioning summary right now.');
+  return `<div class="bar" role="img" aria-label="${longPct} percent long"><span class="long" style="width:${longPct}%"></span><span class="short" style="width:${shortPct}%"></span></div>
+  <p class="small"><span class="pos">${p.longCount ?? 'no data'} long (${pct(longPct)})</span> · <span class="neg">${p.shortCount ?? 'no data'} short (${pct(shortPct)})</span></p>`;
 }
 // Three distinct layers, labelled everywhere they appear. Verified
 // source data is Centaur records. Calculated metrics are TRIAD formula
@@ -958,7 +965,7 @@ const LAYER_LABELS = { verified: 'Verified', calculated: 'Calculated', interpret
 const LAYER_ICONS = { verified: 'signalproof', calculated: 'crowdshift', interpretation: 'ai', method: 'info' };
 const layerBadge = (kind) => `<span class="layerbadge ${kind}">${icon(LAYER_ICONS[kind] || 'info', 'layerbadgeicon', 12)}<span>${LAYER_LABELS[kind] || kind}</span></span>`;
 const layerLegend = () => `<p class="layerlegend">${layerBadge('verified')} records ${layerBadge('calculated')} scores ${layerBadge('interpretation')} reading, not fact. <a href="#/settings">How it works</a></p>`;
-const sourceLine = (generatedAt) => `<p class="small muted sourceline">${icon('dot', 'sourcedot', 9)}<span>${mode === 'live' ? 'Live data' : 'Sample data'}${generatedAt ? ` · updated ${esc(relTime(generatedAt))}` : ''}</span></p>`;
+const sourceLine = (generatedAt) => `<p class="small muted sourceline">${icon('dot', 'sourcedot', 9)}<span>${mode === 'live' ? 'Live data' : mode === 'sample' ? 'Sample data' : 'Data status loading'}${generatedAt ? ` · updated ${esc(relTime(generatedAt))}` : ''}</span></p>`;
 const COMP_LABELS = { smartMoney: 'Smart money', crowding: 'Crowding cost', specialists: 'Specialists', leaders: 'Leaders confluence', momentum: 'Momentum and timing', theses: 'Thesis balance' };
 
 // ---- Product features (src/product.js, served at /product.js) ----
@@ -1372,15 +1379,10 @@ function checkForm(ticker = '', trader = '', examples = null) {
       const meta = [traderMetaText(rich, { compactAudience: true }), richMetrics(rich).label].filter(Boolean).join(' · ');
       chips.push(`<button class="chip traderChip checkTraderChip" type="button" data-check="${esc(examples.asset.ticker)}" data-trader="${esc(exampleRef(example))}">${traderAvatar(rich, 30)}<span class="traderChipText"><strong>${esc(examples.asset.ticker)} via ${esc(traderNameOf(rich))}</strong>${meta ? `<small>${esc(meta)}</small>` : ''}</span></button>`);
     }
-  } else {
-    // No retrieved examples yet. Asset only chips, never invented traders.
-    chips.push('<button class="chip" type="button" data-check="BTC" data-trader="">BTC crowd check</button>');
-    chips.push('<button class="chip" type="button" data-check="NVDA" data-trader="">NVDA positioning</button>');
-    chips.push('<button class="chip" type="button" data-check="XAU" data-trader="">Gold positioning</button>');
-  }
+  } // No retrieved examples: no chips. Examples are never hardcoded.
   return `<form class="checkform" id="checkForm">
     <label class="sr" for="tickerInput">Ticker or asset name</label>
-    <input id="tickerInput" placeholder="Ticker, try BTC, NVDA or XAU" value="${esc(ticker)}" maxlength="40" autocapitalize="characters" spellcheck="false">
+    <input id="tickerInput" placeholder="Ticker or asset name" value="${esc(ticker)}" maxlength="40" autocapitalize="characters" spellcheck="false">
     <label class="sr" for="traderInput">Trader name or handle, optional</label>
     <input id="traderInput" placeholder="Trader, optional" value="${esc(trader)}" maxlength="60" spellcheck="false">
     <button class="btn" type="submit"><span>Get second opinion</span>${btnIcon('arrowRight')}</button></form>
@@ -1411,7 +1413,7 @@ function bindCheckForm() {
     const ticker = $('#tickerInput').value.trim();
     if (!ticker) {
       const err = $('#checkError');
-      err.textContent = 'Enter a ticker first, like BTC, NVDA or XAU.';
+      err.textContent = 'Enter a ticker or asset name first.';
       err.hidden = false;
       $('#tickerInput').focus();
       return;
@@ -1429,8 +1431,8 @@ async function viewOverview(params) {
   loading();
   const ov = await getOverview();
   const watched = state.watchlists.flatMap((w) => w.items);
-  const src = mode === 'live' ? 'Live data' : 'Sample data';
-  const metric = (num, lbl) => `<article class="metric"><div class="num">${num}</div><div class="lbl">${lbl}</div><div class="src">${layerBadge('verified')} ${src}</div></article>`;
+  const src = mode === 'live' ? 'Live data' : mode === 'sample' ? 'Sample data' : 'Data status loading';
+  const metric = (num, lbl) => `<article class="metric"><div class="num">${num ?? 'no data'}</div><div class="lbl">${lbl}</div><div class="src">${layerBadge('verified')} ${src}</div></article>`;
   const topTraders = ov.topTraders || [];
   const recentActivity = ov.recentTraderActivity || ov.recentActivity || ov.traderActivity || [];
   const leadersPortfolios = ov.leadersPortfolios || ov.leaderPortfolios || ov.leadersBookPortfolios || [];
@@ -1488,7 +1490,7 @@ async function viewOverview(params) {
       ${watched.length ? `<div class="chips">${watched.map((i) => `<span class="chip">${esc(i.kind)} · ${esc(i.label)}</span>`).join('')}</div>` : emptyPlain('watchlists', 'Nothing watched yet. Watch an asset, trader or thesis and Intelligence Radar alerts derive from fresh reads on refresh.')}
       <div class="actions"><a class="btn ghost small" href="#/watchlists">Manage watchlists</a><a class="btn ghost small" href="#/alerts">Intelligence Radar</a></div></section>
   </div>
-  ${cliSection('overview')}`;
+  ${cliSection('overview', ov.examples)}`;
   bindCheckForm();
   if (params.get('q')) $('#checkForm').requestSubmit();
 }
@@ -1694,7 +1696,7 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
     </tbody></table></div>` : emptyPlain('signalproof', 'No scored calls in the tracked positions.');
   const profileMetric = (label, value, cls = '') => `<div class="traderMetric"><span>${label}</span><strong class="${cls}">${esc(value)}</strong></div>`;
   return `<section class="card traderProfileCard">
-    <p class="tag">SignalProof · Trader receipts · ${mode === 'live' ? 'live data' : 'sample data'}</p>
+    <p class="tag">SignalProof · Trader receipts · ${mode === 'live' ? 'live data' : mode === 'sample' ? 'sample data' : 'data status loading'}</p>
     <div class="profileHead">
       ${traderAvatar(layer, compact ? 64 : 80)}
       <div class="profileHeadText">
@@ -2055,14 +2057,18 @@ async function viewReplay(params) {
   const listData = await api('/api/snapshots?limit=100');
   const bundles = listData.snapshots || [];
   const requested = params.get('snapshot') || '';
-  const compareAsset = (params.get('asset') || 'BTC').toUpperCase();
+  const requestedAsset = (params.get('asset') || '').toUpperCase();
   const selectedMeta = bundles.find((b) => b.id === requested || b.capturedAt === requested) || bundles[0] || null;
   let bundle = null;
   if (selectedMeta) {
     const detail = await api(`/api/snapshots/${encodeURIComponent(selectedMeta.id)}`).catch(() => null);
     bundle = detail?.snapshot || null;
   }
-  const compareData = await api(`/api/snapshots/compare?asset=${encodeURIComponent(compareAsset)}`).catch(() => null);
+  const bundleAsset = bundle?.assets?.find((a) => a.ticker || a.symbol);
+  const compareAsset = requestedAsset || (bundleAsset?.ticker || bundleAsset?.symbol || '').toUpperCase();
+  const compareData = compareAsset
+    ? await api(`/api/snapshots/compare?asset=${encodeURIComponent(compareAsset)}`).catch(() => null)
+    : null;
   const status = listData.status || {};
   view().innerHTML = `
   <p class="kicker">History</p><h1>History, as captured.</h1>
@@ -2108,7 +2114,7 @@ async function viewReplay(params) {
   <section class="section">${compareHtml(compareData?.compare)}</section>`}`;
   $('#replayForm')?.addEventListener('submit', (e) => {
     e.preventDefault();
-    location.hash = `#/replay?snapshot=${encodeURIComponent($('#replaySnapshot').value)}&asset=${encodeURIComponent($('#replayAsset').value.trim() || 'BTC')}`;
+    location.hash = `#/replay?snapshot=${encodeURIComponent($('#replaySnapshot').value)}&asset=${encodeURIComponent($('#replayAsset').value.trim())}`;
   });
 }
 
@@ -2204,7 +2210,8 @@ function reportHtml(report) {
 }
 
 async function viewIntelligence(params) {
-  const q = params.get('q') || 'BTC';
+  let q = params.get('q') || '';
+  if (!q) q = (await getOverview().catch(() => null))?.examples?.asset?.ticker || '';
   const trader = params.get('trader') || '';
   loading('Generating intelligence report');
   const data = await api(`/api/intelligence?q=${encodeURIComponent(q)}&trader=${encodeURIComponent(trader)}`);
@@ -2226,7 +2233,7 @@ async function viewIntelligence(params) {
   $('#intelForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const q = $('#intelQ').value.trim();
-    if (!q) { toast('Enter a ticker first, like BTC.'); $('#intelQ').focus(); return; }
+    if (!q) { toast('Enter a ticker first.'); $('#intelQ').focus(); return; }
     location.hash = `#/intelligence?q=${encodeURIComponent(q)}&trader=${encodeURIComponent($('#intelTrader').value.trim())}`;
   });
   $('#copyReportLink').addEventListener('click', async () => {
@@ -2243,7 +2250,7 @@ const guardianMark = (cls = 'guardianFace', size = 64) =>
   `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 56 50H42L32 28 22 50H8Z" fill="var(--ai)"/><circle cx="32" cy="42" r="5" fill="var(--pos)"/><circle cx="25" cy="24" r="3" fill="var(--text)"/><circle cx="39" cy="24" r="3" fill="var(--text)"/></svg>`;
 
 function guardianSuggestionGroups(examples) {
-  const asset = examples?.asset?.ticker || 'BTC';
+  const asset = examples?.asset?.ticker || null;
   const strong = exampleTrader(examples?.strongTrader);
   const weak = exampleTrader(examples?.weakTrader);
   const named = (rich) => {
@@ -2253,16 +2260,16 @@ function guardianSuggestionGroups(examples) {
   const prompt = (text, traders = []) => ({ text, traders: traders.filter(Boolean) });
   return [
     { label: 'Check', items: [
-      prompt(`Check ${asset}`),
-      strong ? prompt(`Check ${asset} with ${named(strong)}`, [strong]) : prompt('What is crowded or trending right now?'),
+      asset ? prompt(`Check ${asset}`) : prompt('What is crowded or trending right now?'),
+      strong && asset ? prompt(`Check ${asset} with ${named(strong)}`, [strong]) : prompt('Which traders read proven?'),
     ] },
     { label: 'Compare', items: [
-      strong && weak ? prompt(`Compare ${named(strong)} and ${named(weak)}`, [strong, weak]) : strong ? prompt(`Show receipts for ${named(strong)}`, [strong]) : prompt(`Explain the ${asset} thesis`),
-      strong ? prompt(`Show receipts for ${named(strong)}`, [strong]) : prompt(`Summarize the ${asset} report`),
+      strong && weak ? prompt(`Compare ${named(strong)} and ${named(weak)}`, [strong, weak]) : strong ? prompt(`Show receipts for ${named(strong)}`, [strong]) : prompt('Which traders read proven?'),
+      strong ? prompt(`Show receipts for ${named(strong)}`, [strong]) : prompt('What is crowded or trending right now?'),
     ] },
     { label: 'Explore', items: [
       prompt('What is crowded or trending right now?'),
-      prompt(`Explain the ${asset} thesis`),
+      asset ? prompt(`Explain the ${asset} thesis`) : prompt('Which traders read proven?'),
     ] },
   ].map((group) => ({
     ...group,
@@ -2401,7 +2408,11 @@ async function viewGuardian(params) {
   const ov = await getOverview().catch(() => null);
   const suggestionGroups = guardianSuggestionGroups(ov?.examples);
   let history = loadGuardianHistory();
-  const statusLabel = mode === 'live' ? 'Live records' : 'Sample records';
+  if (mode && history.some((e) => e.role === 'guardian' && e.data?.mode !== mode)) {
+    history = [];
+    saveGuardianHistory(history);
+  }
+  const statusLabel = mode === 'live' ? 'Live records' : mode === 'sample' ? 'Sample records' : 'Records loading';
   view().innerHTML = `
   <section class="guardianShell" aria-labelledby="guardianTitle">
     <header class="guardianHeader motion-sweep" data-motion-glitter>
@@ -2453,7 +2464,7 @@ async function viewGuardian(params) {
           <p class="guardianRailNote">Answers use cited records only. Thin evidence gets an honest refusal.</p>
         </section>
 
-        ${cliSection('guardian')}
+        ${cliSection('guardian', ov?.examples)}
       </aside>
 
       <main class="guardianMain">
@@ -2472,7 +2483,7 @@ async function viewGuardian(params) {
           <form class="guardianComposer" id="aiForm">
             <label class="sr" for="aiQ">Ask the Guardian a question</label>
             <span class="guardianComposerIcon">${icon('ai', '', 19)}</span>
-            <input id="aiQ" aria-label="Ask the Guardian a question" placeholder="Ask about BTC or a trader" autocomplete="off">
+            <input id="aiQ" aria-label="Ask the Guardian a question" placeholder="Ask about an asset or a trader" autocomplete="off">
             <button class="btn ai guardianSend" id="guardianAsk" type="submit" aria-label="Ask the Guardian"><span>Ask</span>${btnIcon('arrowUpRight')}</button>
           </form>
           <p class="guardianNote">Session only. Positioning research, not financial advice.</p>
@@ -2518,7 +2529,7 @@ async function viewGuardian(params) {
     askBtn.disabled = true;
     askBtn.setAttribute('aria-disabled', 'true');
     const firstAsk = history.length === 0;
-    history.push({ role: 'user', text: question });
+    history.push({ role: 'user', text: question, mode });
     saveGuardianHistory(history);
     if (firstAsk) log.innerHTML = ''; // empty state makes way
     log.insertAdjacentHTML('beforeend', guardianUserBubble(question));
@@ -2633,7 +2644,7 @@ async function viewAlerts() {
   ]);
   if (ov) { state = deriveAlerts(state, ov); saveState(); }
   const prefs = state.alertPrefs;
-  const unread = state.alerts.filter((a) => !a.read).length;
+  const unread = state.alerts.filter((a) => !a.read && (!mode || a.mode === mode)).length;
   const watchedAssets = state.watchlists.flatMap((w) => w.items.filter((i) => i.kind === 'asset'));
   const historyRow = (a) => `<a class="row" href="${esc(a.href)}">
       <span class="main"><strong>${esc(a.title)}</strong><div class="meta">${esc(a.detail)} · derived ${esc(a.at.slice(0, 16).replace('T', ' '))}</div></span>
@@ -2647,7 +2658,7 @@ async function viewAlerts() {
       <p class="dnavalue">Polling on refresh</p>
       <p class="small muted">Alerts check your watchlist when you open or refresh this page.</p>
       <div class="actions"><button class="btn small" type="button" id="radarCheck">${btnIcon('refresh')}<span>Check now</span></button></div>
-      <p class="small muted" id="radarStatus">${ov ? `Updated ${relTime(ov.generatedAt)} · ${mode === 'live' ? 'live data' : 'sample data'}.` : 'Snapshot read failed. History below is the last derived state on this device.'}</p></article>
+      <p class="small muted" id="radarStatus">${ov ? `Updated ${relTime(ov.generatedAt)} · ${mode === 'live' ? 'live data' : mode === 'sample' ? 'sample data' : 'data status loading'}.` : 'Snapshot read failed. History below is the last derived state on this device.'}</p></article>
     <article class="card productcard"><h3>${layerBadge('verified')} Live updates</h3>
       <p class="dnavalue">${hooks?.configured ? 'Connected' : 'Checked on refresh'}</p>
       <p class="small muted">${hooks?.configured
@@ -2695,7 +2706,8 @@ async function viewAlerts() {
 
 async function viewReports(params) {
   const type = params.get('type') || 'combined';
-  const q = params.get('q') || 'BTC';
+  let q = params.get('q') || '';
+  if (!q && type !== 'trader') q = (await getOverview().catch(() => null))?.examples?.asset?.ticker || '';
   const trader = params.get('trader') || '';
   loading('Generating report');
   const data = await api(`/api/report?type=${encodeURIComponent(type)}&q=${encodeURIComponent(q)}&trader=${encodeURIComponent(trader)}`);
@@ -2720,8 +2732,8 @@ async function viewReports(params) {
     const q = $('#reportQ').value.trim();
     const trader = $('#reportTrader').value.trim();
     if (type === 'trader' && !trader) { toast('Enter a trader for a trader report.'); $('#reportTrader').focus(); return; }
-    if (type !== 'trader' && !q) { toast('Enter a ticker first, like BTC.'); $('#reportQ').focus(); return; }
-    location.hash = `#/reports?type=${type}&q=${encodeURIComponent(q || 'BTC')}&trader=${encodeURIComponent(trader)}`;
+    if (type !== 'trader' && !q) { toast('Enter a ticker first.'); $('#reportQ').focus(); return; }
+    location.hash = `#/reports?type=${type}&q=${encodeURIComponent(q)}&trader=${encodeURIComponent(trader)}`;
   });
   $('#copyReportLink').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(location.href); $('#reportStatus').textContent = 'Report link copied.'; }
@@ -2733,6 +2745,7 @@ async function viewSettings() {
   loading('Opening settings');
   const health = await api('/api/health').catch(() => null);
   const hooks = await api('/api/webhook-status').catch(() => null);
+  const ov = await getOverview().catch(() => null);
   const snap = health?.snapshots || null;
   const snapScheduler = health?.snapshotScheduler || null;
   view().innerHTML = `
@@ -2740,7 +2753,7 @@ async function viewSettings() {
   <p class="lede">Plain language first. The technical detail lives in the project docs.</p>
   <div class="grid grid2">
     <article class="card"><h2>Data</h2>
-      <p>${mode === 'live' ? 'Live data is on. Records update automatically.' : 'Sample data is on show. It is clearly labelled and never presented as live.'}</p>
+      <p>${mode === 'live' ? 'Live data is on. Records update automatically.' : mode === 'sample' ? 'Sample data is on show. It is clearly labelled and never presented as live.' : 'Data status is unavailable right now. Nothing is presented as live until records confirm it.'}</p>
       <p class="muted">Access keys stay on the server and never reach your browser. One extra positioning read is still pending release, so nothing critical is built on it.</p>
       <div class="field"><label for="pollSeconds">Alert refresh guidance, seconds</label>
       <input id="pollSeconds" type="number" min="30" step="30" value="${state.settings.pollSeconds}"></div>
@@ -2754,7 +2767,7 @@ async function viewSettings() {
       <p>Smart money, crowding, specialists, leaders, timing and thesis balance combine into one score. Strong positive reads FOLLOW, strong negative reads FADE, everything between is NO EDGE.</p>
       <p>A weak or unproven source is capped, so it can never carry a follow on its own. Missing signals score zero and say so. Fewer than two signals always reads NO EDGE.</p></article>
     <article class="card"><h2>History</h2>
-      <p>${snap ? `${snap.count} captures saved${snap.earliestAt ? `, from ${esc(fmtTime(snap.earliestAt))} to ${esc(fmtTime(snap.latestAt))}` : ''}.` : 'History is still building.'}</p>
+      <p>${snap && mode ? `${snap.byMode?.[mode] ?? 0} ${mode} captures saved${(mode === 'live' ? snap.latestLiveAt : snap.latestSampleAt) ? `, latest ${esc(fmtTime(mode === 'live' ? snap.latestLiveAt : snap.latestSampleAt))}` : ''}.` : 'History is still building.'}</p>
       <p class="muted">Captures save every 15 minutes while live data is on, so positioning change becomes real over time. Nothing is backdated or invented.</p>
       <div class="actions"><a class="btn ghost small" href="#/replay">${btnIcon('replay')}<span>Open History</span></a></div></article>
     <article class="card"><h2>Limits</h2>
@@ -2765,7 +2778,7 @@ async function viewSettings() {
       <p>Times read as plain language: just now, minutes ago, hours ago. If a record has no trustworthy time, TRIAD says so instead of guessing.</p>
       <p class="muted">When upstream data fails, TRIAD retries briefly, then shows an honest error rather than dressing up stale numbers as live.</p></article>
   </div>
-  ${cliSection('settings')}`;
+  ${cliSection('settings', ov?.examples)}`;
   $('#saveSettings').addEventListener('click', () => {
     state.settings.pollSeconds = Math.max(30, Number($('#pollSeconds').value) || 120);
     $('#pollSeconds').value = state.settings.pollSeconds;
@@ -2855,7 +2868,8 @@ async function doRender(options = {}) {
     else if (route === 'evidence') await viewEvidence(params);
     else if (route === 'replay') await viewReplay(params);
     else if (route === 'assets') await viewAssets(params);
-    else if (route === 'asset') await viewAsset(decodeURIComponent(segments[1] || 'BTC'), params);
+    else if (route === 'asset' && segments[1]) await viewAsset(decodeURIComponent(segments[1]), params);
+    else if (route === 'asset') await viewAssets(params);
     else if (route === 'intelligence') await viewIntelligence(params);
     else if (route === 'ai') await viewGuardian(params);
     else if (route === 'watchlists') viewWatchlists();
@@ -2885,13 +2899,13 @@ async function doRender(options = {}) {
 }
 window.addEventListener('hashchange', () => render());
 
-// Legacy deep links like /?q=BTC&trader=<handle>
+// Legacy deep links like /?q=<ticker>&trader=<handle>
 const legacy = new URLSearchParams(location.search);
 if (legacy.get('q') && !location.hash) {
   location.hash = `#/overview?q=${encodeURIComponent(legacy.get('q'))}&trader=${encodeURIComponent(legacy.get('trader') || '')}`;
 }
 saveState();
-api('/api/health').then((h) => setMode(h.mode)).catch(() => {
+api('/api/health').then((h) => { setMode(h.mode); saveState(); }).catch(() => {
   const pill = $('#modePill');
   pill.innerHTML = `${icon('alert', 'modepilldot', 14)}<span class="modepilllabel">Records unavailable</span>`;
   pill.className = 'modepill';

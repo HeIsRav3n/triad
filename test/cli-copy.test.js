@@ -9,24 +9,24 @@ const app = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
 const css = readFileSync(new URL('../public/styles.css', import.meta.url), 'utf8');
 
 test('cli terminal renders in overview, guardian rail and settings', () => {
-  assert.match(app, /cliSection\('overview'\)/);
-  assert.match(app, /cliSection\('guardian'\)/);
-  assert.match(app, /cliSection\('settings'\)/);
-  for (const command of [
-    'triad check BTC',
-    'triad check NVDA --trader handle',
-    'triad crowded',
-    'triad theses',
-  ]) {
-    assert.ok(app.includes(command), `missing command ${command}`);
-  }
+  assert.match(app, /cliSection\('overview', ov\.examples\)/);
+  assert.match(app, /cliSection\('guardian', ov\?\.examples\)/);
+  assert.match(app, /cliSection\('settings', ov\?\.examples\)/);
+  // Named commands are built from the current retrieved example,
+  // never hardcoded tickers or trader handles.
+  assert.match(app, /triad check \$\{ticker\}/);
+  assert.match(app, /--trader \$\{ref\}/);
+  assert.ok(app.includes('triad crowded'));
+  assert.ok(app.includes('triad theses'));
+  assert.ok(!app.includes('triad check BTC'));
+  assert.ok(!app.includes('--trader handle'));
 });
 
 test('every command row and copy all carry accessible copy controls', () => {
   assert.match(app, /data-copy-command="\$\{esc\(command\)\}"/);
   assert.match(app, /aria-label="Copy command: \$\{esc\(command\)\}"/);
   assert.match(app, /data-copy-all-cli="\$\{all\}"/);
-  assert.match(app, /aria-label="Copy all four TRIAD commands"/);
+  assert.match(app, /aria-label="Copy all TRIAD commands"/);
   assert.match(app, /navigator\.clipboard\.writeText/);
   assert.match(app, /document\.execCommand\('copy'\)/);
   assert.match(app, /'Copied'/);
@@ -48,5 +48,5 @@ test('guardian text rhythm: 65ch, 1.6 leading, 8pt spacing', () => {
   assert.match(css, /\.guardianChat\{padding-top:24px;gap:24px\}/);
   assert.match(css, /\.guardianClaims li\{grid-template-columns:128px[^}]*line-height:1\.6\}/);
   assert.match(css, /\.guardianShell\{font-variant-numeric:tabular-nums/);
-  assert.match(app, /placeholder="Ask about BTC or a trader"/);
+  assert.match(app, /placeholder="Ask about an asset or a trader"/);
 });

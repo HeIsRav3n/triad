@@ -1465,9 +1465,9 @@ export function createAppServer(options = {}) {
         }
         if (path === '/api/snapshots') {
           await snapshotCollector.ensureLoaded();
-          const modeFilter = url.searchParams.get('mode') || null;
-          if (modeFilter && !['live', 'sample'].includes(modeFilter)) {
-            return sendJson(res, 400, { success: false, error: { code: 'BAD_MODE', message: 'Mode filter must be live or sample. Modes are never mixed.' } });
+          const modeFilter = url.searchParams.get('mode') || mode();
+          if (modeFilter !== mode()) {
+            return sendJson(res, 400, { success: false, error: { code: 'BAD_MODE', message: 'History only shows the current data mode. Modes are never mixed.' } });
           }
           return sendJson(res, 200, { success: true, data: {
             mode: mode(),
@@ -1475,7 +1475,7 @@ export function createAppServer(options = {}) {
               mode: modeFilter,
               limit: validateLimit(url.searchParams.get('limit'), { defaultLimit: 100, max: 1000 }).value ?? 100,
             }),
-            status: snapshotCollector.status(),
+            status: { ...snapshotCollector.status(), count: snapshotCollector.status().byMode[mode()] || 0, earliestAt: snapshotCollector.list({ mode: mode(), limit: 1000 }).at(-1)?.capturedAt || null, latestAt: snapshotCollector.list({ mode: mode(), limit: 1 })[0]?.capturedAt || null },
             scheduler: snapshotScheduler.status(),
             note: 'Timestamped bundles of the six Position Intelligence views plus theses and asset stats. Live bundles are verified source data as retrieved. Sample bundles are demo data, labelled, never mixed into live history or compare.',
           } });
@@ -1483,10 +1483,10 @@ export function createAppServer(options = {}) {
         if (path === '/api/snapshots/compare') {
           await snapshotCollector.ensureLoaded();
           const asset = cappedParam(url, 'asset');
-          if (!asset.trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass an asset like ?asset=BTC.' } });
-          const modeFilter = url.searchParams.get('mode') || null;
-          if (modeFilter && !['live', 'sample'].includes(modeFilter)) {
-            return sendJson(res, 400, { success: false, error: { code: 'BAD_MODE', message: 'Mode filter must be live or sample. Modes are never mixed.' } });
+          if (!asset.trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass an asset ticker.' } });
+          const modeFilter = url.searchParams.get('mode') || mode();
+          if (modeFilter !== mode()) {
+            return sendJson(res, 400, { success: false, error: { code: 'BAD_MODE', message: 'History only shows the current data mode. Modes are never mixed.' } });
           }
           return sendJson(res, 200, { success: true, data: { mode: mode(), compare: snapshotCollector.compareAsset(asset, { mode: modeFilter }) } });
         }
@@ -1498,7 +1498,8 @@ export function createAppServer(options = {}) {
           } catch {
             return sendJson(res, 400, { success: false, error: { code: 'BAD_ID', message: 'Snapshot id was not valid text. List bundles at /api/snapshots.' } });
           }
-          const bundle = snapshotCollector.get(idOrTimestamp);
+          const foundBundle = snapshotCollector.get(idOrTimestamp);
+          const bundle = foundBundle?.mode === mode() ? foundBundle : null;
           if (!bundle) {
             return sendJson(res, 404, { success: false, error: { code: 'SNAPSHOT_NOT_FOUND', message: `No snapshot bundle matched "${idOrTimestamp}". List bundles at /api/snapshots.` } });
           }
@@ -1534,9 +1535,9 @@ export function createAppServer(options = {}) {
         }
         if (path === '/api/verdict') {
           const q = cappedParam(url, 'q') || cappedParam(url, 'ticker');
-          if (!q.trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass a ticker like ?q=BTC.' } });
+          if (!q.trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass a ticker.' } });
           const data = await verdictPayload(q, cappedParam(url, 'trader'));
-          if (!data) return sendJson(res, 404, { success: false, error: { code: 'ASSET_NOT_FOUND', message: `No asset matched "${q}". Try BTC, ETH, NVDA or TSLA.` } });
+          if (!data) return sendJson(res, 404, { success: false, error: { code: 'ASSET_NOT_FOUND', message: `No asset matched "${q}". Try a ticker from Asset Explorer.` } });
           return sendJson(res, 200, { success: true, data });
         }
         if (path === '/api/traders') {
@@ -1564,7 +1565,7 @@ export function createAppServer(options = {}) {
         }
         if (path === '/api/asset') {
           const q = cappedParam(url, 'q');
-          if (!q.trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass a ticker like ?q=BTC.' } });
+          if (!q.trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass a ticker.' } });
           const data = await verdictPayload(q, cappedParam(url, 'trader'));
           if (!data) return sendJson(res, 404, { success: false, error: { code: 'ASSET_NOT_FOUND', message: `No asset matched "${q}".` } });
           return sendJson(res, 200, { success: true, data });
@@ -1620,7 +1621,9 @@ export function createAppServer(options = {}) {
           if (!['combined', 'asset', 'positioning', 'thesis', 'trader'].includes(type)) {
             return sendJson(res, 400, { success: false, error: { code: 'BAD_TYPE', message: 'Report type must be combined, asset, positioning, thesis or trader.' } });
           }
-          const q = cappedParam(url, 'q') || 'BTC';
+          let q = cappedParam(url, 'q');
+          if (!q && type !== 'trader') q = (await overviewPayload()).examples?.asset?.ticker || '';
+          if (!q && type !== 'trader') return sendJson(res, 503, { success: false, error: { code: 'DATA_UNAVAILABLE', message: 'No retrieved asset is available for a default report right now. Pass a ticker.' } });
           const traderQuery = cappedParam(url, 'trader');
           const verdict = type === 'trader' ? null : await verdictPayload(q, traderQuery);
           if (type !== 'trader' && !verdict) return sendJson(res, 404, { success: false, error: { code: 'ASSET_NOT_FOUND', message: `No asset matched "${q}".` } });
@@ -1683,14 +1686,14 @@ export function createAppServer(options = {}) {
                 'GET /v2/theses', 'GET /v2/theses/{thesisId}',
                 'GET /v2/feed', 'GET /v2/events', 'GET /v2/messages',
                 'POST /api/webhooks/centaur receiver for Centaur webhooks, registration is an operator step',
-                'GET /api/snapshots list bundle metadata, GET /api/snapshots/:idOrTimestamp one bundle, GET /api/snapshots/compare?asset=BTC earliest against latest',
+                'GET /api/snapshots list bundle metadata, GET /api/snapshots/:idOrTimestamp one bundle, GET /api/snapshots/compare with an asset ticker, earliest against latest',
                 'POST /api/admin/snapshots/capture token protected manual capture',
                 'POST /api/agent Guardian Agent: tool running intents over the same engines, cited claims, refusal on thin evidence',
               ],
               checks: [
                 'npm test runs the scoring unit tests and sample mode API tests',
                 'curl /api/health reports live or sample mode honestly',
-                'curl "/api/verdict?q=BTC" returns the full component breakdown',
+                'curl /api/verdict with a ticker returns the full component breakdown',
                 ...(mode() === 'sample'
                   ? ['curl "/api/verdict?q=NVDA&trader=basispoint" shows the trader layer drag and cap (sample identities, sample mode only)',
                      'curl "/api/trader?q=northpeakdesk" returns the trader receipts (sample mode only)']

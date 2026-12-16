@@ -279,7 +279,7 @@ function untrustedEvidence(context) {
 
 const insufficient = (mode, what, ctx, period = 'current snapshot') => composeValidatedAnswer({
   mode,
-  answer: `Insufficient evidence in the retrieved records to answer that well. ${what} Try a named asset like BTC, NVDA or XAU, ask where positioning disagrees, or ask which traders read proven.`,
+  answer: `Insufficient evidence in the retrieved records to answer that well. ${what} Try a named asset from Asset Explorer, ask where positioning disagrees, or ask which traders read proven.`,
   records: [],
   claims: [{
     text: 'Retrieved records do not support a grounded answer to this question.',
