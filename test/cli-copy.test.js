@@ -17,7 +17,7 @@ test('cli terminal renders in overview, guardian rail and settings', () => {
   assert.match(app, /triad check \$\{assetRef\}/); // exact slug, ticker alone collides (BB)
   assert.match(app, /--trader \$\{ref\}/);
   assert.ok(app.includes('triad crowded'));
-  assert.ok(app.includes('triad theses'));
+  assert.ok(!app.includes('triad clock ${assetRef}')); // slim block: three rows only
   assert.ok(!app.includes('triad check BTC'));
   assert.ok(!app.includes('--trader handle'));
 });
