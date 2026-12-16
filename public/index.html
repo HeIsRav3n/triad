@@ -34,14 +34,14 @@
 <body>
 <a class="skiplink" href="#view">Skip to content</a>
 <div class="intro" id="intro" hidden aria-label="TRIAD introduction">
-  <button class="introSkip" id="introSkip" type="button">Skip intro</button>
+  <button class="introSkip" id="introSkip" type="button"><span class="ico btnicon" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></span><span>Skip intro</span></button>
   <img src="/brand/logo-animated.svg" alt="" width="640" height="360">
 </div>
 <div class="shell">
   <aside class="sidebar" id="sidebar" aria-label="Sidebar">
-    <a class="brand" href="#/overview" aria-label="TRIAD home">
+    <a class="brand brandlockup" href="#/overview" aria-label="TRIAD home">
       <img class="brandmark" src="/brand/logo-icon.svg" alt="" width="38" height="38">
-      <span class="brandtext"><strong>TRIAD</strong><small>Powered by Centaur</small></span>
+      <span class="brandtext"><strong class="brandwordmark">TRIAD</strong><small class="brandtagline">Powered by Centaur</small></span>
     </a>
     <div class="workspace">
       <label class="sr" for="workspaceSelect">Workspace</label>
@@ -52,26 +52,27 @@
       </select>
     </div>
     <nav class="sidenav" id="sideNav" aria-label="Platform"></nav>
-    <button class="collapseBtn" id="collapseBtn" type="button" aria-label="Collapse navigation"><span aria-hidden="true">‹</span><span class="lbl">Collapse</span></button>
+    <button class="collapseBtn" id="collapseBtn" type="button" aria-label="Collapse navigation" aria-expanded="true"><span class="ico collapseicon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></span><span class="lbl">Collapse</span></button>
     <p class="sidefoot">Who is trading. Where is the market moving. Why are they positioning.</p>
   </aside>
   <div class="scrim" id="scrim" hidden></div>
   <div class="mainwrap">
     <header class="topbar">
-      <button class="iconbtn menuBtn" id="menuBtn" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar"><span aria-hidden="true">☰</span></button>
-      <a class="mobilebrand" href="#/overview" aria-label="TRIAD home"><img src="/brand/logo-icon.svg" alt="" width="30" height="30"><strong>TRIAD</strong></a>
+      <button class="iconbtn menuBtn" id="menuBtn" type="button" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar"><span class="ico menuicon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg></span></button>
+      <a class="mobilebrand brandlockup brandlockup--mobile" href="#/overview" aria-label="TRIAD home"><img class="brandmark brandmark--mobile" src="/brand/logo-icon.svg" alt="" width="30" height="30"><strong class="brandwordmark">TRIAD</strong></a>
       <div class="globalsearch">
         <label class="sr" for="globalSearch">Search traders, assets and theses</label>
-        <input id="globalSearch" type="search" role="combobox" aria-expanded="false" aria-controls="searchResults" aria-autocomplete="list" placeholder="Search traders, assets, theses" autocomplete="off" spellcheck="false">
+        <span class="ico searchicon" aria-hidden="true" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);display:inline-flex;pointer-events:none;color:var(--muted)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.4 15.4L20.5 20.5"/></svg></span>
+        <input id="globalSearch" class="globalsearchinput" style="padding-left:40px" type="search" role="combobox" aria-expanded="false" aria-controls="searchResults" aria-autocomplete="list" placeholder="Search traders, assets, theses" autocomplete="off" spellcheck="false">
         <kbd class="searchKbd" aria-hidden="true">Ctrl K</kbd>
         <div id="searchResults" class="searchresults" role="listbox" aria-label="Search results" hidden></div>
       </div>
-      <button class="iconbtn paletteBtn" id="paletteBtn" type="button" aria-keyshortcuts="Control+K Meta+K">Command <kbd>⌘K</kbd></button>
-      <span class="syncwrap"><span id="modePill" class="modepill">Loading</span><small id="syncTime" class="syncTime"></small></span>
-      <a class="iconbtn" href="#/alerts" id="alertLink" aria-label="Intelligence Radar"><span class="topbtnlabel">Radar</span><svg aria-hidden="true" class="topbtnicon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 16v-5a6 6 0 0112 0v5l2 3H4z"/><path d="M10 21a2 2 0 004 0"/></svg> <span id="alertCount" class="badge" hidden>0</span></a>
-      <button class="iconbtn" id="refreshBtn" type="button" aria-label="Refresh"><span class="topbtnlabel">Refresh</span><span aria-hidden="true" class="topbtnicon">↻</span></button>
+      <button class="iconbtn paletteBtn" id="paletteBtn" type="button" aria-label="Open command palette" aria-keyshortcuts="Control+K Meta+K"><span class="ico commandicon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M17.2 4.1a2.7 2.7 0 0 0-2.7 2.7v10.4a2.7 2.7 0 0 0 2.7 2.7 2.7 2.7 0 0 0 2.7-2.7 2.7 2.7 0 0 0-2.7-2.7H6.8a2.7 2.7 0 0 0-2.7 2.7 2.7 2.7 0 0 0 2.7 2.7 2.7 2.7 0 0 0 2.7-2.7V6.8a2.7 2.7 0 0 0-2.7-2.7 2.7 2.7 0 0 0-2.7 2.7 2.7 2.7 0 0 0 2.7 2.7h10.4a2.7 2.7 0 0 0 2.7-2.7 2.7 2.7 0 0 0-2.7-2.7z"/></svg></span><span class="paletteBtnLabel">Command</span> <kbd>K</kbd></button>
+      <span class="syncwrap"><span id="modePill" class="modepill"><span class="ico modepilldot" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/></svg></span><span class="modepilllabel">Loading</span></span><small id="syncTime" class="syncTime"></small></span>
+      <a class="iconbtn" href="#/alerts" id="alertLink" aria-label="Intelligence Radar"><span class="topbtnlabel">Radar</span><span class="ico topbtnicon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 3.5v2.3"/><path d="M6.5 15.5v-4a5.5 5.5 0 0 1 11 0v4l1.7 2.8H4.8z"/><path d="M10.3 20.3a1.9 1.9 0 0 0 3.4 0"/></svg></span> <span id="alertCount" class="badge" aria-hidden="true" hidden>0</span></a>
+      <button class="iconbtn" id="refreshBtn" type="button" aria-label="Refresh"><span class="topbtnlabel">Refresh</span><span class="ico topbtnicon" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6"/><path d="M20.5 3.5v5h-5"/></svg></span></button>
       <div class="avatarwrap">
-        <button class="avatar" id="avatarBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Workspace menu">T</button>
+        <button class="avatar" id="avatarBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Workspace menu"><span class="avatarmonogram" aria-hidden="true">T</span></button>
         <div class="avatarmenu" id="avatarMenu" role="menu" hidden>
           <p class="small muted" id="avatarStatus">Loading status</p>
           <a role="menuitem" href="#/settings">How TRIAD works</a>
@@ -81,12 +82,12 @@
       </div>
     </header>
     <div id="sampleBanner" class="samplebanner" hidden>
-      Sample data is on show. Numbers are examples, clearly labelled.
+      <span class="ico samplebannericon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="1.1" fill="currentColor" stroke="none"/></svg></span><span>Sample data is on show. Numbers are examples, clearly labelled.</span>
     </div>
     <main id="view" class="view" aria-live="polite" tabindex="-1"></main>
     <footer class="foot">
       <p>TRIAD reads Centaur trader records, positioning intelligence and theses. Public calls tracked by Centaur, never a full brokerage record. Positioning research, not financial advice.</p>
-      <p><a href="https://docs.centaur.io">Centaur docs</a> · <a href="#/settings">How TRIAD works</a></p>
+      <p><a href="https://docs.centaur.io"><span>Centaur docs</span> <span class="ico footericon" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg></span></a> · <a href="#/settings">How TRIAD works</a></p>
     </footer>
   </div>
 </div>
@@ -94,14 +95,18 @@
 <div class="palette" id="palette" hidden role="dialog" aria-modal="true" aria-label="Command palette">
   <div class="paletteCard">
     <label class="sr" for="paletteInput">Command or search</label>
-    <input id="paletteInput" placeholder="Go to a view, asset, trader or thesis" autocomplete="off" spellcheck="false">
+    <div class="paletteSearchRow" style="display:flex;align-items:center;gap:8px">
+      <span class="ico paletteSearchIcon" aria-hidden="true" style="display:inline-flex;flex:0 0 auto;color:var(--muted);margin-left:6px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.4 15.4L20.5 20.5"/></svg></span>
+      <input id="paletteInput" placeholder="Go to a view, asset, trader or thesis" autocomplete="off" spellcheck="false" style="flex:1;min-width:0">
+      <button class="iconbtn paletteClose" id="paletteClose" type="button" aria-label="Close command palette"><span class="ico closeicon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></span></button>
+    </div>
     <div id="paletteResults" class="paletteResults"></div>
     <p class="small muted paletteHint">Arrow keys move. Enter opens. Escape closes.</p>
   </div>
 </div>
 <div class="palette" id="shortcuts" hidden role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
   <div class="paletteCard shortcutsCard">
-    <div class="shortcutsHead"><h2 id="shortcutsTitle">Keyboard shortcuts</h2><button class="iconbtn" id="shortcutsClose" type="button" aria-label="Close keyboard shortcuts">Close</button></div>
+    <div class="shortcutsHead"><h2 id="shortcutsTitle">Keyboard shortcuts</h2><button class="iconbtn" id="shortcutsClose" type="button" aria-label="Close keyboard shortcuts"><span class="ico closeicon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></span><span>Close</span></button></div>
     <dl class="shortcutList">
       <div><dt><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>K</kbd></dt><dd>Open command palette</dd></div>
       <div><dt><kbd>/</kbd></dt><dd>Search traders, assets and theses</dd></div>

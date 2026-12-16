@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" role="img" aria-label="TRIAD">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 236 64" role="img" aria-label="TRIAD">
 <title>TRIAD</title><g fill="none" stroke-linecap="round" stroke-linejoin="round" >
   <path d="M32 9 L15.5 41" stroke="#20C997" stroke-width="7"/>
-  <path d="M49 41.5 L32.8 9.8" stroke="#448AFF" stroke-width="7"/>
-  <path d="M17 50 L47 50" stroke="#A78BFA" stroke-width="7"/>
+  <path d="M32 9 L48.5 41" stroke="#448AFF" stroke-width="7"/>
+  <path d="M17.5 50 L46.5 50" stroke="#A78BFA" stroke-width="7"/>
   <path d="M32 30 L38.5 41 L25.5 41 Z" fill="#F4F7FC" stroke="none"/>
 </g>
-<text x="76" y="36" font-family="Inter, Geist, system-ui, sans-serif" font-size="27" font-weight="700" letter-spacing="6" fill="#F4F7FC">TRIAD</text>
-<text x="77" y="53" font-family="Inter, Geist, system-ui, sans-serif" font-size="10.5" letter-spacing="2.4" fill="#929DB0">POWERED BY CENTAUR</text></svg>
+<text x="68" y="36" font-family="Inter, Geist, system-ui, sans-serif" font-size="27" font-weight="700" letter-spacing="6" fill="#F4F7FC">TRIAD</text>
+<text x="69" y="53" font-family="Inter, Geist, system-ui, sans-serif" font-size="10.5" letter-spacing="2.4" fill="#929DB0">POWERED BY CENTAUR</text></svg>

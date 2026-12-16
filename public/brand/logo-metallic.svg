@@ -13,11 +13,11 @@
 </defs>
 <rect width="640" height="360" fill="#080B12"/>
 <g transform="translate(192,42) scale(4)" filter="url(#soft)">
-<g fill="none" stroke-linecap="round">
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
 <path d="M32 9 L15.5 41" stroke="url(#ti)" stroke-width="7"/>
-<path d="M49 41.5 L32.8 9.8" stroke="url(#ti)" stroke-width="7"/>
-<path d="M17 50 L47 50" stroke="url(#ti)" stroke-width="7"/>
-<path d="M32 9 L15.5 41 M49 41.5 L32.8 9.8 M17 50 L47 50" stroke="url(#edge)" stroke-width="1.1" opacity=".9"/>
+<path d="M32 9 L48.5 41" stroke="url(#ti)" stroke-width="7"/>
+<path d="M17.5 50 L46.5 50" stroke="url(#ti)" stroke-width="7"/>
+<path d="M32 9 L15.5 41 M32 9 L48.5 41 M17.5 50 L46.5 50" stroke="url(#edge)" stroke-width="1.1" opacity=".9"/>
 <path d="M32 30 L38.5 41 L25.5 41 Z" fill="url(#ti)"/>
 </g></g>
-<text x="320" y="326" text-anchor="middle" font-family="Inter, Geist, system-ui, sans-serif" font-size="30" font-weight="700" letter-spacing="14" fill="#F4F7FC">TRIAD</text></svg>
+<text x="327" y="326" text-anchor="middle" font-family="Inter, Geist, system-ui, sans-serif" font-size="30" font-weight="700" letter-spacing="14" fill="#F4F7FC">TRIAD</text></svg>

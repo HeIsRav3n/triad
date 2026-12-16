@@ -23,12 +23,12 @@
 </defs>
 <rect width="640" height="360" fill="#080B12"/>
 <g clip-path="url(#frame)">
-<g transform="translate(192,42) scale(4)" fill="none" stroke-linecap="round">
+<g transform="translate(192,42) scale(4)" fill="none" stroke-linecap="round" stroke-linejoin="round">
 <path class="seg s1" d="M32 9 L15.5 41" stroke="url(#ti)" stroke-width="7"/>
-<path class="seg s2" d="M49 41.5 L32.8 9.8" stroke="#448AFF" stroke-width="7"/>
-<path class="seg s3" d="M17 50 L47 50" stroke="url(#ti)" stroke-width="7"/>
+<path class="seg s2" d="M32 9 L48.5 41" stroke="#448AFF" stroke-width="7"/>
+<path class="seg s3" d="M17.5 50 L46.5 50" stroke="url(#ti)" stroke-width="7"/>
 <path class="node" d="M32 30 L38.5 41 L25.5 41 Z" fill="#F4F7FC" stroke="none"/>
 </g>
 <rect class="sweep" x="0" y="-40" width="170" height="440" fill="url(#beam)"/>
 </g>
-<text class="word" x="320" y="326" text-anchor="middle" font-family="Inter, Geist, system-ui, sans-serif" font-size="30" font-weight="700" letter-spacing="14" fill="#F4F7FC">TRIAD</text></svg>
+<text class="word" x="327" y="326" text-anchor="middle" font-family="Inter, Geist, system-ui, sans-serif" font-size="30" font-weight="700" letter-spacing="14" fill="#F4F7FC">TRIAD</text></svg>
