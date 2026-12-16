@@ -32,6 +32,7 @@ import {
   normalizeTradingEvent, summarizeRecords,
 } from './records.js';
 import { traderAlternatives, positioningAlternatives, thesisTrend, crowdingChange } from './alternatives.js';
+import { verdictUpgrades, disagreementRows } from './upgrades.js';
 
 // Snapshot collector: history starts at first live capture. Scheduled
 // capture is live only; sample bundles come from explicit token
@@ -726,7 +727,7 @@ async function verdictPayload(query, traderQuery) {
   const sortedTheses = [...new Map((theses || []).map((t) => [t.id ?? Symbol(), t])).values()]
     .sort((a, b) => (b.importance || 0) - (a.importance || 0));
 
-  return {
+  const payload = {
     mode: mode(),
     generatedAt: new Date().toISOString(),
     // Three distinct layers, never blended: verified Centaur source
@@ -789,6 +790,8 @@ async function verdictPayload(query, traderQuery) {
         : null,
     },
   };
+  payload.upgrades = verdictUpgrades(payload);
+  return payload;
 }
 
 
@@ -1168,6 +1171,7 @@ async function overviewPayload() {
     leaders,
     positionViews,
     disagreement,
+    disagreementMapRows: disagreementRows({ disagreement }),
     topTraders: topTraders.map((r) => slimTraderRow(r)),
     recentTraderActivity,
     recentTraderActivityError: evidenceResult.error,
@@ -2042,6 +2046,9 @@ export function createAppServer(options = {}) {
       // UI numbers and unit tests run identical code (src/product.js).
       if (path === '/product.js') {
         return await serveStatic(req, res, 'product.js', fileURLToPath(new URL('./product.js', import.meta.url)));
+      }
+      if (path === '/upgrades.js') {
+        return await serveStatic(req, res, 'upgrades.js', fileURLToPath(new URL('./upgrades.js', import.meta.url)));
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.setHeader('allow', 'GET, HEAD');

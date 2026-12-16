@@ -1,4 +1,5 @@
 import { verdictMeaning } from './score.js';
+import { verdictUpgrades } from './upgrades.js';
 const plainNum = (v) => String(v ?? 'no data').replace(/^-/, '−');
 const signedNum = (v) => `${Number(v) > 0 ? '+' : ''}${plainNum(v)}`;
 const COMPONENT_LABELS = { smartMoney: 'Smart money', crowding: 'Crowding cost', specialists: 'Specialists', leaders: 'Leaders confluence', momentum: 'Momentum and timing', theses: 'Thesis balance' };
@@ -22,9 +23,9 @@ export function buildReport({ type = 'combined', mode = 'sample', verdict = null
   // carries no asset verdict. Data limits always ride along.
   const wanted = {
     combined: null,
-    asset: ['Verdict', 'Score components', 'Positioning records', 'Thesis records', 'Reading', 'Data limits'],
-    positioning: ['Verdict', 'Positioning records', 'Reading', 'Data limits'],
-    thesis: ['Verdict', 'Thesis records', 'Reading', 'Data limits'],
+    asset: ['Verdict', 'Score components', 'Copy Cost Clock', 'Disagreement Map', 'Thesis Stress Test', 'Positioning records', 'Thesis records', 'Reading', 'Data limits'],
+    positioning: ['Verdict', 'Copy Cost Clock', 'Disagreement Map', 'Positioning records', 'Reading', 'Data limits'],
+    thesis: ['Verdict', 'Thesis Stress Test', 'Thesis records', 'Reading', 'Data limits'],
     trader: ['Trader records', 'Trader assessment', 'Reading', 'Data limits'],
   }[type] ?? null;
   const push = (heading, kind, lines) => {
@@ -73,6 +74,28 @@ export function buildReport({ type = 'combined', mode = 'sample', verdict = null
       `${trader.trader.name} reads ${a.label}, skill score ${plainNum(a.skillScore)}, confidence ${plainNum(Math.round((a.confidence || 0) * 100))} percent, on ${plainNum(a.sampleSize)} scored public calls. Label and skill are TRIAD calculations from the records above, formula in Settings.`,
     ]);
   }
+  const upgrades = verdict ? (verdict.upgrades || verdictUpgrades(verdict)) : null;
+  if (upgrades) {
+    const clock = upgrades.copyCostClock;
+    push('Copy Cost Clock', 'calculated', [
+      clock.available
+        ? `${clock.label} at decay score ${plainNum(clock.decayScore)} of 100. ${clock.headline} Newest timed record is ${clock.newest.ageLabel}, median record age is ${clock.medianAgeLabel}, across ${plainNum(clock.counts.timed)} timed records.`
+        : clock.headline,
+      clock.methodology,
+    ]);
+    const map = upgrades.disagreementMap;
+    push('Disagreement Map', 'calculated', [
+      map.available ? `Tension ${plainNum(map.tension)} of 100, zone ${map.zone}. ${map.headline}` : map.headline,
+      ...map.voices.map((voice) => `${voice.name}: ${voice.direction}. ${voice.detail}`),
+      map.methodology,
+    ]);
+    const stress = upgrades.stressTest;
+    push('Thesis Stress Test', 'calculated', [
+      stress.headline,
+      ...stress.flips.map((flip) => flip.text),
+      stress.methodology,
+    ]);
+  }
   push('Reading', 'interpretation', [
     v && v.verdict === 'FADE' ? verdictMeaning('FADE') : null,
     v && v.verdict === 'FOLLOW' ? verdictMeaning('FOLLOW') : null,
@@ -106,6 +129,7 @@ export function buildReport({ type = 'combined', mode = 'sample', verdict = null
     asset,
     verdict: v ? { word: v.verdict, score: v.score, coverage: v.coverage, coverageTotal: v.coverageTotal } : null,
     sections,
+    upgrades,
     layers: {
       verified: 'Verified source data: Centaur records as retrieved, with source links where the shape carries them.',
       calculated: 'Calculated metrics: TRIAD formula outputs. Weights, thresholds and the trader rule are published below and in Settings.',

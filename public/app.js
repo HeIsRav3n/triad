@@ -1,5 +1,6 @@
-import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216k';
-import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216k';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216l';
+import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216l';
+import { verdictUpgrades, simulateStress, whatChanged } from './upgrades.js?v=20261216l';
 
 const $ = (s) => document.querySelector(s);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -155,7 +156,7 @@ const btnIcon = (name) => icon(name, 'btnicon', 16);
 // versioned SVGs, decorative because the section title carries meaning.
 const SECTION_ICONS = new Set(['signalproof', 'crowdshift', 'thesisradar', 'guardian', 'intelligence', 'evidence', 'discover', 'watchlist', 'reports', 'cli']);
 const sectionIcon = (name, size = 44) => SECTION_ICONS.has(name)
-  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216k" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
+  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216l" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
   : icon(name, 'sectionIconFallback', size);
 const ROUTE_SECTION_ICON = { discover: 'discover', opportunities: 'discover', signalproof: 'signalproof', crowdshift: 'crowdshift', thesisradar: 'thesisradar', intelligence: 'intelligence', ai: 'guardian', evidence: 'evidence', reports: 'reports', watchlists: 'watchlist', saved: 'reports' };
 const navIcon = (route) => ROUTE_SECTION_ICON[route] ? sectionIcon(ROUTE_SECTION_ICON[route], 24) : icon(route);
@@ -294,6 +295,7 @@ function cliCommands(examples = null) {
   const ref = strong?.ref || strong?.handle || strong?.slug;
   if (assetRef) commands.push([`triad check ${assetRef}`, `Full verdict on ${assetLabel(asset)}`]);
   if (assetRef && ref) commands.push([`triad check ${assetRef} --trader ${ref}`, 'Second opinion on a named source']);
+  if (assetRef) commands.push([`triad clock ${assetRef}`, 'Copy Cost Clock for the retrieved example'], [`triad stress ${assetRef}`, 'Thesis Stress Test flip points']);
   commands.push(['triad crowded', 'Where the crowd is piled in'], ['triad theses', 'Strongest ranked arguments']);
   return commands;
 }
@@ -1750,6 +1752,177 @@ function thesisMonitorBlock(data) {
     ${methodDetails(dev.methodology)}
   </section>`;
 }
+// ---- Original upgrades: Copy Cost Clock, Disagreement Map,
+// Thesis Stress Test, What Changed Since You Saved. Calculations
+// come from /upgrades.js, identical to server and tests.
+function upgradesOf(data) {
+  return data?.upgrades || verdictUpgrades(data || {});
+}
+function clockPanel(data) {
+  const clock = upgradesOf(data).copyCostClock;
+  const pctWidth = clock.available ? clock.decayScore : 0;
+  return `<article class="card upgradeCard clockCard">
+    <p class="tag">${layerBadge('calculated')} Copy Cost Clock</p>
+    <div class="upgradeHead"><strong class="upgradeValue">${esc(clock.label)}</strong>
+    <span class="pill ${clock.state === 'fresh' ? 'follow' : clock.state === 'expired' || clock.state === 'stale' ? 'fade' : 'noedge'}">${clock.available ? `decay ${clock.decayScore} of 100` : 'unavailable'}</span></div>
+    <div class="decayTrack" role="img" aria-label="Evidence decay score ${clock.available ? clock.decayScore : 'unavailable'} of 100"><span style="width:${pctWidth}%"></span></div>
+    <p>${esc(clock.headline)}</p>
+    ${clock.available ? `<p class="small muted">Newest timed record ${esc(clock.newest.ageLabel)}. Median record age ${esc(clock.medianAgeLabel)}. ${clock.counts.timed} timed records${clock.counts.flagged ? `, ${clock.counts.flagged} with caution flags cooling faster` : ''}.</p>
+    <div class="rows compactRows">${clock.records.slice(0, 4).map((r) => `<div class="row"><span class="main"><strong>${esc(r.label)}</strong><div class="meta">${esc(r.ageLabel)} · freshness ${r.freshness}</div></span></div>`).join('')}</div>` : ''}
+    ${methodDetails(clock.methodology)}
+  </article>`;
+}
+function disagreementPanel(data) {
+  const map = upgradesOf(data).disagreementMap;
+  const voice = (v) => `<div class="voiceRow">
+    <span class="main"><strong>${esc(v.name)}</strong><div class="meta">${esc(v.detail)}</div></span>
+    <span class="pill ${v.direction === 'long' ? 'follow' : v.direction === 'short' ? 'fade' : 'noedge'}">${esc(v.direction)}${v.strength === null ? '' : ` · ${v.strength}`}</span></div>`;
+  return `<article class="card upgradeCard mapCard">
+    <p class="tag">${layerBadge('calculated')} Disagreement Map</p>
+    <div class="upgradeHead"><strong class="upgradeValue">${map.available ? `Tension ${map.tension}` : 'Tension unavailable'}</strong>
+    <span class="pill ${map.tension >= 65 ? 'fade' : map.tension >= 40 ? 'noedge' : 'follow'}">${esc(map.zone)}</span></div>
+    <div class="decayTrack tensionTrack" role="img" aria-label="Disagreement tension ${map.available ? map.tension : 'unavailable'} of 100"><span style="width:${map.available ? map.tension : 0}%"></span></div>
+    <p>${esc(map.headline)}</p>
+    <div class="voiceRows">${map.voices.map(voice).join('')}</div>
+    ${methodDetails(map.methodology)}
+  </article>`;
+}
+function stressPanel(data) {
+  const stress = upgradesOf(data).stressTest;
+  const b = stress.baseline;
+  const slider = (key, label, min, max, step, value, note) => `<label class="stressField">
+    <span><strong>${label}</strong><output data-stress-out="${key}">${minusText(value)}</output></span>
+    <input type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-stress="${key}" aria-label="${label}">
+    <small>${note}</small></label>`;
+  return `<article class="card upgradeCard stressCard" id="stressCard">
+    <p class="tag">${layerBadge('calculated')} Thesis Stress Test · simulation</p>
+    <div class="upgradeHead"><strong class="upgradeValue" data-stress-verdict>${esc(stress.baselineResult.verdict)}</strong>
+    <span class="pill noedge">simulated score <span data-stress-score>${minusText(stress.baselineResult.score)}</span></span></div>
+    <p>${esc(stress.headline)}</p>
+    <p class="small muted">Simulation only. Sliders move copies of the retrieved components. Live records do not change, and this is never a forecast.</p>
+    <div class="stressGrid">
+      ${slider('crowding', 'Crowding cost', 0, 25, 0.5, b.crowding, b.present.crowding ? 'Real crowding penalty magnitude.' : 'No crowding row came back, starts at zero.')}
+      ${slider('smartGap', 'Smart money gap', -30, 30, 0.5, b.smartGap, b.present.smartGap ? 'Real smart money component.' : 'No smart money row came back, starts at zero.')}
+      ${slider('thesisBalance', 'Thesis balance', -5, 5, 0.25, b.thesisBalance, b.present.thesisBalance ? 'Real thesis balance component.' : 'No thesis balance came back, starts at zero.')}
+      ${slider('sourceQuality', 'Source quality', -20, 10, 1, b.sourceQuality, b.present.sourceQuality ? 'Real trader adjustment. Weak source cap still applies.' : 'No trader named, starts at zero.')}
+    </div>
+    <p class="small" data-stress-note>${stress.baselineResult.capped ? 'Weak source cap applied in simulation, so a weak source cannot carry a follow.' : 'Move a slider to find the flip point.'}</p>
+    ${stress.flips.length ? `<div class="rows compactRows">${stress.flips.map((f) => `<div class="row"><span class="main">${esc(f.text)}</span></div>`).join('')}</div>` : ''}
+    <div class="actions"><button class="btn ghost small" type="button" data-stress-reset>${btnIcon('refresh')}<span>Reset to real values</span></button></div>
+    ${methodDetails(stress.methodology)}
+  </article>`;
+}
+function upgradesSection(data) {
+  return `<section class="section upgradesSection">
+    <div class="sectionhead"><div><h2>${layerBadge('calculated')} Original checks</h2>
+    <p>How late a copy arrives, where voices disagree, and what would flip the verdict.</p></div></div>
+    <div class="grid grid3 upgradeGrid">${clockPanel(data)}${disagreementPanel(data)}${stressPanel(data)}</div>
+  </section>`;
+}
+function bindStressTest(data) {
+  const card = $('#stressCard');
+  if (!card || !data) return;
+  const baseline = upgradesOf(data).stressTest.baseline;
+  const inputs = [...card.querySelectorAll('[data-stress]')];
+  const paint = () => {
+    const values = Object.fromEntries(inputs.map((i) => [i.dataset.stress, Number(i.value)]));
+    const sim = simulateStress(baseline, values);
+    card.querySelector('[data-stress-verdict]').textContent = sim.verdict;
+    card.querySelector('[data-stress-score]').textContent = minusText(sim.score);
+    card.querySelector('[data-stress-note]').textContent = sim.capped
+      ? 'Weak source cap applied in simulation, so a weak source cannot carry a follow.'
+      : `Simulated ${sim.verdict} at score ${minusText(sim.score)}. Real verdict stays ${baseline.realVerdict || 'unchanged'} at score ${minusText(baseline.realScore ?? 'no data')}.`;
+    for (const input of inputs) {
+      const out = card.querySelector(`[data-stress-out="${input.dataset.stress}"]`);
+      if (out) out.textContent = minusText(input.value);
+    }
+  };
+  inputs.forEach((i) => i.addEventListener('input', paint));
+  card.querySelector('[data-stress-reset]')?.addEventListener('click', () => {
+    for (const input of inputs) input.value = baseline[input.dataset.stress];
+    paint();
+    toast('Stress test reset to real values.');
+  });
+  paint();
+}
+const SAVED_CHECK_KEY = 'triadSavedCheckV1';
+const SAVED_CHECK_SESSION = 'triadSavedCheckDiffV1';
+function savedCheckSnapshot(ov) {
+  const items = [];
+  const assetRows = [...(ov?.crowded || []), ...(ov?.trending || []), ...(ov?.disagreement || []), ...(ov?.early || [])];
+  for (const item of state.watchlists.flatMap((w) => w.items)) {
+    if (item.kind === 'asset') {
+      const row = assetRows.find((r) => (item.slug && r.asset?.slug === item.slug) || (item.ticker && r.asset?.ticker === item.ticker));
+      const thesis = (ov?.thesisDevelopments || []).find((t) => t.asset?.slug === item.slug || t.assetTicker === item.ticker);
+      items.push({
+        key: item.slug || item.key, kind: 'asset', label: item.label,
+        verdict: row?.verdict || null, score: row?.score ?? null,
+        crowding: row?.net ?? null, backers: thesis?.backerCount ?? null,
+        traderLabel: null, href: `#/asset/${encodeURIComponent(item.slug || item.key)}`,
+      });
+    } else if (item.kind === 'trader') {
+      const row = (ov?.topTraders || []).find((r) => r.slug === item.key || r.trader?.slug === item.key || r.name === item.label);
+      items.push({
+        key: item.key, kind: 'trader', label: item.label, verdict: null, score: row?.skillScore ?? null,
+        crowding: null, backers: null, traderLabel: row?.label || null,
+        href: `#/trader/${encodeURIComponent(item.key)}`,
+      });
+    } else {
+      const thesis = (ov?.thesisDevelopments || []).find((t) => String(t.id) === String(item.key));
+      items.push({
+        key: item.key, kind: 'thesis', label: item.label, verdict: null, score: thesis?.importance ?? null,
+        crowding: null, backers: thesis?.backerCount ?? null, traderLabel: null,
+        href: `#/thesis/${encodeURIComponent(item.key)}`,
+      });
+    }
+  }
+  for (const saved of (state.savedResearch || []).slice(0, 20)) {
+    items.push({ key: saved.id || saved.title, kind: 'saved', label: saved.title || 'Saved research', verdict: null, score: null, crowding: null, backers: null, traderLabel: null, href: saved.href || '#/saved' });
+  }
+  return { at: new Date().toISOString(), mode: mode || ov?.mode || null, items };
+}
+function savedCheckDiff(ov, { updateBaseline = true } = {}) {
+  try {
+    const session = sessionStorage.getItem(SAVED_CHECK_SESSION);
+    if (session) return JSON.parse(session);
+  } catch { /* session storage blocked: compute fresh */ }
+  let previous = null;
+  try { previous = JSON.parse(localStorage.getItem(SAVED_CHECK_KEY) || 'null'); } catch { previous = null; }
+  const current = savedCheckSnapshot(ov);
+  const diff = whatChanged(previous, current);
+  if (updateBaseline) {
+    try { localStorage.setItem(SAVED_CHECK_KEY, JSON.stringify(current)); } catch { /* keep working in memory */ }
+    try { sessionStorage.setItem(SAVED_CHECK_SESSION, JSON.stringify(diff)); } catch { /* ignore */ }
+  }
+  return diff;
+}
+function whatChangedPanel(diff, { compact = false } = {}) {
+  if (!diff) return '';
+  return `<section class="section whatChangedSection">
+    <div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('watchlist', 42)}<span>What Changed Since You Saved</span></h2>
+    <p>${layerBadge('calculated')} ${esc(diff.headline)}${diff.since ? ` Saved check ${esc(humanTime(diff.since) || 'date unavailable')}.` : ''}</p></div>
+    <a href="#/watchlists"><span>Open watchlists</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
+    ${diff.changes?.length ? `<div class="rows">${diff.changes.slice(0, compact ? 4 : 20).map((c) => `<a class="row" href="${esc(c.href || '#/watchlists')}"><span class="main"><strong>${esc(c.label)}</strong><div class="meta">${esc(c.text)}</div></span><span class="right"><span class="pill noedge">${esc(c.type)}</span></span></a>`).join('')}</div>`
+      : emptyPlain('watchlists', diff.firstVisit ? 'Baseline saved on this device. Watch assets, traders or theses, then return to see verdict flips, crowding moves, backer moves and label changes.' : 'Nothing material changed in your saved items since the saved check.')}
+    ${methodDetails(diff.methodology)}
+  </section>`;
+}
+function overviewDisagreementPanel(ov) {
+  const rows = ov?.disagreementMapRows || [];
+  return `<section class="section disagreementOverviewSection">
+    <div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('crowdshift', 42)}<span>Disagreement Map</span></h2>
+    <p>${layerBadge('calculated')} Where smart money and the crowd point opposite ways. Tension is the gap size, capped at 100.</p></div>
+    <a href="#/crowdshift"><span>Open CrowdShift</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
+    ${rows.length ? `<div class="grid grid3">${rows.slice(0, 6).map((r) => `<article class="card upgradeCard">
+      <p class="tag">${esc(r.asset?.name || 'Asset')} (${esc(r.asset?.ticker || '')})</p>
+      <div class="upgradeHead"><strong class="upgradeValue">Tension ${r.tension ?? 'no data'}</strong>${r.verdict ? verdictPill(r.verdict) : ''}</div>
+      <div class="decayTrack tensionTrack"><span style="width:${r.tension || 0}%"></span></div>
+      <p class="small">Smart money ${esc(r.smartDirection || 'unclear')}, crowd ${esc(r.crowdDirection || 'unclear')}, gap ${r.gap === null ? 'no data' : minusText(r.gap)} points.</p>
+      <div class="actions"><a class="btn ghost small" href="${esc(assetHref(r.asset))}"><span>Open asset</span>${btnIcon('arrowRight')}</a></div>
+    </article>`).join('')}</div>` : emptyBlock('crowdshift', 'No smart against crowd disagreement rows returned right now.')}
+  </section>`;
+}
+
 function verdictPanel(data) {
   currentVerdict = data;
   const v = data.verdict;
@@ -1793,6 +1966,7 @@ function verdictPanel(data) {
     </div>
     <p class="small muted" id="shareStatus"></p>
   </section>
+  ${upgradesSection(data)}
   <section class="section positionedSection">
     <div class="sectionhead"><div><h2>${layerBadge('verified')} Traders positioned on ${esc(a.ticker)}</h2>
     <p>Top tracked traders on each side, with the record behind the name.</p></div><a href="#/discover"><span>Discover traders</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
@@ -1810,6 +1984,7 @@ function verdictPanel(data) {
     <div class="grid grid2">${[...(data.thesesFor || []), ...(data.thesesAgainst || [])].map((t) => thesisCard({ ...t, assetTicker: a.ticker })).join('')}</div></section>` : ''}`;
 }
 function bindVerdictActions() {
+  bindStressTest(currentVerdict);
   const share = $('#shareCardBtn');
   if (share) share.addEventListener('click', downloadCard);
   const copy = $('#copyShareBtn');
@@ -2017,6 +2192,8 @@ async function viewOverview(params) {
     ${topTraders.length ? `<div class="grid grid3 traderGrid">${topTraders.slice(0, 6).map((r, i) => traderCard(r, { rank: rankOf(r) ?? i + 1 })).join('')}</div>` : emptyBlock('users', 'No ranked traders returned right now.')}
   </section>
   ${convergence()}
+  ${overviewDisagreementPanel(ov)}
+  ${whatChangedPanel(savedCheckDiff(ov), { compact: true })}
   <div class="editorial">
     <section class="panel"><div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('crowdshift', 42)}<span>Market positioning</span></h2><p>Where positioning is one sided right now.</p></div><a href="#/crowdshift"><span>Open CrowdShift</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
       <p class="small muted">Open an asset for the full second opinion.</p>
@@ -2973,7 +3150,7 @@ async function viewIntelligence(params) {
 // card: an A frame, two eyes, one watchful core. One mark everywhere,
 // recoloured by theme tokens only.
 const guardianMark = (cls = 'guardianFace', size = 64) =>
-  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216k" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
+  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216l" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
 
 function guardianSuggestionGroups(examples) {
   const asset = examples?.asset?.name || examples?.asset?.ticker || null;
@@ -2994,8 +3171,8 @@ function guardianSuggestionGroups(examples) {
       strong ? prompt(`Show receipts for ${named(strong)}`, [strong]) : prompt('What is crowded or trending right now?'),
     ] },
     { label: 'Explore', items: [
-      prompt('What is crowded or trending right now?'),
-      asset ? prompt(`Explain the ${asset} thesis`) : prompt('Which traders read proven?'),
+      asset ? prompt(`How late is a copy on ${asset}?`) : prompt('What is crowded or trending right now?'),
+      asset ? prompt(`Stress test ${asset}`) : prompt('Which traders read proven?'),
     ] },
   ].map((group) => ({
     ...group,
@@ -3447,10 +3624,13 @@ function viewSavedResearch() {
   }));
 }
 
-function viewWatchlists() {
+async function viewWatchlists() {
+  const ov = await getOverview().catch(() => null);
+  const diff = ov ? savedCheckDiff(ov) : null;
   view().innerHTML = `
   <p class="kicker">Watchlists</p><h1>Your research lists.</h1>
   <p class="lede">Saved on this device. No account needed, and nothing is locked behind a sign in. Alerts derive from watched assets only.</p>
+  ${diff ? whatChangedPanel(diff) : '<p class="muted">What Changed Since You Saved is unavailable in this read because the current records did not load. Your saved baseline is untouched.</p>'}
   <form class="checkform" id="newListForm"><input id="newListName" aria-label="New watchlist name" placeholder="New watchlist name"><button class="btn" type="submit">${btnIcon('plus')}<span>Create list</span></button></form>
   <div class="grid grid2">
   ${state.watchlists.map((w) => `<article class="card">
@@ -4031,7 +4211,7 @@ async function doRender(options = {}) {
     else if (route === 'ai') await viewGuardian(params);
     else if (route === 'opportunities') await viewOpportunities();
     else if (route === 'saved') viewSavedResearch();
-    else if (route === 'watchlists') viewWatchlists();
+    else if (route === 'watchlists') await viewWatchlists();
     else if (route === 'alerts') await viewAlerts();
     else if (route === 'reports') await viewReports(params);
     else if (route === 'settings') await viewSettings();
@@ -4090,6 +4270,6 @@ introGate.then(() => setTimeout(() => {
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js?v=20261216k', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=20261216l', { updateViaCache: 'none' }).catch(() => {});
   });
 }

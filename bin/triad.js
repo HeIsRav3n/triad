@@ -25,7 +25,7 @@ import { pathToFileURL } from 'node:url';
 export const DEFAULT_API_URL = 'https://triad-0sho.onrender.com';
 export const TIMEOUT_MS = 15000;
 
-const COMMANDS = ['check', 'crowded', 'trending', 'theses', 'trader', 'compare', 'health', 'help'];
+const COMMANDS = ['check', 'clock', 'map', 'stress', 'crowded', 'trending', 'theses', 'trader', 'compare', 'health', 'help'];
 
 export class CliError extends Error {
   constructor(message, { exitCode = 1, raw = null, status = null } = {}) {
@@ -104,6 +104,9 @@ export function parseArgs(argv) {
 
   const arity = {
     check: [1, 1, 'triad check <ticker>'],
+    clock: [1, 1, 'triad clock <ticker>'],
+    map: [1, 1, 'triad map <ticker>'],
+    stress: [1, 1, 'triad stress <ticker>'],
     trader: [1, 1, 'triad trader <handle>'],
     compare: [2, 4, 'triad compare <handle> <handle>'],
     crowded: [0, 0, 'triad crowded'],
@@ -117,7 +120,7 @@ export function parseArgs(argv) {
       : `between ${arity[0]} and ${arity[1]} arguments`;
     throw usageError(`"${command}" takes ${wanted}. Usage: ${arity[2]}.`);
   }
-  if (options.trader !== null && command !== 'check') {
+  if (options.trader !== null && !['check', 'clock', 'map', 'stress'].includes(command)) {
     throw usageError('Flag --trader only works with check, like triad check BTC --trader somehandle.');
   }
   for (const flag of ['asset', 'side', 'limit']) {
@@ -411,6 +414,52 @@ export function formatCheck(data, { useColor = false } = {}) {
     if (capLine) lines.push(capLine);
   }
 
+  const upgrades = data?.upgrades;
+  if (upgrades) {
+    const clock = upgrades.copyCostClock;
+    const map = upgrades.disagreementMap;
+    const stress = upgrades.stressTest;
+    lines.push('', 'Original checks:');
+    lines.push(clock?.available
+      ? `  Copy Cost Clock: ${clock.label}, decay ${plainNum(clock.decayScore)} of 100, newest record ${clock.newest.ageLabel}.`
+      : '  Copy Cost Clock: unavailable, no timed records came back.');
+    lines.push(map?.available
+      ? `  Disagreement Map: tension ${plainNum(map.tension)} of 100, ${map.zone}.`
+      : '  Disagreement Map: unavailable, too few voices came back.');
+    if (stress) lines.push(`  Thesis Stress Test: ${stress.headline}`);
+  }
+
+  const mode = modeLine(data?.mode);
+  if (mode) lines.push('', mode);
+  lines.push('Positioning research, not financial advice.');
+  return lines.join('\n');
+}
+
+export function formatUpgrade(data, kind, { useColor = false } = {}) {
+  const ticker = data?.asset?.ticker || data?.asset?.symbol || 'Asset';
+  const upgrades = data?.upgrades || {};
+  const lines = [];
+  if (kind === 'clock') {
+    const clock = upgrades.copyCostClock || {};
+    lines.push(`${ticker} Copy Cost Clock: ${clock.label || 'Clock unavailable'}`);
+    if (clock.available) {
+      lines.push(`Decay score ${plainNum(clock.decayScore)} of 100. ${clock.headline}`);
+      lines.push(`Newest timed record ${clock.newest.ageLabel}. Median record age ${clock.medianAgeLabel}. Timed records ${clock.counts.timed}.`);
+    } else lines.push(clock.headline || 'No timed records came back.');
+    if (clock.methodology) lines.push(clock.methodology);
+  } else if (kind === 'map') {
+    const map = upgrades.disagreementMap || {};
+    lines.push(`${ticker} Disagreement Map: ${map.available ? `tension ${plainNum(map.tension)} of 100, ${map.zone}` : 'unavailable'}`);
+    lines.push(map.headline || 'Too few voices came back.');
+    for (const voice of map.voices || []) lines.push(`  ${voice.name}: ${voice.direction}. ${voice.detail}`);
+    if (map.methodology) lines.push(map.methodology);
+  } else {
+    const stress = upgrades.stressTest || {};
+    lines.push(`${ticker} Thesis Stress Test: ${stress.baselineResult?.verdict || 'NO EDGE'} score ${plainNum(stress.baselineResult?.score)}`);
+    lines.push(stress.headline || 'Stress test unavailable.');
+    for (const flip of stress.flips || []) lines.push(`  ${flip.text}`);
+    lines.push('Simulation only. Live records do not change.');
+  }
   const mode = modeLine(data?.mode);
   if (mode) lines.push('', mode);
   lines.push('Positioning research, not financial advice.');
@@ -628,6 +677,9 @@ trader was not found, 2 the command was not understood.
 Examples:
   triad check BTC
   triad check NVDA --trader somehandle
+  triad clock BTC
+  triad map BTC
+  triad stress BTC
   triad crowded
   triad theses --asset BTC --side long --limit 5
   triad compare handleone handletwo
@@ -673,9 +725,11 @@ export async function run(argv, deps = {}) {
     let envelope;
     let render;
     let exitCode = 0;
-    if (command === 'check') {
+    if (command === 'check' || command === 'clock' || command === 'map' || command === 'stress') {
       envelope = await client.get(`/api/verdict${query({ q: positionals[0], trader: options.trader })}`);
-      render = () => formatCheck(envelope.data, { useColor });
+      render = () => (command === 'check'
+        ? formatCheck(envelope.data, { useColor })
+        : formatUpgrade(envelope.data, command, { useColor }));
     } else if (command === 'crowded') {
       envelope = await client.get('/api/board');
       render = () => formatRows(envelope.data, envelope.data?.crowded, {

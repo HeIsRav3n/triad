@@ -148,6 +148,7 @@ test('agent parses every guardian intent from plain questions', () => {
   assert.deepEqual(AGENT_INTENTS, [
     'check_asset', 'check_with_trader', 'crowded_trending', 'thesis_explain',
     'trader_receipts', 'compare_traders', 'report_summary', 'watch_add',
+    'copy_clock', 'disagreement_map', 'stress_test', 'what_changed',
   ]);
 });
 

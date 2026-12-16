@@ -26,10 +26,12 @@ import {
 } from './ai.js';
 import { buildProvenance } from './provenance.js';
 import { verdictMeaning } from './score.js';
+import { verdictUpgrades } from './upgrades.js';
 
 export const AGENT_INTENTS = [
   'check_asset', 'check_with_trader', 'crowded_trending', 'thesis_explain',
   'trader_receipts', 'compare_traders', 'report_summary', 'watch_add',
+  'copy_clock', 'disagreement_map', 'stress_test', 'what_changed',
 ];
 
 const ASSET_WORDS = [
@@ -125,6 +127,19 @@ export function parseAgentIntent(question = '', { traders = [] } = {}) {
   }
   const base = { asset, trader: named[0] || null, traders: named, question: q };
 
+  if (/\b(copy cost|how late|too late|evidence decay|freshness clock|stale evidence)\b/.test(lower)) {
+    return { ...base, intent: 'copy_clock' };
+  }
+  if (/\b(disagreement map|who disagrees|tension zone|voices disagree)\b/.test(lower)) {
+    return { ...base, intent: 'disagreement_map' };
+  }
+  if (/\b(stress test|what flips|flip point|what would change the verdict)\b/.test(lower)) {
+    return { ...base, intent: 'stress_test' };
+  }
+  if (/\b(what changed|since i saved|since my last|since last visit)\b/.test(lower)) {
+    return { ...base, intent: 'what_changed' };
+  }
+
   if (/\b(watch|add|track|save|keep an eye on)\b/.test(lower)
     && (asset || named.length || /watchlist/.test(lower))) {
     return { ...base, intent: 'watch_add' };
@@ -201,6 +216,10 @@ function suggestionsFor(intent, { asset, trader } = {}) {
     compare_traders: ['Which traders read proven?', 'What is crowded or trending right now?'],
     report_summary: [...assetPrompts.slice(0, 2), 'Which traders read proven?', 'What is crowded or trending right now?'],
     watch_add: [...assetPrompts.slice(0, 2), 'What is crowded or trending right now?', 'Which traders read proven?'],
+    copy_clock: assetName ? [`Show the disagreement map on ${assetName}`, `Stress test ${assetName}`] : DEFAULT_SUGGESTIONS,
+    disagreement_map: assetName ? [`How late is a copy on ${assetName}?`, `Stress test ${assetName}`] : DEFAULT_SUGGESTIONS,
+    stress_test: assetName ? [`Check ${assetName}`, `How late is a copy on ${assetName}?`] : DEFAULT_SUGGESTIONS,
+    what_changed: ['What is crowded or trending right now?', 'Which traders read proven?'],
   };
   return [...new Set(byIntent[intent] || DEFAULT_SUGGESTIONS)].filter(Boolean);
 }
@@ -264,6 +283,69 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
   }
   const { intent, asset, trader } = parsed;
   const suggestionContext = { asset, trader };
+
+  if (['copy_clock', 'disagreement_map', 'stress_test', 'what_changed'].includes(intent)) {
+    if (intent === 'what_changed' && !asset) {
+      step('what_changed', 'Checking saved changes', 'Saved snapshots live on this device, so the diff is worked out in Watchlists.');
+      return finish(intent, composeValidatedAnswer({
+        mode,
+        answer: 'What Changed Since You Saved compares the snapshot saved on this device with the current read. Open Watchlists to see verdict flips, crowding moves, backer moves and label changes since your saved check. Nothing leaves the device, so I cannot read that snapshot from here. Name an asset and I will check its current clock, disagreement and stress points instead.',
+        records: [], claims: [{ text: 'Saved snapshots live on the device and the diff is worked out in Watchlists.', supportingRecordIds: [], kind: 'interpretation' }],
+        retrievedRecordIds: [], retrievedAt, grounded: false,
+      }), { actions: [{ label: 'Open Watchlists', href: '#/watchlists' }], suggestionContext });
+    }
+    if (!asset) {
+      return refuse(intent, 'Name an asset first, like a ticker or full asset name, and I will run that check on its retrieved records.', suggestionContext);
+    }
+    const labels = {
+      copy_clock: ['Checking the Copy Cost Clock', 'Timing the records behind the call and scoring evidence decay.'],
+      disagreement_map: ['Mapping disagreement', 'Reading proven traders, the crowd, smart money and thesis backers as separate voices.'],
+      stress_test: ['Running the stress test', 'Moving crowding, smart money, thesis balance and source quality inside their real ranges.'],
+      what_changed: ['Checking what changed', 'Reading the current verdict beside its clock, tension and flip points.'],
+    };
+    step(intent, labels[intent][0], labels[intent][1]);
+    const verdict = await tools.checkAsset(asset, trader?.ref || '');
+    if (!verdict || verdict.ambiguousAsset?.length) {
+      steps[steps.length - 1].status = 'refused';
+      return refuse(intent, verdict?.ambiguousAsset?.length
+        ? `${cleanTicker(asset).toUpperCase()} matches more than one tracked asset: ${verdict.ambiguousAsset.map(assetLabel).join(' or ')}. Ask with the full name.`
+        : `Not enough evidence to answer that well. No tracked asset matched ${cleanTicker(asset).toUpperCase()}.`,
+      suggestionContext);
+    }
+    const upgrades = verdict.upgrades || verdictUpgrades(verdict);
+    const ticker = cleanTicker(verdict.asset.ticker);
+    const clock = upgrades.copyCostClock;
+    const map = upgrades.disagreementMap;
+    const stress = upgrades.stressTest;
+    const texts = {
+      copy_clock: clock.available
+        ? `${ticker} Copy Cost Clock reads ${clock.label} at decay score ${numText(clock.decayScore)} of 100. ${clock.headline} Newest timed record is ${clock.newest.ageLabel} and the median record age is ${clock.medianAgeLabel} across ${numText(clock.counts.timed)} timed records.`
+        : `${ticker} Copy Cost Clock is unavailable. ${clock.headline}`,
+      disagreement_map: map.available
+        ? `${ticker} disagreement tension is ${numText(map.tension)} of 100, zone ${map.zone}. ${map.headline} ${map.voices.map((v) => `${v.name} ${v.direction}`).join(', ')}.`
+        : `${ticker} disagreement map is unavailable. ${map.headline}`,
+      stress_test: `${ticker} stress test starts at ${stress.baselineResult.verdict} score ${numText(stress.baselineResult.score)}. ${stress.headline} ${stress.flips.map((f) => f.text).join(' ')} Simulation only, live records do not change.`,
+      what_changed: `${ticker} currently reads ${cleanName(verdict.verdict.verdict)} at score ${numText(verdict.verdict.score)}. Clock ${clock.label}${clock.available ? ` at decay ${numText(clock.decayScore)}` : ''}. Tension ${map.available ? `${numText(map.tension)} of 100, ${map.zone}` : 'unavailable'}. For your saved items, open Watchlists for the device diff since your saved check.`,
+    };
+    const text = texts[intent];
+    const result = composeValidatedAnswer({
+      mode,
+      answer: `${text} This is positioning research, not financial advice.`,
+      records: [cite(assetRecordId(verdict.asset), 'verdict', `${ticker} ${cleanName(verdict.verdict.verdict)}`,
+        `Score ${numText(verdict.verdict.score)}, clock ${clock.label}, tension ${map.available ? numText(map.tension) : 'unavailable'}`, assetHref(verdict.asset))],
+      claims: [
+        { text, supportingRecordIds: [assetRecordId(verdict.asset)], kind: 'interpretation' },
+        { text: 'This is positioning research, not financial advice.', supportingRecordIds: [assetRecordId(verdict.asset)], kind: 'interpretation' },
+      ],
+      retrievedRecordIds: [assetRecordId(verdict.asset)],
+      retrievedAt,
+      period: 'current retrieved records',
+    });
+    return finish(intent, result, {
+      actions: [{ label: `Open ${assetLabel(verdict.asset)}`, href: assetHref(verdict.asset) }, { label: 'Open Watchlists', href: '#/watchlists' }],
+      suggestionContext: { asset: verdict.asset },
+    });
+  }
 
   if (intent === 'check_asset' || intent === 'check_with_trader') {
     step('check_asset', 'Checking positioning',

@@ -2289,3 +2289,29 @@ html[data-theme="light"] .btn.ai:hover,html[data-theme="light"] .guardianSend:ho
   body.collapsed .workspace{display:block}
   body.collapsed .sideHowBtn .lbl{display:inline}
 }
+
+/* Original upgrades: clock, disagreement map, stress test, saved diff */
+.upgradeGrid{align-items:start}
+.upgradeCard{display:flex;flex-direction:column;gap:10px;min-width:0}
+.upgradeHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.upgradeValue{font-size:clamp(24px,3vw,34px);line-height:1.05;letter-spacing:-.02em}
+.decayTrack{height:12px;border-radius:999px;background:color-mix(in srgb,var(--muted) 22%,transparent);overflow:hidden;border:1px solid var(--border)}
+.decayTrack span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--neg),var(--warn),var(--pos))}
+.tensionTrack span{background:linear-gradient(90deg,var(--pos),var(--warn),var(--neg))}
+.voiceRows{display:grid;gap:8px}
+.voiceRow{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:14px;background:color-mix(in srgb,var(--surface) 72%,transparent)}
+.voiceRow .main{min-width:0}
+.compactRows .row{padding:8px 10px}
+.stressGrid{display:grid;gap:14px}
+.stressField{display:grid;gap:6px}
+.stressField>span{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.stressField output{font-variant-numeric:tabular-nums;font-weight:700}
+.stressField small{color:var(--muted)}
+.stressField input[type="range"]{width:100%;accent-color:var(--accent);min-height:32px}
+.whatChangedSection .rows,.disagreementOverviewSection .grid{margin-top:12px}
+@media (max-width:760px){
+  .upgradeGrid{grid-template-columns:1fr}
+  .voiceRow{flex-direction:column}
+  .upgradeValue{font-size:26px}
+}
+@media (prefers-reduced-motion:reduce){.decayTrack span{transition:none}}

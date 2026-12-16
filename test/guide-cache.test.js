@@ -21,7 +21,7 @@ test('no stale app: versioned assets, network first worker, revalidating code', 
   }
   assert.match(app, /from '\.\/store\.js\?v=/);
   assert.match(app, /from '\.\/product\.js\?v=/);
-  assert.match(sw, /triad-shell-v10/);
+  assert.match(sw, /triad-shell-v11/);
   assert.match(sw, /Network first/);
   assert.doesNotMatch(sw, /triad-shell-v1'/);
 });

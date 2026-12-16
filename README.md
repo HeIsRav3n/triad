@@ -112,6 +112,9 @@ Commands:
 
 ```bash
 triad check <ticker> [--trader <handle>]   # FOLLOW, FADE or NO EDGE, score, evidence, coverage
+triad clock <ticker>                       # Copy Cost Clock, how late a copy arrives
+triad map <ticker>                         # Disagreement Map tension and voices
+triad stress <ticker>                      # Thesis Stress Test flip points, simulation only
 triad crowded                              # assets where the crowd is most piled in
 triad trending                             # assets gaining positioning fastest
 triad theses [--asset BTC] [--side long] [--limit 5]
