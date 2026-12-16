@@ -403,7 +403,7 @@ function closeSearch() {
   $('#globalSearch').setAttribute('aria-expanded', 'false');
 }
 function paintSearchSel() {
-  const links = [...searchBox().querySelectorAll('a')];
+  const links = [...searchBox().querySelectorAll('a[data-search-main]')];
   links.forEach((a, i) => {
     a.classList.toggle('sel', i === searchSel);
     a.setAttribute('aria-selected', String(i === searchSel));
@@ -435,12 +435,12 @@ $('#globalSearch').addEventListener('input', (e) => {
       if (seq !== searchSeq) return; // a newer search owns the box
       const parts = [];
       let idx = 0;
-      const link = (href, inner) => `<a id="search-opt-${idx++}" role="option" aria-selected="false" href="${href}">${inner}</a>`;
+      const link = (href, inner, social = '') => `<div class="searchResultRow"><a id="search-opt-${idx++}" data-search-main role="option" aria-selected="false" href="${href}">${inner}</a>${social}</div>`;
       if (data.assets.length) parts.push(`<h4>Assets</h4>` + data.assets.map((r) =>
         link(assetHref(r.asset), `${icon('assets', 'searchresulticon', 16)}<strong>${esc(r.asset.ticker)}</strong> ${esc(r.asset.name)} <span class="muted">${esc(r.verdict)}, score ${minusText(r.score)}</span>`)).join(''));
       if (data.traders.length) parts.push(`<h4>Traders</h4>` + data.traders.map((r) => {
         const m = richMetrics(r);
-        return link(esc(traderHref(r) || '#/discover'), `<span class="searchTrader">${traderAvatar(r, 34)}<span class="searchTraderText"><strong>${esc(traderNameOf(r))}</strong><small>${esc([traderMetaText(r, { compactAudience: true }), m.label, m.skillScore !== null ? `skill ${scoreText(m.skillScore)}` : null].filter(Boolean).join(' · '))}</small></span></span>`);
+        return link(esc(traderHref(r) || '#/discover'), `<span class="searchTrader">${traderAvatar(r, 34)}<span class="searchTraderText"><strong>${esc(traderNameOf(r))}</strong><small>${esc([traderMetaText(r, { compactAudience: true }), m.label, m.skillScore !== null ? `skill ${scoreText(m.skillScore)}` : null].filter(Boolean).join(' · '))}</small></span></span>`, socialLogoButtons(r, { className: 'socialLogoButtons--search' }));
       }).join(''));
       if (data.theses.length) parts.push(`<h4>Theses</h4>` + data.theses.map((t) =>
         link(`#/thesis/${esc(t.id)}`, `${icon('thesisradar', 'searchresulticon', 16)}<strong>${esc(t.assetTicker || '')}</strong> ${esc(t.title)}`)).join(''));
@@ -459,7 +459,7 @@ $('#globalSearch').addEventListener('keydown', (e) => {
   const box = searchBox();
   if (e.key === 'Escape' && !box.hidden) { e.preventDefault(); closeSearch(); return; }
   if (box.hidden) return;
-  const links = [...box.querySelectorAll('a')];
+  const links = [...box.querySelectorAll('a[data-search-main]')];
   if (!links.length) return;
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();
@@ -493,7 +493,7 @@ async function renderPalette(q) {
   const box = $('#paletteResults');
   let items = paletteItems(q);
   const paint = () => {
-    box.innerHTML = items.map((v, i) => `<a href="${esc(v.href)}" class="${i === paletteSel ? 'sel' : ''}">${v.trader ? traderAvatar(v.trader, 34) : icon(v.iconName || 'overview', 'paletteicon', 18)}<span class="palettelabel">${esc(v.label)}${v.meta ? `<small class="paletteMeta">${esc(v.meta)}</small>` : ''}</span><span class="kind">${v.kind}</span></a>`).join('')
+    box.innerHTML = items.map((v, i) => `<div class="paletteRow ${i === paletteSel ? 'sel' : ''}"><a data-palette-main href="${esc(v.href)}">${v.trader ? traderAvatar(v.trader, 34) : icon(v.iconName || 'overview', 'paletteicon', 18)}<span class="palettelabel">${esc(v.label)}${v.meta ? `<small class="paletteMeta">${esc(v.meta)}</small>` : ''}</span><span class="kind">${v.kind}</span></a>${v.trader ? socialLogoButtons(v.trader, { className: 'socialLogoButtons--search' }) : ''}</div>`).join('')
       || emptyBlock('search', 'No matches in tracked records.', 'muted paletteEmpty');
     box.dataset.count = items.length;
   };
@@ -538,7 +538,7 @@ $('#paletteInput').addEventListener('input', (e) => {
   // View matches paint instantly; record search waits for a pause.
   const box = $('#paletteResults');
   const views = paletteItems(value);
-  box.innerHTML = views.map((v, i) => `<a href="${esc(v.href)}" class="${i === paletteSel ? 'sel' : ''}">${icon(v.iconName || 'overview', 'paletteicon', 18)}<span class="palettelabel">${esc(v.label)}</span><span class="kind">${v.kind}</span></a>`).join('')
+  box.innerHTML = views.map((v, i) => `<div class="paletteRow ${i === paletteSel ? 'sel' : ''}"><a data-palette-main href="${esc(v.href)}">${icon(v.iconName || 'overview', 'paletteicon', 18)}<span class="palettelabel">${esc(v.label)}</span><span class="kind">${v.kind}</span></a></div>`).join('')
     || emptyBlock('search', 'No matches in tracked records.', 'muted paletteEmpty');
   paletteTimer = setTimeout(() => renderPalette(value), 250);
 });
@@ -593,17 +593,17 @@ document.addEventListener('keydown', (e) => {
     else if (!palette.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
   }
   if (!palette.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter')) {
-    const links = [...$('#paletteResults').querySelectorAll('a')];
+    const links = [...$('#paletteResults').querySelectorAll('a[data-palette-main]')];
     if (!links.length) return;
     e.preventDefault();
     if (e.key === 'Enter') {
-      const focused = document.activeElement?.closest?.('#paletteResults a');
+      const focused = document.activeElement?.closest?.('#paletteResults a[data-palette-main]');
       location.hash = (focused || links[Math.min(paletteSel, links.length - 1)]).getAttribute('href');
       closePalette();
       return;
     }
     paletteSel = (paletteSel + (e.key === 'ArrowDown' ? 1 : -1) + links.length) % links.length;
-    links.forEach((a, i) => a.classList.toggle('sel', i === paletteSel));
+    links.forEach((a, i) => a.closest('.paletteRow')?.classList.toggle('sel', i === paletteSel));
     links[paletteSel].scrollIntoView({ block: 'nearest' });
   }
 });
@@ -647,9 +647,11 @@ const convergence = () => `<section class="converge" aria-label="How the three e
 // Shared components
 const verdictClass = (v) => (v === 'FOLLOW' ? 'follow' : v === 'FADE' ? 'fade' : 'noedge');
 const labelClass = (l) => (l === 'Proven' ? 'proven' : l === 'Antiskilled pattern' ? 'anti' : 'noedge');
-const watchBtn = (kind, key, label) => {
+const watchBtn = (kind, key, label, trader = null) => {
   const watching = isWatched(state, kind, key);
-  return `<button class="chip" type="button" data-watch="${kind}" data-key="${esc(key)}" data-label="${esc(label)}" aria-pressed="${watching}">${icon(watching ? 'check' : 'eye', 'btnicon', 15)}<span>${watching ? 'Watching' : 'Watch'}</span></button>`;
+  const social = trader ? socialProfiles(trader) : [];
+  const avatarUrl = trader ? safeHttps(unwrapTrader(trader).avatarUrl || trader.avatarUrl) : null;
+  return `<button class="chip" type="button" data-watch="${kind}" data-key="${esc(key)}" data-label="${esc(label)}"${social.length ? ` data-social="${esc(JSON.stringify(social))}"` : ''}${avatarUrl ? ` data-avatar="${esc(avatarUrl)}"` : ''} aria-pressed="${watching}">${icon(watching ? 'check' : 'eye', 'btnicon', 15)}<span>${watching ? 'Watching' : 'Watch'}</span></button>`;
 };
 // Verdict and label pills carry a directional mark so FOLLOW, FADE
 // and NO EDGE differ by shape as well as colour.
@@ -706,27 +708,96 @@ function normalizeExternalUrl(url) {
     return u.toString();
   } catch { return null; }
 }
-function socialProfileUrl(input) {
-  const t = unwrapTrader(input || {});
-  const recorded = normalizeExternalUrl(t.profileUrl || input?.profileUrl || input?.identity?.profileUrl || t.source?.profileUrl);
-  if (recorded) return recorded;
-  const handle = handleOf(input || {});
+function canonicalSocialUrl(platform, handle) {
   if (!handle || !/^[A-Za-z0-9_.-]+$/.test(handle)) return null;
-  const platform = String(t.platform || input?.platform || input?.identity?.platform || '').toLowerCase();
-  if (platform === 'x' || platform === 'twitter') return `https://x.com/${handle}`;
-  if (platform === 'telegram') return `https://t.me/${handle}`;
-  if (platform === 'youtube') return `https://www.youtube.com/@${handle}`;
-  if (platform === 'instagram') return `https://www.instagram.com/${handle}`;
-  if (platform === 'tiktok') return `https://www.tiktok.com/@${handle}`;
-  if (platform === 'reddit') return `https://www.reddit.com/user/${handle}`;
-  if (platform === 'linkedin') return `https://www.linkedin.com/in/${handle}`;
-  if (platform === 'substack') return `https://${handle}.substack.com`;
+  const key = String(platform || '').toLowerCase();
+  if (key === 'x' || key === 'twitter') return `https://x.com/${handle}`;
+  if (key === 'telegram') return `https://t.me/${handle}`;
+  if (key === 'youtube') return `https://www.youtube.com/@${handle}`;
+  if (key === 'instagram') return `https://www.instagram.com/${handle}`;
+  if (key === 'tiktok') return `https://www.tiktok.com/@${handle}`;
+  if (key === 'reddit') return `https://www.reddit.com/user/${handle}`;
+  if (key === 'linkedin') return `https://www.linkedin.com/in/${handle}`;
+  if (key === 'substack') return `https://${handle}.substack.com`;
   return null;
 }
-function socialLabel(input) {
+function socialPlatformKey(platform, url) {
+  const raw = String(platform || '').trim().toLowerCase();
+  if (raw === 'twitter') return 'x';
+  if (raw) return raw;
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'x.com' || host === 'twitter.com') return 'x';
+    if (host === 't.me' || host === 'telegram.me') return 'telegram';
+    if (host.endsWith('youtube.com')) return 'youtube';
+    if (host.endsWith('instagram.com')) return 'instagram';
+    if (host.endsWith('tiktok.com')) return 'tiktok';
+    if (host.endsWith('reddit.com')) return 'reddit';
+    if (host.endsWith('linkedin.com')) return 'linkedin';
+    if (host.endsWith('substack.com')) return 'substack';
+  } catch { /* no platform can be inferred */ }
+  return '';
+}
+// Every social identity the record actually carries. The primary
+// source comes first in collection, linked accounts and identity
+// arrays are added only when present, and duplicates collapse. X and
+// Telegram therefore appear together only when both are in the data.
+function socialProfiles(input) {
   const t = unwrapTrader(input || {});
-  const platform = platformLabel(t.platform || input?.platform || input?.identity?.platform);
-  return platform ? `Open ${platform}` : 'Open profile';
+  const candidates = [
+    { ...t, ...(input?.identity || {}) },
+    ...(Array.isArray(input?.linkedAccounts) ? input.linkedAccounts : []),
+    ...(Array.isArray(t.linkedAccounts) ? t.linkedAccounts : []),
+    ...(Array.isArray(input?.identity?.linkedAccounts) ? input.identity.linkedAccounts : []),
+    ...(Array.isArray(t.source?.linkedAccounts) ? t.source.linkedAccounts : []),
+    ...(Array.isArray(input?.identities) ? input.identities : []),
+    ...(Array.isArray(t.identities) ? t.identities : []),
+    ...(Array.isArray(input?.sourceIdentities) ? input.sourceIdentities : []),
+    ...(Array.isArray(t.sourceIdentities) ? t.sourceIdentities : []),
+    ...(Array.isArray(input?.sources) ? input.sources : []),
+    ...(Array.isArray(t.sources) ? t.sources : []),
+  ];
+  const seen = new Set();
+  const profiles = [];
+  for (const candidate of candidates) {
+    if (!candidate || typeof candidate !== 'object') continue;
+    const handle = candidate.handle ? String(candidate.handle).replace(/^@+/, '') : null;
+    const recorded = normalizeExternalUrl(candidate.profileUrl || candidate.url);
+    const platform = socialPlatformKey(candidate.platform || candidate.sourcePlatform, recorded);
+    const url = recorded || canonicalSocialUrl(platform, handle);
+    if (!url || !platform) continue;
+    const key = `${platform}:${(handle || url).toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    profiles.push({ platform, handle, url, displayName: candidate.displayName || candidate.name || null });
+  }
+  const order = { x: 0, telegram: 1 };
+  return profiles.sort((a, b) => (order[a.platform] ?? 9) - (order[b.platform] ?? 9));
+}
+function socialProfileUrl(input) {
+  return socialProfiles(input)[0]?.url || null;
+}
+const SOCIAL_LOGOS = {
+  x: '<path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231 5.451-6.231Zm-1.161 17.52h1.833L7.084 4.126H5.117l11.966 15.644Z"/>',
+  telegram: '<path d="M21.94 4.48 18.72 19.65c-.24 1.07-.88 1.33-1.78.83l-4.92-3.63-2.37 2.28c-.27.27-.49.49-.99.49l.36-5.08 9.25-8.36c.4-.36-.09-.56-.62-.2L6.72 13.16 1.8 11.62c-1.07-.33-1.09-1.07.22-1.58l19.24-7.42c.89-.33 1.67.22 1.68 1.86Z"/>',
+};
+function socialLogo(platform) {
+  const key = String(platform || '').toLowerCase();
+  if (SOCIAL_LOGOS[key]) {
+    return `<svg class="socialLogoSvg socialLogoSvg--${key}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">${SOCIAL_LOGOS[key]}</svg>`;
+  }
+  const initial = esc((platformLabel(platform) || '?').slice(0, 1).toUpperCase());
+  return `<span class="socialLogoInitial" aria-hidden="true">${initial}</span>`;
+}
+function socialLogoButtons(input, { className = '' } = {}) {
+  const profiles = socialProfiles(input);
+  if (!profiles.length) return '';
+  const name = traderNameOf(input);
+  return `<span class="socialLogoButtons ${className}" aria-label="Social profiles for ${esc(name)}">${profiles.map((profile) => {
+    const platform = platformLabel(profile.platform) || 'social';
+    const label = `Open ${platform} profile for ${name}${profile.handle ? `, @${profile.handle}` : ''}`;
+    return `<a class="socialLogoBtn socialLogoBtn--${esc(profile.platform)}" href="${esc(profile.url)}" ${externalAttrs} title="${esc(label)}" aria-label="${esc(label)}">${socialLogo(profile.platform)}</a>`;
+  }).join('')}</span>`;
 }
 const externalAttrs = 'target="_blank" rel="noopener noreferrer"';
 const firstVal = (...vals) => vals.find((v) => v !== null && v !== undefined && v !== '');
@@ -909,12 +980,11 @@ function traderIdentity(input, { size = 52, link = true, compactAudience = false
 function traderActions(input, { receiptsLabel = 'Receipts' } = {}) {
   const t = unwrapTrader(input);
   const href = traderHref(input);
-  const profileUrl = socialProfileUrl(input);
   const ref = traderRefOf(input);
   return `<div class="actions traderActions">
     ${href ? `<a class="btn ghost small" href="${esc(href)}"><span>${esc(receiptsLabel)}</span>${btnIcon('arrowRight')}</a>` : ''}
-    ${ref ? watchBtn('trader', ref, traderNameOf(input)) : ''}
-    ${profileUrl ? `<a class="btn ghost small" href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer"><span>${esc(socialLabel(input))}</span>${btnIcon('arrowUpRight')}</a>` : ''}
+    ${ref ? watchBtn('trader', ref, traderNameOf(input), input) : ''}
+    ${socialLogoButtons(input)}
   </div>`;
 }
 function traderChipContent(input, { showLabel = true } = {}) {
@@ -925,9 +995,10 @@ function traderChipContent(input, { showLabel = true } = {}) {
 function traderChip(input, opts = {}) {
   const href = traderHref(input);
   const inner = traderChipContent(input, opts);
-  return href
-    ? `<a class="chip traderChip" href="${esc(href)}">${inner}</a>`
-    : `<span class="chip traderChip">${inner}</span>`;
+  const main = href
+    ? `<a class="traderChipMain" href="${esc(href)}" aria-label="Open receipts for ${esc(traderNameOf(input))}">${inner}</a>`
+    : `<span class="traderChipMain">${inner}</span>`;
+  return `<span class="chip traderChip">${main}${socialLogoButtons(input, { className: 'socialLogoButtons--chip' })}</span>`;
 }
 
 function traderCard(input, opts = {}) {
@@ -1004,6 +1075,7 @@ function activityCard(item, opts = {}) {
     ${events.length || views.length ? `<div class="chips eventChips">${events.map((e) => `<span class="chip eventChip">${esc(eventChipText(e))}</span>`).join('')}${views.map((v) => `<span class="chip eventChip">${esc(eventChipText(v, 'view'))}</span>`).join('')}</div>` : ''}
     <div class="actions traderActions">
       ${traderHref(merged) ? `<a class="btn ghost small" href="${esc(traderHref(merged))}"><span>Receipts</span>${btnIcon('arrowRight')}</a>` : ''}
+      ${socialLogoButtons(merged)}
       ${url ? `<a class="btn ghost small" href="${esc(url)}" target="_blank" rel="noopener noreferrer"><span>Source post</span>${btnIcon('arrowUpRight')}</a>` : ''}
     </div>
   </article>`;
@@ -1075,7 +1147,7 @@ function identityBlock(layer) {
   const trader = unwrapTrader(layer);
   const idn = identityAttribution({ ...trader, ...(layer.identity || {}) });
   const row = (label, value) => `<div class="idrow"><span>${label}</span><strong>${esc(value ?? 'not in record')}</strong></div>`;
-  const profileUrl = socialProfileUrl({ ...trader, ...idn });
+  const socialInput = { ...trader, ...idn, linkedAccounts: idn.linkedAccounts || trader.linkedAccounts };
   return `<article class="card productcard">
     <h3>${layerBadge('verified')} Who this is</h3>
     ${traderIdentity({ ...trader, displayName: trader.displayName || idn.displayName, handle: trader.handle || idn.handle, platform: trader.platform || idn.sourcePlatform, audienceCount: trader.audienceCount ?? idn.audienceCount }, { size: 56, link: false })}
@@ -1087,7 +1159,7 @@ function identityBlock(layer) {
     ${row('Audience', (idn.audienceCount ?? trader.audienceCount) === null || (idn.audienceCount ?? trader.audienceCount) === undefined ? null : numFmt(idn.audienceCount ?? trader.audienceCount))}
     <p class="small"><strong>Ownership:</strong> ${esc(idn.verifiedOwnershipLabel)}</p>
     <p class="small"><strong>Linked accounts:</strong> ${esc(idn.linkedAccountsLabel)}${idn.linkedAccounts?.length ? ` ${idn.linkedAccounts.map((a) => esc([platformLabel(a.platform), a.handle ? `@${String(a.handle).replace(/^@/, '')}` : a.name].filter(Boolean).join(' '))).join(', ')}` : ''}</p>
-    ${profileUrl ? `<p class="small"><a href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer">Open recorded profile</a></p>` : '<p class="small muted">No source profile link available.</p>'}
+    ${socialProfiles(socialInput).length ? `<div class="identitySocials"><span>Profiles</span>${socialLogoButtons(socialInput)}</div>` : '<p class="small muted">No social profile link available.</p>'}
   </article>`;
 }
 
@@ -1349,7 +1421,7 @@ function verdictPanel(data) {
     ${verdictScale(v.score, v.coverage, v.coverageTotal)}
     <p>${esc(v.reason)}. Crowd direction ${esc(v.crowdDirection || 'unclear')}.${v.traderAdjustment ? ` ${v.capped ? 'Capped, so a weak source cannot carry a follow.' : ''}` : ''}</p>
     <div class="grid grid3">
-      <article class="card"><p class="tag">${layerBadge('calculated')} SignalProof · Trader</p>${trader ? traderIdentity(trader, { size: 46 }) : ''}<p>${esc(data.layers.trader)}</p>${trader ? `<a href="${esc(traderHref(trader) || '#/signalproof')}">Open trader receipts</a>` : ''}</article>
+      <article class="card"><p class="tag">${layerBadge('calculated')} SignalProof · Trader</p>${trader ? traderIdentity(trader, { size: 46 }) : ''}<p>${esc(data.layers.trader)}</p>${trader ? `<div class="actions traderActions"><a class="btn ghost small" href="${esc(traderHref(trader) || '#/signalproof')}"><span>Receipts</span>${btnIcon('arrowRight')}</a>${socialLogoButtons(trader)}</div>` : ''}</article>
       <article class="card"><p class="tag">${layerBadge('calculated')} CrowdShift · Trade</p><p>${esc(data.layers.trade)}</p><p>${layerBadge('verified')}</p>${positioningBar(data.positioning)}</article>
       <article class="card"><p class="tag">${layerBadge('verified')} ThesisRadar · Thesis</p><p>${esc(data.layers.thesis)}</p><a href="#/thesisradar">Explore theses</a></article>
     </div>
@@ -1478,7 +1550,7 @@ function checkForm(ticker = '', trader = '', examples = null) {
       if (!example) continue;
       const rich = exampleTrader(example);
       const meta = [traderMetaText(rich, { compactAudience: true }), richMetrics(rich).label].filter(Boolean).join(' · ');
-      chips.push(`<button class="chip traderChip checkTraderChip" type="button" data-check="${esc(assetRefOf(examples.asset))}" data-trader="${esc(exampleRef(example))}">${traderAvatar(rich, 30)}<span class="traderChipText"><strong>${esc(examples.asset.ticker)} via ${esc(traderNameOf(rich))}</strong>${meta ? `<small>${esc(meta)}</small>` : ''}</span></button>`);
+      chips.push(`<span class="chip traderChip checkTraderChip"><button class="traderChipMain traderChipButton" type="button" data-check="${esc(assetRefOf(examples.asset))}" data-trader="${esc(exampleRef(example))}">${traderAvatar(rich, 30)}<span class="traderChipText"><strong>${esc(examples.asset.ticker)} via ${esc(traderNameOf(rich))}</strong>${meta ? `<small>${esc(meta)}</small>` : ''}</span></button>${socialLogoButtons(rich, { className: 'socialLogoButtons--chip' })}</span>`);
     }
   } // No retrieved examples: no chips. Examples are never hardcoded.
   return `<form class="checkform" id="checkForm">
@@ -1591,7 +1663,7 @@ async function viewOverview(params) {
       <p class="muted">${layerBadge('verified')} Original posts and trade events, as published.</p>
       <div class="actions"><a class="btn ghost small" href="#/evidence">Open Evidence Explorer</a></div></section>
     <section class="panel"><h2>Watchlist activity</h2>
-      ${watched.length ? `<div class="chips">${watched.map((i) => `<span class="chip">${esc(i.kind)} · ${esc(i.label)}</span>`).join('')}</div>` : emptyPlain('watchlists', 'Nothing watched yet. Watch an asset, trader or thesis and Intelligence Radar alerts derive from fresh reads on refresh.')}
+      ${watched.length ? `<div class="chips">${watched.map((i) => `<span class="chip watchedChip"><span>${esc(i.kind)} · ${esc(i.label)}</span>${i.kind === 'trader' ? socialLogoButtons({ name: i.label, linkedAccounts: i.socialProfiles || [] }, { className: 'socialLogoButtons--chip' }) : ''}</span>`).join('')}</div>` : emptyPlain('watchlists', 'Nothing watched yet. Watch an asset, trader or thesis and Intelligence Radar alerts derive from fresh reads on refresh.')}
       <div class="actions"><a class="btn ghost small" href="#/watchlists">Manage watchlists</a><a class="btn ghost small" href="#/alerts">Intelligence Radar</a></div></section>
   </div>
   ${cliSection('overview', ov.examples)}`;
@@ -1792,7 +1864,6 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
   const name = traderNameOf(layer);
   const displayName = t.displayName && String(t.displayName).trim().toLowerCase() !== String(name).trim().toLowerCase() ? t.displayName : null;
   const meta = traderMetaText(layer);
-  const profileUrl = socialProfileUrl(layer);
   const callRows = (calls) => (calls || []).length ? `<div class="tablewrap"><table><thead><tr><th>Asset</th><th>Side</th><th>1 day</th><th>7 day</th><th>30 day</th><th>Opened</th></tr></thead><tbody>
     ${calls.map((c) => {
       const ticker = c.asset?.ticker || c.assetTicker || c.ticker || 'Asset';
@@ -1801,14 +1872,14 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
     </tbody></table></div>` : emptyPlain('signalproof', 'No scored calls in the tracked positions.');
   const profileMetric = (label, value, cls = '') => `<div class="traderMetric"><span>${label}</span><strong class="${cls}">${esc(value)}</strong></div>`;
   return `<section class="card traderProfileCard">
-    <p class="tag">SignalProof · Trader receipts · ${mode === 'live' ? 'live data' : mode === 'sample' ? 'sample data' : 'data status loading'}</p>
+    <p class="tag profileEyebrow"><span>SignalProof</span><span aria-hidden="true">·</span><span>Trader receipts</span><span aria-hidden="true">·</span><span>${mode === 'live' ? 'Live data' : mode === 'sample' ? 'Sample data' : 'Data status loading'}</span></p>
     <div class="profileHead">
       ${traderAvatar(layer, compact ? 64 : 80)}
       <div class="profileHeadText">
         <${heading} class="profileName">${esc(name)}</${heading}>
         ${displayName ? `<p class="traderDisplayName profileDisplayName">${esc(displayName)}</p>` : ''}
         ${meta ? `<p class="traderMeta profileMeta">${esc(meta)}</p>` : ''}
-        <div class="profileBadges">${m.rank ? `<span class="traderRank">#${m.rank} ranked</span>` : ''}${m.label ? labelPill(m.label) : ''}${profileUrl ? `<a class="profileSourceLink" href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer">Open profile ${icon('arrowUpRight', 'btnicon', 13)}</a>` : ''}</div>
+        <div class="profileBadges">${m.rank ? `<span class="traderRank">#${m.rank} ranked</span>` : ''}${m.label ? labelPill(m.label) : ''}${socialLogoButtons(layer, { className: 'socialLogoButtons--profile' })}</div>
       </div>
     </div>
     <div class="traderMetrics profileMetrics">
@@ -1819,11 +1890,11 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
       ${profileMetric('Evidence score', m.evidenceScore === null ? 'no data' : evidenceScoreText(m.evidenceScore))}
       ${profileMetric('Confidence', confidenceText(m.confidence))}
     </div>
-    <p>${layerBadge('calculated')} Skill score ${scoreText(m.skillScore)} · confidence ${confidenceText(m.confidence)}${m.label ? ` · label ${esc(m.label)}` : ''}. Formula in <a href="#/settings">Settings</a>.</p>
+    <div class="profileLayerRow">${layerBadge('calculated')}<p>Skill score <strong>${scoreText(m.skillScore)}</strong><span aria-hidden="true">·</span>Confidence <strong>${confidenceText(m.confidence)}</strong>${m.label ? `<span aria-hidden="true">·</span>Label <strong>${esc(m.label)}</strong>` : ''}<span aria-hidden="true">·</span><a href="#/settings">Formula in Settings</a></p></div>
     ${layer.ranking?.basis ? `<p class="small muted">Ranking basis: ${esc(layer.ranking.basis)}.</p>` : ''}
     ${reasons.length ? `<p>${reasons.map(esc).join('. ')}.</p>` : ''}
     ${recentCallHtml(m.recentCall)}
-    <p>${layerBadge('verified')} <span class="small muted">Windows and calls below are Centaur records as retrieved.</span></p>
+    <div class="profileLayerRow">${layerBadge('verified')}<p class="small muted">Windows and calls below are Centaur records as retrieved.</p></div>
     ${bias ? `<p class="small">Direction bias ${esc(biasText(bias) || '')}.</p>${typeof bias === 'object' && bias.longCount !== undefined && bias.shortCount !== undefined ? positioningBar({ longCount: bias.longCount, shortCount: bias.shortCount, longPercentage: bias.longPercentage ?? (bias.longCount + bias.shortCount ? (bias.longCount / (bias.longCount + bias.shortCount)) * 100 : 0), shortPercentage: bias.shortPercentage ?? (bias.longCount + bias.shortCount ? (bias.shortCount / (bias.longCount + bias.shortCount)) * 100 : 0) }) : ''}` : ''}
     ${windows.length ? `<div class="tablewrap"><table><thead><tr><th>Window</th><th>Win rate</th><th>Median return</th><th>Average return</th><th>Sharpe</th><th>Scored calls</th></tr></thead><tbody>
     ${windows.map((w) => `<tr><td>${esc(w.window || w.label || '')}</td><td>${pct(firstVal(w.winRatePercentage, w.winRatePercent))}</td><td>${pct(firstVal(w.medianReturnPercentage, w.medianReturnPercent))}</td><td>${pct(firstVal(w.averageReturnPercentage, w.averageReturnPercent))}</td><td>${scoreText(firstVal(w.sharpeRatio, w.sharpe))}</td><td>${firstVal(w.scoredPositionsCount, w.sampleSize, w.evaluatedCount) ?? 'no data'}</td></tr>`).join('')}
@@ -1832,11 +1903,11 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
       <div><h3>Best tracked calls</h3>${callRows(layer.bestCalls)}</div>
       <div><h3>Worst tracked calls</h3>${callRows(layer.worstCalls)}</div>
     </div>
-    <p class="small muted">${esc(layer.note || 'Public calls tracked by Centaur. Not a full brokerage record.')} Source links are shown only where the record carries one.${profileUrl ? ` <a href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer">Open profile</a>` : ''}</p>
-    <div class="actions">${watchBtn('trader', traderRefOf(layer), name)}
+    <p class="small muted profileRecordNote">${esc(layer.note || 'Public calls tracked by Centaur. Not a full brokerage record.')} Social buttons appear only where the record carries a profile.</p>
+    <div class="actions">${watchBtn('trader', traderRefOf(layer), name, layer)}
       ${compareRef ? `<a class="btn ghost small" href="#/compare?traders=${esc(encodeURIComponent(traderRefOf(layer) || ''))},${esc(encodeURIComponent(compareRef))}">Compare</a>` : '<a class="btn ghost small" href="#/compare">Compare</a>'}
       <a class="btn ghost small" href="#/reports?type=trader&trader=${esc(encodeURIComponent(traderRefOf(layer) || ''))}">Trader report</a>
-      ${profileUrl ? `<a class="btn ghost small" href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer"><span>${esc(socialLabel(layer))}</span>${btnIcon('arrowUpRight')}</a>` : ''}</div>
+      ${socialLogoButtons(layer)}</div>
   </section>
   ${compact ? dnaBlock(layer, true) : `<div class="grid grid2 section">${identityBlock(layer)}
     <article class="card productcard"><h3>${layerBadge('verified')} Record scope</h3>
@@ -1913,11 +1984,11 @@ async function viewCompare(params) {
   <p class="kicker">SignalProof · Compare</p><h1>Compare traders</h1>
   <p class="lede">Same windows, same rule, sample size in plain sight.</p>
   <form class="checkform" id="compareForm"><input id="compareQ" aria-label="Traders to compare, comma separated" value="${esc(names)}" placeholder="Comma separated names or handles"><button class="btn" type="submit">${btnIcon('users')}<span>Compare</span></button></form>
-  <div class="chips traderChips">${discover.traders.slice(0, 8).map((r) => `<button class="chip traderChip" type="button" data-addtrader="${esc(refOf(r))}" aria-label="Add ${esc(traderNameOf(r))} to comparison">${icon('plus', 'btnicon', 14)}${traderChipContent(r)}</button>`).join('')}</div>
+  <div class="chips traderChips">${discover.traders.slice(0, 8).map((r) => `<span class="chip traderChip"><button class="traderChipMain traderChipButton" type="button" data-addtrader="${esc(refOf(r))}" aria-label="Add ${esc(traderNameOf(r))} to comparison">${icon('plus', 'btnicon', 14)}${traderChipContent(r)}</button>${socialLogoButtons(r, { className: 'socialLogoButtons--chip' })}</span>`).join('')}</div>
   <section class="card tablewrap"><table><thead><tr><th>Trader</th><th>Label</th><th>Skill</th><th>Sample</th><th>30 day win rate</th><th>30 day median</th><th>Audience</th></tr></thead><tbody>
   ${rows.map((l) => {
     const m = richMetrics(l);
-    return `<tr><td>${traderIdentity(l, { size: 42 })}</td>
+    return `<tr><td><div class="compareTraderCell">${traderIdentity(l, { size: 42 })}${socialLogoButtons(l)}</div></td>
     <td>${m.label ? labelPill(m.label) : 'no data'}</td>
     <td>${scoreText(m.skillScore)}</td><td>${m.sampleSize ?? 'no data'}</td>
     <td>${pct(m.winRate30d)}</td><td>${signedPct(m.median30d)}</td>
@@ -2042,7 +2113,7 @@ async function viewThesis(id) {
   <section class="section"><h2>${layerBadge('verified')} Support links</h2>
     <p class="small muted">${data.links?.total ?? (data.links?.items || []).length} linked trade events and views from backers. Showing ${(data.links?.items || []).length}.</p>
     <div class="rows">${(data.links?.items || []).map((l) => `<div class="row supportLinkRow"><span class="main">
-      ${l.trader ? traderIdentity(l.trader, { size: 40 }) : ''}
+      ${l.trader ? `<div class="supportTraderRow">${traderIdentity(l.trader, { size: 40 })}${socialLogoButtons(l.trader)}</div>` : ''}
       <strong>${esc(humanEventType(l.kind || 'Support'))}</strong> ${esc(l.direction || '')}${l.eventType ? ` · ${esc(humanEventType(l.eventType))}` : ''}
       <div class="meta">${l.supportAt ? esc(relTime(l.supportAt)) : ''}</div></span>
       ${normalizeExternalUrl(l.url || l.sourceUrl) ? `<a class="btn ghost small" href="${esc(normalizeExternalUrl(l.url || l.sourceUrl))}" target="_blank" rel="noopener noreferrer"><span>Source</span>${btnIcon('arrowUpRight')}</a>` : ''}</div>`).join('') || emptyPlain('intelligence', 'No support links returned.')}</div></section>`;
@@ -2074,14 +2145,13 @@ async function viewEvidence(params) {
   <section class="section"><h2>${layerBadge('verified')} Trade events</h2>${errNote('events')}
     <div class="rows">${events.map((e) => {
       const trader = { ...unwrapTrader(e.trader || {}), platform: unwrapTrader(e.trader || {}).platform || e.platform, handle: unwrapTrader(e.trader || {}).handle || e.handle };
-      const profileUrl = socialProfileUrl(trader);
       return `<article class="card evidenceEventCard">
         <div class="activityHead">${traderIdentity(trader, { size: 46 })}
           <span class="activityTime">${esc([platformLabel(e.platform || trader.platform), relTime(e.timeOfEvent || e.writtenAt)].filter(Boolean).join(' · '))}</span></div>
         <p class="evidenceEventLine"><strong>${esc(eventChipText(e))}</strong>${e.assumed ? ' <span class="pill noedge">Assumed</span>' : ''}${e.retrospective ? ' <span class="pill noedge">Retrospective</span>' : ''}</p>
         <div class="actions traderActions">
           ${traderHref(trader) ? `<a class="btn ghost small" href="${esc(traderHref(trader))}"><span>Receipts</span>${btnIcon('arrowRight')}</a>` : ''}
-          ${profileUrl ? `<a class="btn ghost small" href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer"><span>${esc(socialLabel(trader))}</span>${btnIcon('arrowUpRight')}</a>` : ''}
+          ${socialLogoButtons(trader)}
           ${normalizeExternalUrl(e.url || e.sourceUrl) ? `<a class="btn ghost small" href="${esc(normalizeExternalUrl(e.url || e.sourceUrl))}" target="_blank" rel="noopener noreferrer"><span>Source post</span>${btnIcon('arrowUpRight')}</a>` : ''}
         </div>
       </article>`;
@@ -2304,7 +2374,8 @@ function reportHtml(report) {
   const kindLayer = { record: 'verified', calculated: 'calculated', interpretation: 'interpretation', method: 'method' };
   return `<article class="card report">
     <p class="tag">${esc(report.type)} report · ${report.mode === 'live' ? 'live data' : 'sample data'} · generated ${esc(humanTime(report.generatedAt) || 'date unavailable')}</p>
-    <h2 style="font-size:30px">${esc(report.title)}</h2>
+    <h2 class="reportTitle">${esc(report.title)}</h2>
+    ${report.trader ? `<div class="reportTraderHead">${traderIdentity(report.trader, { size: 52 })}${socialLogoButtons(report.trader)}</div>` : ''}
     ${layerLegend()}
     ${report.verdict ? `<div class="reportVerdict"><p>${layerBadge('calculated')} ${verdictPill(report.verdict.word)} score ${minusText(report.verdict.score)}</p><p class="verdictMeaning">${esc(verdictMeaning(report.verdict.word))}</p>${verdictLegend()}${verdictScale(report.verdict.score, report.verdict.coverage, report.verdict.coverageTotal)}</div>` : ''}
     ${report.sections.map((s) => `<section><p>${layerBadge(kindLayer[s.kind] || 'method')}</p><h3>${esc(s.heading)}</h3>${s.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</section>`).join('')}
@@ -2409,10 +2480,11 @@ function guardianSuggestionsHtml(groups) {
           const item = typeof raw === 'string' ? { text: raw, traders: [] } : raw;
           const traders = item.traders || [];
           const meta = traders.map((rich) => [traderNameOf(rich), traderMetaText(rich, { compactAudience: true }), richMetrics(rich).label].filter(Boolean).join(' · ')).join('  |  ');
-          return `<button class="guardianPrompt${traders.length ? ' guardianPrompt--trader' : ''}" type="button" data-guardianq="${esc(item.text)}">
+          const socials = [...new Map(traders.flatMap((rich) => socialProfiles(rich).map((profile) => [`${traderNameOf(rich)}:${profile.platform}:${profile.handle || profile.url}`, { rich, profile }]))).values()];
+          return `<div class="guardianPromptWrap"><button class="guardianPrompt${traders.length ? ' guardianPrompt--trader' : ''}" type="button" data-guardianq="${esc(item.text)}">
             ${traders.length ? `<span class="guardianPromptAvatars">${traders.map((rich) => traderAvatar(rich, 34)).join('')}</span>` : ''}
             <span class="guardianPromptText"><span>${esc(item.text)}</span>${meta ? `<small>${esc(meta)}</small>` : ''}</span>
-            ${icon('arrowUpRight', 'btnicon', 15)}</button>`;
+            ${icon('arrowUpRight', 'btnicon', 15)}</button>${socials.length ? `<div class="guardianPromptSocials">${socials.map(({ rich }) => socialLogoButtons(rich)).join('')}</div>` : ''}</div>`;
         }).join('')}
       </div>
     </div>`).join('');
@@ -2618,6 +2690,8 @@ async function viewGuardian(params) {
     if (!['asset', 'trader', 'thesis'].includes(action.kind) || !action.key) return false;
     state = addItem(state, state.watchlists[0].id, {
       kind: action.kind, key: String(action.key), label: String(action.label || action.key),
+      socialProfiles: Array.isArray(action.socialProfiles) ? action.socialProfiles : [],
+      avatarUrl: action.avatarUrl || null,
     });
     saveState();
     toast(`Watching ${action.label}.`);
@@ -2700,8 +2774,8 @@ function viewWatchlists() {
   <div class="grid grid2">
   ${state.watchlists.map((w) => `<article class="card">
     <h2>${esc(w.name)}</h2>
-    ${w.items.length ? `<div class="rows">${w.items.map((i) => `<div class="row watchRow">${i.kind === 'trader' ? traderAvatar({ name: i.label, slug: i.key }, 42) : ''}<span class="main"><strong>${esc(i.label)}</strong><div class="meta">${esc(i.kind)}</div></span>
-      <span class="right">${i.kind === 'asset' ? `<a class="chip" href="#/asset/${esc(i.key)}"><span>Open</span>${icon('arrowRight', 'btnicon', 14)}</a>` : i.kind === 'trader' ? `<a class="chip" href="#/trader/${esc(i.key)}"><span>Open</span>${icon('arrowRight', 'btnicon', 14)}</a>` : `<a class="chip" href="#/thesis/${esc(i.key)}"><span>Open</span>${icon('arrowRight', 'btnicon', 14)}</a>`}
+    ${w.items.length ? `<div class="rows">${w.items.map((i) => `<div class="row watchRow">${i.kind === 'trader' ? traderAvatar({ name: i.label, slug: i.key, avatarUrl: i.avatarUrl }, 42) : ''}<span class="main"><strong>${esc(i.label)}</strong><div class="meta">${esc(i.kind)}</div></span>
+      <span class="right">${i.kind === 'trader' ? socialLogoButtons({ name: i.label, linkedAccounts: i.socialProfiles || [] }) : ''}${i.kind === 'asset' ? `<a class="chip" href="#/asset/${esc(i.key)}"><span>Open</span>${icon('arrowRight', 'btnicon', 14)}</a>` : i.kind === 'trader' ? `<a class="chip" href="#/trader/${esc(i.key)}"><span>Open</span>${icon('arrowRight', 'btnicon', 14)}</a>` : `<a class="chip" href="#/thesis/${esc(i.key)}"><span>Open</span>${icon('arrowRight', 'btnicon', 14)}</a>`}
       <button class="chip" type="button" data-remove="${esc(w.id)}" data-kind="${esc(i.kind)}" data-key="${esc(i.key)}" aria-label="Remove ${esc(i.label)} from ${esc(w.name)}">${icon('close', 'btnicon', 14)}<span>Remove</span></button></span></div>`).join('')}</div>`
       : emptyPlain('watchlists', 'Empty. Watch assets, traders or theses from any view.')}
     <form class="checkform" data-rename="${esc(w.id)}"><input placeholder="Rename list" aria-label="Rename ${esc(w.name)}"><button class="btn ghost small" type="submit">${btnIcon('check')}<span>Rename</span></button>
@@ -3130,7 +3204,9 @@ document.addEventListener('click', (e) => {
     state.watchlists.forEach((w) => { state = removeItem(state, w.id, b.dataset.watch, b.dataset.key); });
     b.textContent = 'Watch';
   } else {
-    state = addItem(state, listId, { kind: b.dataset.watch, key: b.dataset.key, label: b.dataset.label });
+    let socialProfiles = [];
+    try { socialProfiles = JSON.parse(b.dataset.social || '[]'); } catch { socialProfiles = []; }
+    state = addItem(state, listId, { kind: b.dataset.watch, key: b.dataset.key, label: b.dataset.label, socialProfiles, avatarUrl: b.dataset.avatar || null });
     b.textContent = 'Watching';
     toast(`Watching ${b.dataset.label}.`);
   }

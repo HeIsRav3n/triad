@@ -246,10 +246,10 @@ test('watch add validates server side and returns a client action', async () => 
   const asset = await runGuardianAgent('Watch BTC', tools);
   assert.equal(asset.intent, 'watch_add');
   assert.deepEqual(asset.clientAction,
-    { type: 'watch_add', kind: 'asset', key: 'BTC', label: 'BTC Bitcoin' });
+    { type: 'watch_add', kind: 'asset', key: 'BTC', label: 'BTC Bitcoin', avatarUrl: null, socialProfiles: [] });
   const trader = await runGuardianAgent('Add Mara Voss to my watchlist', tools);
   assert.deepEqual(trader.clientAction,
-    { type: 'watch_add', kind: 'trader', key: 'mara-voss', label: 'Mara Voss' });
+    { type: 'watch_add', kind: 'trader', key: 'mara-voss', label: 'Mara Voss', avatarUrl: null, socialProfiles: [] });
   const missing = await runGuardianAgent('Watch ZZZZ', tools);
   assert.equal(missing.grounded, false);
   assert.equal(missing.clientAction, null);

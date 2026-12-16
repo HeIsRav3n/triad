@@ -485,7 +485,7 @@ async function main() {
       // The contract under test: persist the choice, then reload so the
       // app boots into it exactly as a returning visitor would.
       await evaluate(cdp, sessionId, `(() => {
-        try { localStorage.setItem('triad-theme', ${JSON.stringify(theme)}); } catch {}
+        try { localStorage.setItem('triad-theme', ${JSON.stringify(theme)}); localStorage.setItem('triadHowHidden', '1'); } catch {}
         try { sessionStorage.setItem('triadIntroSeen', '1'); } catch {}
         return localStorage.getItem('triad-theme');
       })()`);

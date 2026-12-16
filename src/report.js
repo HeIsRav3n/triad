@@ -73,8 +73,20 @@ export function buildReport({ type = 'combined', mode = 'sample', verdict = null
     'This report is positioning research, not financial advice.',
   ]);
 
+  const traderIdentity = trader && !trader.notFound ? {
+    name: trader.trader?.name || trader.identity?.displayName || null,
+    slug: trader.trader?.slug || trader.identity?.slug || null,
+    displayName: trader.trader?.displayName || trader.identity?.displayName || null,
+    handle: trader.trader?.handle || trader.identity?.handle || null,
+    platform: trader.trader?.platform || trader.identity?.sourcePlatform || null,
+    audienceCount: trader.trader?.audienceCount ?? trader.identity?.audienceCount ?? null,
+    avatarUrl: trader.trader?.avatarUrl || trader.identity?.avatarUrl || null,
+    profileUrl: trader.trader?.profileUrl || trader.identity?.profileUrl || null,
+    linkedAccounts: trader.trader?.linkedAccounts || trader.identity?.linkedAccounts || null,
+  } : null;
   return {
     type,
+    trader: traderIdentity,
     title: titles[type] || titles.combined,
     mode,
     generatedAt,

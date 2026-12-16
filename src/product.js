@@ -79,7 +79,15 @@ export function identityAttribution(identity = {}) {
   const explicitVerified = typeof t.verifiedOwnership === 'boolean'
     ? t.verifiedOwnership
     : typeof t.verified === 'boolean' ? t.verified : null;
-  const linked = Array.isArray(t.linkedAccounts) ? t.linkedAccounts : null;
+  const linked = Array.isArray(t.linkedAccounts)
+    ? t.linkedAccounts.filter((a) => a && typeof a === 'object').map((a) => ({
+      platform: a.platform || a.sourcePlatform || null,
+      displayName: a.displayName || a.name || null,
+      handle: a.handle || null,
+      profileUrl: typeof (a.profileUrl || a.url) === 'string' && /^https:\/\//.test(a.profileUrl || a.url) ? (a.profileUrl || a.url) : null,
+      audienceCount: num(a.audienceCount),
+    }))
+    : null;
   return {
     centaurId: t.centaurId ?? t.id ?? null,
     name: t.name || null,

@@ -162,6 +162,34 @@ const httpsOnly = (url) => (typeof url === 'string' && /^https:\/\//.test(url) ?
 // and placeholder rows. Avatar and profile URLs are HTTPS only, same
 // rule as every upstream link. The nested source and identity objects
 // carry the same fields for consumers that read the source record.
+const publicLinkedAccount = (account) => account && typeof account === 'object' ? ({
+  platform: account.platform || account.sourcePlatform || null,
+  displayName: account.displayName || account.name || null,
+  handle: account.handle || null,
+  avatarUrl: httpsOnly(account.avatarUrl),
+  profileUrl: httpsOnly(account.profileUrl || account.url),
+  audienceCount: account.audienceCount ?? null,
+  sourceIdentityId: account.sourceIdentityId || null,
+}) : null;
+const publicLinkedAccounts = (trader) => {
+  const arrays = [
+    trader?.linkedAccounts,
+    trader?.source?.linkedAccounts,
+    trader?.identities,
+    trader?.sourceIdentities,
+    trader?.sources,
+  ].filter(Array.isArray);
+  const seen = new Set();
+  const accounts = [];
+  for (const account of arrays.flat().map(publicLinkedAccount).filter(Boolean)) {
+    if (!account.platform && !account.profileUrl) continue;
+    const key = `${String(account.platform || '').toLowerCase()}:${String(account.handle || account.profileUrl || '').toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    accounts.push(account);
+  }
+  return accounts.length ? accounts : null;
+};
 const publicSource = (source) => source && ({
   platform: source.platform || null,
   displayName: source.displayName || null,
@@ -170,6 +198,7 @@ const publicSource = (source) => source && ({
   profileUrl: httpsOnly(source.profileUrl),
   audienceCount: source.audienceCount ?? null,
   sourceIdentityId: source.sourceIdentityId || null,
+  linkedAccounts: publicLinkedAccounts({ source }),
 });
 const publicTrader = (t) => {
   if (!t) return null;
@@ -189,6 +218,7 @@ const publicTrader = (t) => {
   return {
     id: t.id ?? null, name, slug: t.slug || null,
     displayName, avatarUrl, handle, platform, audienceCount, profileUrl,
+    linkedAccounts: publicLinkedAccounts(t),
     source: identity,
   };
 };
@@ -505,9 +535,7 @@ async function traderLayerPayload(traderQuery) {
         : typeof trader.source?.verifiedOwnership === 'boolean'
           ? trader.source.verifiedOwnership
           : typeof trader.verified === 'boolean' ? trader.verified : null,
-      linkedAccounts: Array.isArray(trader.linkedAccounts)
-        ? trader.linkedAccounts
-        : Array.isArray(trader.source?.linkedAccounts) ? trader.source.linkedAccounts : null,
+      linkedAccounts: publicLinkedAccounts(trader),
     },
     dnaInputs: {
       assetFocus: assetFocus.map((f) => ({

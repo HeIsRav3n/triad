@@ -1963,3 +1963,138 @@ html[data-theme="light"] .howModalCard{background:linear-gradient(150deg,rgba(25
   .howClose{width:44px;padding:0;justify-content:center}
 }
 @media(prefers-reduced-transparency:reduce){.howModalCard{background:var(--card)}}
+
+/* Social logo buttons and trader profile scaling.
+   Platform marks replace text profile links everywhere. Buttons keep
+   one exact 40px glass geometry, centred logos, and a calm glow. */
+.socialLogoButtons{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto}
+.socialLogoBtn{
+  display:inline-flex;align-items:center;justify-content:center;
+  width:40px;height:40px;min-width:40px;border-radius:13px;
+  color:var(--text);text-decoration:none;
+  background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.035)),var(--glass-bg-soft);
+  border:1px solid var(--glass-border);
+  box-shadow:inset 0 1px 0 var(--glass-edge),0 10px 24px rgba(0,0,0,.18);
+  -webkit-backdrop-filter:blur(var(--glass-blur-sm)) saturate(var(--glass-sat));
+  backdrop-filter:blur(var(--glass-blur-sm)) saturate(var(--glass-sat));
+  transition:transform 180ms ease,border-color 180ms ease,box-shadow 180ms ease,color 180ms ease;
+}
+.socialLogoBtn:hover{text-decoration:none;transform:translateY(-1px)}
+.socialLogoBtn:active{transform:scale(.96)}
+.socialLogoBtn:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.socialLogoBtn--x:hover{color:#fff;border-color:rgba(255,255,255,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 12px 30px rgba(0,0,0,.42),0 0 0 4px rgba(255,255,255,.08)}
+.socialLogoBtn--telegram{color:#37aee2}
+.socialLogoBtn--telegram:hover{color:#5cc8f5;border-color:rgba(55,174,226,.65);box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 12px 30px rgba(55,174,226,.30),0 0 0 4px rgba(55,174,226,.12)}
+html[data-theme="light"] .socialLogoBtn{background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(255,255,255,.38)),var(--glass-bg-soft)}
+html[data-theme="light"] .socialLogoBtn--x{color:#111}
+html[data-theme="light"] .socialLogoBtn--x:hover{color:#000;box-shadow:inset 0 1px 0 #fff,0 12px 28px rgba(0,0,0,.20),0 0 0 4px rgba(0,0,0,.06)}
+.socialLogoSvg{display:block;width:18px;height:18px;flex:0 0 18px}
+.socialLogoSvg--telegram{width:20px;height:20px;flex-basis:20px;transform:translateX(-1px)}
+.socialLogoInitial{font-size:15px;font-weight:900;line-height:1}
+.traderActions{align-items:center}
+.identitySocials{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.identitySocials>span{color:var(--muted);font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+
+/* Profile hierarchy: eyebrow, identity, badges and metrics share one
+   calm scale. The eyebrow wraps by segment, never clips, and the
+   calculated row stacks as badge plus readable sentence. */
+.traderProfileCard{padding:clamp(18px,3vw,30px);overflow:hidden}
+.profileEyebrow{
+  display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;
+  max-width:100%;margin:0 0 18px;padding:0;
+  font-size:11px;line-height:1.45;letter-spacing:.09em;
+  overflow-wrap:anywhere;white-space:normal;
+}
+.profileHead{gap:20px;margin:0 0 22px}
+.profileHead .traderAvatar{box-shadow:0 14px 34px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.45),0 0 0 4px rgba(167,139,250,.14)}
+.profileHeadText{flex:1;min-width:0}
+.profileName{font-size:clamp(34px,5vw,48px);line-height:1.02}
+.profileDisplayName{font-size:16px;line-height:1.4;margin-top:7px}
+.profileMeta{font-size:14.5px;line-height:1.5;margin-top:5px}
+.profileBadges{gap:9px;margin-top:14px}
+.profileBadges .traderRank,.profileBadges .pill{min-height:40px;padding:0 14px;align-items:center}
+.socialLogoButtons--profile{margin-left:2px}
+.profileMetrics{gap:10px;margin:0 0 18px}
+.profileMetrics .traderMetric{min-height:78px;padding:13px 14px;border-radius:16px}
+.profileMetrics .traderMetric span{font-size:10.5px;letter-spacing:.08em}
+.profileMetrics .traderMetric strong{margin-top:6px;font-size:19px;line-height:1.2}
+.profileLayerRow{
+  display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;
+  margin:14px 0;padding:14px 16px;border:1px solid var(--glass-border);border-radius:16px;
+  background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.02)),var(--glass-bg-soft);
+  box-shadow:inset 0 1px 0 var(--glass-edge);
+}
+.profileLayerRow .layerbadge{flex:0 0 auto;margin-top:1px}
+.profileLayerRow p{display:flex;align-items:center;gap:7px;flex-wrap:wrap;flex:1;min-width:min(100%,260px);margin:0;line-height:1.55}
+.profileRecordNote{line-height:1.6;margin:18px 0 0}
+.traderCard{padding:clamp(16px,2.4vw,22px);gap:14px}
+.traderIdentity{gap:13px;min-width:0}
+.traderIdentityText{min-width:0}
+.traderName{font-size:17.5px}
+.traderDisplayName{margin-top:2px}
+.traderMeta{margin-top:3px}
+.traderMetrics{gap:9px}
+.traderMetric{min-height:70px;padding:12px;border-radius:15px}
+.traderMetric strong{font-size:17px}
+.tag{font-size:11px;line-height:1.5;letter-spacing:.085em;overflow-wrap:anywhere}
+.layerbadge{min-height:28px;padding:4px 10px;gap:6px;font-size:10.5px;letter-spacing:.07em}
+@media(max-width:640px){
+  .traderProfileCard{padding:18px 16px;border-radius:22px}
+  .profileEyebrow{font-size:10px;letter-spacing:.075em;gap:4px 6px;margin-bottom:16px}
+  .profileHead{gap:15px;margin-bottom:18px}
+  .profileName{font-size:36px}
+  .profileDisplayName{font-size:15px}
+  .profileMeta{font-size:14px}
+  .profileBadges{gap:8px;margin-top:12px}
+  .profileBadges .traderRank,.profileBadges .pill{min-height:40px;padding:0 12px}
+  .profileMetrics{gap:8px}
+  .profileMetrics .traderMetric{min-height:74px;padding:12px}
+  .profileMetrics .traderMetric strong{font-size:18px}
+  .profileLayerRow{gap:10px;padding:13px 14px}
+  .profileLayerRow p{min-width:0}
+  .traderCardHead{align-items:flex-start}
+  .traderBadges{flex-direction:row;align-items:center;justify-content:flex-end}
+}
+@media(max-width:460px){
+  .profileHead{flex-direction:row;align-items:flex-start}
+  .profileHead .traderAvatar{width:68px!important;height:68px!important;flex-basis:68px!important}
+  .profileName{font-size:32px}
+  .socialLogoBtn{width:40px;height:40px;min-width:40px}
+}
+@media(prefers-reduced-motion:reduce){
+  .socialLogoBtn{transition:none}
+  .socialLogoBtn:hover,.socialLogoBtn:active{transform:none}
+}
+
+/* Social logos on every trader surface, with nested link safe rows. */
+.chip.traderChip{gap:10px;padding:7px 8px 7px 8px;min-height:56px}
+.traderChipMain{display:inline-flex;align-items:center;gap:9px;min-width:0;color:inherit;text-decoration:none}
+button.traderChipMain{appearance:none;border:0;background:transparent;font:inherit;text-align:left;cursor:pointer;padding:0}
+.traderChipMain:hover{text-decoration:none}
+.socialLogoButtons--chip .socialLogoBtn{width:40px;height:40px;min-width:40px;border-radius:12px}
+.searchResultRow,.paletteRow{display:flex;align-items:center;gap:8px;min-width:0}
+.searchResultRow>a[data-search-main],.paletteRow>a[data-palette-main]{flex:1;min-width:0}
+.searchResultRow .socialLogoButtons,.paletteRow .socialLogoButtons{padding-right:8px}
+.socialLogoButtons--search .socialLogoBtn{width:40px;height:40px;min-width:40px}
+.compareTraderCell{display:flex;flex-direction:column;align-items:flex-start;gap:10px;min-width:190px}
+.supportTraderRow{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+.reportTitle{font-size:clamp(25px,4vw,34px);line-height:1.15;margin:10px 0 16px;overflow-wrap:anywhere}
+.reportTraderHead{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:0 0 18px;padding:16px;border:1px solid var(--glass-border);border-radius:18px;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.02)),var(--glass-bg-soft)}
+.guardianPromptWrap{display:flex;flex-direction:column;gap:8px;min-width:0}
+.guardianPromptWrap .guardianPrompt{width:100%}
+.guardianPromptSocials{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-left:6px}
+.watchRow{gap:14px}
+.watchRow .right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.watchedChip{gap:10px;padding-right:8px}
+@media(max-width:640px){
+  .chip.traderChip{width:100%;justify-content:space-between}
+  .backerChips .chip.traderChip{width:auto}
+  .searchResultRow,.paletteRow{gap:6px}
+  .compareTraderCell{min-width:170px}
+  .watchRow{align-items:flex-start}
+  .watchRow .right{margin-left:0}
+}
+.traderProfileCard>*{position:relative;z-index:1}
+.traderProfileCard::before{z-index:0}
+.profileBadges .pill,.profileBadges .traderRank{display:inline-flex;align-items:center;justify-content:center}
+.profileEyebrow{width:fit-content;max-width:100%;background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}

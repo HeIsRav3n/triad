@@ -105,6 +105,17 @@ export function sanitizeState(raw) {
               kind: ['asset', 'trader', 'thesis'].includes(item.kind) ? item.kind : 'asset',
               key: String(item.key),
               label: String(item.label || item.key).slice(0, 120),
+              avatarUrl: typeof item.avatarUrl === 'string' && /^https:\/\//.test(item.avatarUrl) ? item.avatarUrl : null,
+              socialProfiles: Array.isArray(item.socialProfiles)
+                ? item.socialProfiles.filter((profile) => profile && typeof profile === 'object' && profile.platform && /^https:\/\//.test(profile.url || profile.profileUrl || ''))
+                  .slice(0, 6)
+                  .map((profile) => ({
+                    platform: String(profile.platform).slice(0, 32),
+                    handle: profile.handle ? String(profile.handle).replace(/^@+/, '').slice(0, 80) : null,
+                    profileUrl: profile.url || profile.profileUrl,
+                    displayName: profile.displayName ? String(profile.displayName).slice(0, 120) : null,
+                  }))
+                : [],
             })),
         }))
     : [];

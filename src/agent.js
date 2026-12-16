@@ -711,7 +711,16 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
     });
     return finish(intent, result, {
       actions: [{ label: 'Open watchlists', href: '#/watchlists' }],
-      clientAction: { type: 'watch_add', kind: target.kind, key: target.key, label },
+      clientAction: {
+        type: 'watch_add', kind: target.kind, key: target.key, label,
+        avatarUrl: target.record?.avatarUrl || null,
+        socialProfiles: target.kind === 'trader' ? [
+          target.record?.platform && (target.record?.profileUrl || target.record?.handle)
+            ? { platform: target.record.platform, handle: target.record.handle || null, profileUrl: target.record.profileUrl || null }
+            : null,
+          ...(Array.isArray(target.record?.linkedAccounts) ? target.record.linkedAccounts : []),
+        ].filter(Boolean) : [],
+      },
       suggestionContext,
     });
   }

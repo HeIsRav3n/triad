@@ -8,7 +8,7 @@ test('social handles are direct safe redirects with canonical fallback',async()=
  assert.match(app,/https:\/\/x\.com\/\$\{handle\}/);
  assert.match(app,/https:\/\/t\.me\/\$\{handle\}/);
  assert.match(app,/class="socialHandle"/);
- assert.match(app,/Open \$\{platform\}/);
+ assert.match(app,/Open \$\{platform\} profile for/);
  assert.match(app,/normalizeExternalUrl\(item\.url/);
  assert.doesNotMatch(app,/Source profile/);
 });

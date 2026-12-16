@@ -20,14 +20,14 @@ export const SAMPLE_ASSETS = [
 ];
 
 export const SAMPLE_TRADERS = [
-  { id: 101, name: 'North Peak Desk', slug: 'north-peak-desk', avatarUrl: null, source: { platform: 'X', sourceIdentityId: 'sample1', displayName: 'North Peak Desk', handle: 'northpeakdesk', avatarUrl: null, profileUrl: null, audienceCount: 184000 } },
+  { id: 101, name: 'North Peak Desk', slug: 'north-peak-desk', avatarUrl: null, source: { platform: 'X', sourceIdentityId: 'sample1', displayName: 'North Peak Desk', handle: 'northpeakdesk', avatarUrl: null, profileUrl: null, audienceCount: 184000 }, linkedAccounts: [{ platform: 'TELEGRAM', handle: 'northpeakdesk', displayName: 'North Peak Desk', profileUrl: null, audienceCount: 41000 }] },
   { id: 102, name: 'Quiet Tape', slug: 'quiet-tape', avatarUrl: null, source: { platform: 'X', sourceIdentityId: 'sample2', displayName: 'Quiet Tape', handle: 'quiettape', avatarUrl: null, profileUrl: null, audienceCount: 92000 } },
-  { id: 103, name: 'Mara Voss', slug: 'mara-voss', avatarUrl: null, source: { platform: 'TELEGRAM', sourceIdentityId: 'sample3', displayName: 'Mara Voss', handle: null, avatarUrl: null, profileUrl: null, audienceCount: 41000 } },
+  { id: 103, name: 'Mara Voss', slug: 'mara-voss', avatarUrl: null, source: { platform: 'TELEGRAM', sourceIdentityId: 'sample3', displayName: 'Mara Voss', handle: 'samplemaravoss', avatarUrl: null, profileUrl: null, audienceCount: 41000 } },
   { id: 104, name: 'Basis Point', slug: 'basis-point', avatarUrl: null, source: { platform: 'X', sourceIdentityId: 'sample4', displayName: 'Basis Point', handle: 'basispoint', avatarUrl: null, profileUrl: null, audienceCount: 260000 } },
-  { id: 105, name: 'Slow Money Club', slug: 'slow-money-club', avatarUrl: null, source: { platform: 'TELEGRAM', sourceIdentityId: 'sample5', displayName: 'Slow Money Club', handle: null, avatarUrl: null, audienceCount: 33000 } },
+  { id: 105, name: 'Slow Money Club', slug: 'slow-money-club', avatarUrl: null, source: { platform: 'TELEGRAM', sourceIdentityId: 'sample5', displayName: 'Slow Money Club', handle: 'sampleslowmoney', avatarUrl: null, audienceCount: 33000 } },
   { id: 106, name: 'Kite Capital', slug: 'kite-capital', avatarUrl: null, source: { platform: 'X', sourceIdentityId: 'sample6', displayName: 'Kite Capital', handle: 'kitecapital', avatarUrl: null, profileUrl: null, audienceCount: 150000 } },
   { id: 107, name: 'Order Flow Owen', slug: 'order-flow-owen', avatarUrl: null, source: { platform: 'X', sourceIdentityId: 'sample7', displayName: 'Order Flow Owen', handle: 'orderflowowen', avatarUrl: null, profileUrl: null, audienceCount: 78000 } },
-  { id: 108, name: 'Vega Room', slug: 'vega-room', avatarUrl: null, source: { platform: 'TELEGRAM', sourceIdentityId: 'sample8', displayName: 'Vega Room', handle: null, avatarUrl: null, audienceCount: 27000 } },
+  { id: 108, name: 'Vega Room', slug: 'vega-room', avatarUrl: null, source: { platform: 'TELEGRAM', sourceIdentityId: 'sample8', displayName: 'Vega Room', handle: 'samplevegaroom', avatarUrl: null, audienceCount: 27000 } },
 ];
 
 const base = (assetId, direction, traderCount, openReturnPercent) => ({
@@ -253,7 +253,7 @@ export const SAMPLE_POSITIONS = {
 // evidence views have depth in sample mode.
 SAMPLE_TRADERS.push(
   { id: 109, name: 'Adaeze Markets', slug: 'adaeze-markets', avatarUrl: null, source: { platform: 'X', sourceIdentityId: 'sample9', displayName: 'Adaeze Markets', handle: 'adaezemarkets', avatarUrl: null, profileUrl: null, audienceCount: 54000 } },
-  { id: 110, name: 'Harbour Macro', slug: 'harbour-macro', avatarUrl: null, source: { platform: 'TELEGRAM', sourceIdentityId: 'sample10', displayName: 'Harbour Macro', handle: null, avatarUrl: null, profileUrl: null, audienceCount: 19000 } },
+  { id: 110, name: 'Harbour Macro', slug: 'harbour-macro', avatarUrl: null, source: { platform: 'TELEGRAM', sourceIdentityId: 'sample10', displayName: 'Harbour Macro', handle: 'sampleharbourmacro', avatarUrl: null, profileUrl: null, audienceCount: 19000 } },
 );
 Object.assign(SAMPLE_TRADER_STATS, {
   109: traderStats(109, [[0.8, 0.5, 56, 0.7, 68], [2.6, 1.8, 59, 0.9, 64], [6.1, 4.4, 61, 1.1, 60]], 36, 22, 6),
