@@ -6,17 +6,26 @@ Powered by Centaur. Built for the Centaur Builder Challenge.
 
 ## Proof
 
-- Live app: _placeholder, add the deployed URL here after deploy. Do not judge from this line until it is a real link._
+- **Live app: https://triad-0sho.onrender.com** — mode live, health ok, verified 2026-12-16. This live link is the submission route; the GitHub repository is private.
 - Demo video: _placeholder, add the 90 second recording link here after recording._
-- Tests: 128/128 passing with `npm test`. Evidence: `npm run evidence`. AI evaluation: `node scripts/ai-eval.js` 20/20.
+- Tests: 134/134 passing with `npm test`. Evidence: `npm run evidence`. AI evaluation: `node scripts/ai-eval.js` 20/20.
 - Live Centaur reads verified 2026-12-16 through a secure connector: signals, theses, assets, traders, rankings and feed returned 200. Leaders book rejects a limit parameter, caught live and handled in code.
 - Who pays: active traders and alpha groups pay for a second opinion before copying, and trading products embed the verdict layer. Pricing is a roadmap hypothesis, not a claim.
 
-![TRIAD overview](docs/screenshots/triad-overview-sample.png)
+![TRIAD logo](public/brand/logo-primary.svg)
 
-![TRIAD SignalProof receipts](docs/screenshots/triad-signalproof-sample.png)
+### Live verification snapshot, 2026-12-16
 
-Screenshots above are sample mode and labelled as such in the product. Live screenshots replace them after deploy.
+Checked against the deployed service, not sample data:
+
+- `GET /api/health` on https://triad-0sho.onrender.com reports mode live, health ok.
+- All six Position Intelligence views available live: Trending, Specialist Ideas, Early Opportunities, Crowd Fade, Smart Money vs Crowd and Leaders' Book.
+- Overview examples are data driven from live records: crowded assets Palantir and Shopify surfaced as example checks.
+- Trending Bitcoin read net -67 across 26 tracked traders at check time.
+- 50 live theses returned by ThesisRadar reads.
+- First durable history bundle captured 2026-12-16T07:09:08Z, storage `neon-postgres`, durable true. Snapshot history accumulates from that capture and cannot be backdated.
+
+Values above are a dated snapshot of live records at verification time; the live app always shows current retrieved data with its own timestamps. Screenshots kept in the local repo under `docs/screenshots/` are sample mode and labelled as such in the product; they are not embedded here because PNG files are not pushed to GitHub, so this README never shows broken images. Judge from the live link.
 
 
 ## The problem
@@ -161,7 +170,7 @@ TRIAD API routes: `/api/health`, `/api/snapshots`, `/api/snapshots/:idOrTimestam
 
 ## Deploy
 
-Render blueprint included in `render.yaml`: free plan, start `npm start`, health check `/api/health`. Set `CENTAUR_API_KEY` as a server environment variable when prompted. Any Node host works the same way. Confirm `/api/health` reports `"mode":"live"` after deploy, then run one combined check against a real tracked trader before recording the demo.
+Deployed live at https://triad-0sho.onrender.com on Render, mode live verified 2026-12-16. Render blueprint included in `render.yaml`: free plan, start `npm start`, health check `/api/health`. Set `CENTAUR_API_KEY` as a server environment variable when prompted. Any Node host works the same way. Confirm `/api/health` reports `"mode":"live"` after deploy, then run one combined check against a real tracked trader before recording the demo.
 
 Snapshot history: the collector captures timestamped bundles of the six views plus theses and asset stats, hash deduped, modes never mixed. Scheduled capture is live only every `SNAPSHOT_INTERVAL_MS` (default 15 minutes), first capture shortly after boot, `SNAPSHOT_COLLECTOR=off` disables scheduling. Sample bundles need explicit token protected manual capture and stay labelled demo. Storage priority: Postgres via `DATABASE_URL` first (Neon primary; bundles insert into `data_snapshots`, reload on boot, durable when `DATABASE_URL` is set and the driver is installed), then legacy Supabase REST with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, then local `data/snapshots.jsonl`, which is ephemeral on Render free. A failed durable write falls through to the next store and says where the bundle landed. Driver missing reads as an honest not durable status with the install command. Credentials stay server side, never shipped to the browser, logged or returned.
 

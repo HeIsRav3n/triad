@@ -106,10 +106,15 @@ test('AI answers are labelled interpretation with cited verified records', async
 
 test('UI labelling system and auth distinction are present', () => {
   const app = read('public/app.js');
-  for (const label of ['Verified source data', 'Calculated metric', 'AI interpretation']) {
+  for (const label of ['Verified', 'Calculated', 'AI view']) {
     assert.ok(app.includes(label), label);
   }
   assert.ok(app.includes('MCP uses OAuth rather than API keys'));
+  // Plain product surface: no endpoints, ids, hashes or internal codes on display
+  for (const clutter of ['quick ${', 'content hash', 'Centaur ID', 'supportingRecordIds', 'bundle(s) stored', 'Herfindahl']) {
+    assert.ok(!app.includes(clutter), `technical clutter on display: ${clutter}`);
+  }
+  assert.ok(!/esc\(v\.endpoint\)/.test(app), 'endpoint path rendered in UI');
   assert.ok(app.includes('pending release'));
   const readme = read('README.md');
   assert.ok(readme.includes('MCP uses OAuth rather than API keys'));

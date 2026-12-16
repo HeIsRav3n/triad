@@ -49,3 +49,15 @@ test('shell has grouped nav, command palette, honest status, no dead placeholder
   assert.doesNotMatch(app + html, /href="javascript:/);
   assert.doesNotMatch(app, /onclick="(?!window\.print)/);
 });
+
+test('responsive scaling system: fluid type, stacked tables, compact mobile shell', () => {
+  const css = read('public/styles.css');
+  const html = read('public/index.html');
+  assert.match(css, /--h1:clamp/);
+  assert.match(css, /repeat\(auto-fit,minmax/);
+  assert.match(css, /\.tablewrap td::before/);
+  assert.match(css, /\.mobilebrand/);
+  assert.match(css, /safe-area-inset-bottom/);
+  assert.match(html, /mobilebrand/);
+  assert.doesNotMatch(html, /\/api\/evidence/);
+});

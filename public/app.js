@@ -7,6 +7,24 @@ const pct = (v) => (v === null || v === undefined ? 'no data' : `${Number(v).toF
 const signed = (v) => (v === null || v === undefined ? 'no data' : v > 0 ? `+${v}` : `${v}`);
 const numFmt = (v) => (v === null || v === undefined ? 'no data' : Number(v).toLocaleString('en-US'));
 const confPct = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? 'no data' : `${Math.round(Number(v) * 100)}%`);
+const relTime = (iso) => {
+  if (!iso) return '';
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return '';
+  const mins = Math.round((Date.now() - t) / 60000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs} hr ago`;
+  const days = Math.round(hrs / 24);
+  return days === 1 ? 'yesterday' : `${days} days ago`;
+};
+const humanTime = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+};
 let mode = 'sample';
 let overviewCache = null;
 let currentVerdict = null;
@@ -42,13 +60,13 @@ const icon = (route) => `<span class="ico" aria-hidden="true"><svg viewBox="0 0 
 const NAV_GROUPS = [
   ['Overview', [['overview', 'Dashboard', '']]],
   ['Intelligence', [
-    ['discover', 'Discover Traders', ''], ['signalproof', 'SignalProof', 'Engine 1'],
-    ['crowdshift', 'CrowdShift', 'Engine 2'], ['thesisradar', 'ThesisRadar', 'Engine 3'],
+    ['discover', 'Discover Traders', ''], ['signalproof', 'SignalProof', ''],
+    ['crowdshift', 'CrowdShift', ''], ['thesisradar', 'ThesisRadar', ''],
     ['assets', 'Asset Explorer', ''],
   ]],
   ['Research', [
     ['intelligence', 'TRIAD Intelligence', ''], ['ai', 'TRIAD AI', ''],
-    ['evidence', 'Evidence Explorer', ''], ['replay', 'Market Replay', ''],
+    ['evidence', 'Evidence Explorer', ''], ['replay', 'History', ''],
     ['reports', 'Reports', ''],
   ]],
   ['Personal', [['watchlists', 'Watchlists', ''], ['alerts', 'Intelligence Radar', '']]],
@@ -100,8 +118,8 @@ $('#avatarBtn').addEventListener('click', () => {
   menu.hidden = !menu.hidden;
   $('#avatarBtn').setAttribute('aria-expanded', String(!menu.hidden));
   $('#avatarStatus').textContent = mode === 'live'
-    ? 'Live Centaur data. Records retrieved server side.'
-    : 'Sample data on show. Live records need a server side Centaur key.';
+    ? 'Live data is on.'
+    : 'Sample data is on show.';
 });
 document.addEventListener('click', (e) => {
   if (!e.target.closest('.avatarwrap')) { $('#avatarMenu').hidden = true; $('#avatarBtn').setAttribute('aria-expanded', 'false'); }
@@ -117,10 +135,10 @@ async function api(path, options) {
 function setMode(m) {
   mode = m;
   const pill = $('#modePill');
-  pill.textContent = m === 'live' ? 'Live Centaur data' : 'Sample data';
+  pill.textContent = m === 'live' ? 'Live data' : 'Sample data';
   pill.className = `modepill ${m}`;
   $('#sampleBanner').hidden = m === 'live';
-  $('#syncTime').textContent = `Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  $('#syncTime').textContent = 'Updated just now';
 }
 async function getOverview(force = false) {
   if (!overviewCache || force) {
@@ -132,10 +150,10 @@ async function getOverview(force = false) {
 }
 $('#refreshBtn').addEventListener('click', async () => {
   const btn = $('#refreshBtn');
-  btn.disabled = true; btn.textContent = 'Refreshing';
+  btn.disabled = true; btn.setAttribute('aria-label','Refreshing');
   overviewCache = null;
   const ok = await getOverview(true).then(() => true).catch(() => false);
-  btn.disabled = false; btn.textContent = 'Refresh';
+  btn.disabled = false; btn.setAttribute('aria-label','Refresh');
   toast(ok ? 'Records refreshed.' : 'Refresh failed. Showing the last read.');
   render();
 });
@@ -152,7 +170,7 @@ $('#globalSearch').addEventListener('input', (e) => {
       const data = await api(`/api/search?q=${encodeURIComponent(q)}`);
       const parts = [];
       if (data.assets.length) parts.push(`<h4>Assets</h4>` + data.assets.map((r) =>
-        `<a href="#/asset/${esc(r.asset.ticker)}"><strong>${esc(r.asset.ticker)}</strong> ${esc(r.asset.name)} <span class="muted">${esc(r.verdict)} quick ${r.score}</span></a>`).join(''));
+        `<a href="#/asset/${esc(r.asset.ticker)}"><strong>${esc(r.asset.ticker)}</strong> ${esc(r.asset.name)} <span class="muted">${esc(r.verdict)} ${r.score}</span></a>`).join(''));
       if (data.traders.length) parts.push(`<h4>Traders</h4>` + data.traders.map((r) =>
         `<a href="#/trader/${esc(r.trader.slug || r.trader.name)}"><strong>${esc(r.trader.name)}</strong> <span class="muted">${esc(r.label)}, skill ${r.skillScore}</span></a>`).join(''));
       if (data.theses.length) parts.push(`<h4>Theses</h4>` + data.theses.map((t) =>
@@ -243,7 +261,13 @@ const convergence = () => `<section class="converge" aria-label="How the three e
       <text x="700" y="178" text-anchor="middle" fill="#F4F7FC" font-size="18" font-weight="700" letter-spacing="3">TRIAD</text>
       <text x="700" y="200" text-anchor="middle" fill="#929DB0" font-size="13">One second opinion</text>
     </g>
-  </svg></section>`;
+  </svg>
+  <div class="convergeMobile" aria-hidden="true">
+    <div><strong class="pos">SignalProof</strong><span>Who is trading</span></div>
+    <div><strong style="color:var(--accent)">CrowdShift</strong><span>Where positioning sits</span></div>
+    <div><strong style="color:var(--ai)">ThesisRadar</strong><span>Why they hold it</span></div>
+    <p>One second opinion</p>
+  </div></section>`;
 
 // Shared components
 const verdictClass = (v) => (v === 'FOLLOW' ? 'follow' : v === 'FADE' ? 'fade' : 'noedge');
@@ -256,7 +280,7 @@ function assetRow(r, note = '') {
   return `<a class="row" href="#/asset/${esc(a.ticker)}">
     <span class="main"><span class="ticker">${esc(a.ticker)}</span> <span class="muted">${esc(a.name)} · ${esc(a.assetClass || '')}</span>
     <div class="meta">${esc(note || `${r.direction || ''} positioning, net ${r.net ?? 'no data'}, coverage ${r.coverage} of 6`)}</div></span>
-    <span class="right"><span class="pill ${verdictClass(r.verdict)}">${esc(r.verdict)}</span><span class="score">quick ${r.score}</span></span></a>`;
+    <span class="right"><span class="pill ${verdictClass(r.verdict)}">${esc(r.verdict)}</span><span class="score">${r.score}</span></span></a>`;
 }
 function traderRow(r) {
   const t = r.trader;
@@ -277,17 +301,17 @@ function thesisCard(t) {
   </article>`;
 }
 function positioningBar(p) {
-  if (!p) return '<p class="muted">No positioning summary in the retrieved records.</p>';
+  if (!p) return '<p class="muted">No positioning summary right now.</p>';
   return `<div class="bar" role="img" aria-label="${p.longPercentage} percent long"><span class="long" style="width:${p.longPercentage}%"></span><span class="short" style="width:${p.shortPercentage}%"></span></div>
   <p class="small"><span class="pos">${p.longCount} long (${pct(p.longPercentage)})</span> · <span class="neg">${p.shortCount} short (${pct(p.shortPercentage)})</span></p>`;
 }
 // Three distinct layers, labelled everywhere they appear. Verified
 // source data is Centaur records. Calculated metrics are TRIAD formula
 // outputs. AI interpretation is grounded reading, never fact.
-const LAYER_LABELS = { verified: 'Verified source data', calculated: 'Calculated metric', interpretation: 'AI interpretation', method: 'Method' };
+const LAYER_LABELS = { verified: 'Verified', calculated: 'Calculated', interpretation: 'AI view', method: 'How it works' };
 const layerBadge = (kind) => `<span class="layerbadge ${kind}">${LAYER_LABELS[kind] || kind}</span>`;
-const layerLegend = () => `<p class="layerlegend">${layerBadge('verified')} Centaur records as retrieved. ${layerBadge('calculated')} TRIAD formula output, method in <a href="#/settings">Settings</a>. ${layerBadge('interpretation')} grounded reading, cited, not fact.</p>`;
-const sourceLine = (generatedAt) => `<p class="small muted">${mode === 'live' ? 'Source: Centaur v2 records retrieved server side' : 'Source: sample fixtures in documented Centaur shapes, not live records'}${generatedAt ? ` · retrieved ${esc(String(generatedAt).slice(0, 16).replace('T', ' '))} UTC` : ''}.</p>`;
+const layerLegend = () => `<p class="layerlegend">${layerBadge('verified')} records ${layerBadge('calculated')} scores ${layerBadge('interpretation')} reading, not fact. <a href="#/settings">How it works</a></p>`;
+const sourceLine = (generatedAt) => `<p class="small muted">${mode === 'live' ? 'Live data' : 'Sample data'}${generatedAt ? ` · updated ${esc(relTime(generatedAt))}` : ''}</p>`;
 const COMP_LABELS = { smartMoney: 'Smart money', crowding: 'Crowding cost', specialists: 'Specialists', leaders: 'Leaders confluence', momentum: 'Momentum and timing', theses: 'Thesis balance' };
 
 // ---- Product features (src/product.js, served at /product.js) ----
@@ -296,23 +320,21 @@ const COMP_LABELS = { smartMoney: 'Smart money', crowding: 'Crowding cost', spec
 const insufficientList = (items) => (items?.length
   ? `<div class="insufficient"><p class="small"><strong>Insufficient data, named not hidden:</strong></p><ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>`
   : '');
-const methodDetails = (text) => `<details class="method"><summary>Methodology</summary><p class="small muted">${esc(text)}</p></details>`;
+const methodDetails = (text) => `<details class="method"><summary>How this is worked out</summary><p class="small muted">${esc(text)}</p></details>`;
 
 function identityBlock(layer) {
   const idn = identityAttribution(layer.identity || layer.trader || {});
   const row = (label, value) => `<div class="idrow"><span>${label}</span><strong>${esc(value ?? 'not in record')}</strong></div>`;
   return `<article class="card productcard">
-    <h3>${layerBadge('verified')} Trader identity attribution</h3>
-    <p class="small muted">Attribution is only what the Centaur record carries. A handle or audience never proves ownership, and accounts on other platforms are never assumed to be this trader.</p>
-    ${row('Centaur ID', idn.centaurId)}
+    <h3>${layerBadge('verified')} Who this is</h3>
+    <p class="small muted">Only what the record shows. A handle never proves ownership, and other accounts are never assumed to be this trader.</p>
     ${row('Name', idn.name)}
-    ${row('Source platform', idn.sourcePlatform)}
+    ${row('Platform', idn.sourcePlatform)}
     ${row('Handle', idn.handle ? `@${idn.handle}` : null)}
-    ${row('Source identity ID', idn.sourceIdentityId)}
     ${row('Audience', idn.audienceCount === null ? null : numFmt(idn.audienceCount))}
-    <p class="small"><strong>Verified ownership:</strong> ${esc(idn.verifiedOwnershipLabel)}</p>
+    <p class="small"><strong>Ownership:</strong> ${esc(idn.verifiedOwnershipLabel)}</p>
     <p class="small"><strong>Linked accounts:</strong> ${esc(idn.linkedAccountsLabel)}${idn.linkedAccounts?.length ? ` ${idn.linkedAccounts.map((a) => esc([a.platform, a.handle ? `@${a.handle}` : a.name].filter(Boolean).join(' '))).join(', ')}` : ''}</p>
-    ${idn.profileUrl ? `<p class="small"><a href="${esc(idn.profileUrl)}" target="_blank" rel="noreferrer">Source profile as recorded</a></p>` : '<p class="small muted">No source profile link in the retrieved record.</p>'}
+    ${idn.profileUrl ? `<p class="small"><a href="${esc(idn.profileUrl)}" target="_blank" rel="noreferrer">Source profile as recorded</a></p>` : '<p class="small muted">No source profile link available.</p>'}
   </article>`;
 }
 
@@ -332,32 +354,32 @@ function dnaBlock(layer, compact = false) {
       dna.concentration ? `${dna.concentration.label} concentration` : null,
       dna.consistency ? dna.consistency.label : null,
     ].filter(Boolean);
-    return `<p class="small">${layerBadge('calculated')} <strong>Trader DNA:</strong> ${chips.length ? esc(chips.join(' · ')) : 'insufficient retrieved records'} <a href="#/trader/${esc(layer.trader.slug || layer.trader.name)}">Full DNA</a></p>`;
+    return `<p class="small">${layerBadge('calculated')} <strong>Trader DNA:</strong> ${chips.length ? esc(chips.join(' · ')) : 'not enough data yet'} <a href="#/trader/${esc(layer.trader.slug || layer.trader.name)}">Full DNA</a></p>`;
   }
   const metric = (title, body, basis) => `<article class="card dnacard"><h4>${title}</h4>${body}${basis ? `<p class="small muted">${esc(basis)}</p>` : ''}</article>`;
-  const noData = '<p class="muted">Insufficient data in retrieved records.</p>';
+  const noData = '<p class="muted">Not enough data yet.</p>';
   return `<section class="section productsec">
     <div class="sectionhead"><div><h2>${layerBadge('calculated')} Trader DNA</h2>
-    <p>How this trader actually trades, calculated from tracked public calls. Basis: ${dna.basis.retrievedPositions} retrieved positions, ${dna.basis.scoredSampleSize ?? 'no data'} scored calls behind the skill label. ${esc(dna.basis.note)}</p></div></div>
+    <p>How this trader actually trades, calculated from tracked public calls. Based on ${dna.basis.retrievedPositions} tracked positions and ${dna.basis.scoredSampleSize ?? 'no'} scored calls.</p></div></div>
     <div class="grid grid3">
       ${metric('Preferred assets', dna.preferredAssets.length
         ? `<ul class="dnalist">${dna.preferredAssets.map((f) => `<li><a href="#/asset/${esc(f.ticker)}"><strong>${esc(f.ticker)}</strong></a> ${f.sharePercentage === null || f.sharePercentage === undefined ? '' : `${f.sharePercentage}%`}${f.positionsCount ? ` · ${f.positionsCount} positions` : ''}</li>`).join('')}</ul>`
         : noData, dna.preferredBasis)}
       ${metric('Trading frequency', dna.frequency
-        ? `<p class="dnavalue">${dna.frequency.per30Days} <span class="small muted">retrieved positions per 30 days</span></p><p class="small">${dna.frequency.retrievedPositions} positions over a ${dna.frequency.spanDays} day observed span, ${esc(dna.frequency.firstOpenAt.slice(0, 10))} to ${esc(dna.frequency.lastOpenAt.slice(0, 10))}.</p>`
-        : noData, 'Open timestamps on retrieved positions only. The read is capped upstream, so this is a floor, not a full activity count.')}
+        ? `<p class="dnavalue">${dna.frequency.per30Days} <span class="small muted">tracked positions per 30 days</span></p><p class="small">${dna.frequency.retrievedPositions} positions over a ${dna.frequency.spanDays} day observed span, ${esc(humanTime(dna.frequency.firstOpenAt))} to ${esc(humanTime(dna.frequency.lastOpenAt))}.</p>`
+        : noData, 'Open timestamps on tracked positions only. The read is capped upstream, so this is a floor, not a full activity count.')}
       ${metric('Direction tendency', dna.direction
         ? `<p class="dnavalue">${esc(dna.direction.label)}</p><p class="small">${dna.direction.longPercentage}% long, ${dna.direction.shortPercentage}% short${dna.direction.longCount !== null ? ` (${dna.direction.longCount} long, ${dna.direction.shortCount} short)` : ''}.</p>`
         : noData, dna.direction?.basis)}
       ${metric('Exposure concentration', dna.concentration
-        ? `<p class="dnavalue">${esc(dna.concentration.label)}</p><p class="small">Top asset ${dna.concentration.topSharePercentage}% of position count across ${dna.concentration.assetCount} asset buckets. Herfindahl index ${dna.concentration.hhi}.</p><p class="small muted">${esc(dna.concentration.note)}</p>`
+        ? `<p class="dnavalue">${esc(dna.concentration.label)}</p><p class="small">Top asset ${dna.concentration.topSharePercentage}% of position count across ${dna.concentration.assetCount} asset buckets.</p><p class="small muted">${esc(dna.concentration.note)}</p>`
         : noData, dna.concentration?.basis)}
       ${metric('Consistency', dna.consistency
         ? `<p class="dnavalue">${esc(dna.consistency.label)}</p><p class="small">Win rate spread ${dna.consistency.winRateRangePoints} points across ${dna.consistency.windowsUsed} scored windows. Median signs ${dna.consistency.medianSignsAgree === null ? 'not comparable' : dna.consistency.medianSignsAgree ? 'agree' : 'disagree'}.</p>`
         : noData, 'Win rates and median returns across the 1D, 7D and 30D windows.')}
       ${metric('Holding duration', dna.duration
-        ? `<p class="dnavalue">${dna.duration.medianDays} days</p><p class="small">Median across ${dna.duration.closedPositions} closed retrieved positions.</p>`
-        : noData, dna.duration?.basis || 'Needs close timestamps, which retrieved positions may not carry.')}
+        ? `<p class="dnavalue">${dna.duration.medianDays} days</p><p class="small">Median across ${dna.duration.closedPositions} closed tracked positions.</p>`
+        : noData, dna.duration?.basis || 'Needs close timestamps, which tracked positions may not carry.')}
     </div>
     ${insufficientList(dna.insufficient)}
     ${methodDetails(dna.methodology)}
@@ -365,12 +387,12 @@ function dnaBlock(layer, compact = false) {
 }
 
 const CROWD_CATEGORY_LABELS = {
-  strongBullish: ['Strong bullish positioning', 'Long net at or above the stated threshold in Crowd Fade, Trending or Leaders Book.'],
-  strongBearish: ['Strong bearish positioning', 'Short net at or above the stated threshold in Crowd Fade, Trending or Leaders Book.'],
+  strongBullish: ['Strong bullish positioning', 'Long net  in Crowd Fade, Trending or Leaders Book.'],
+  strongBearish: ['Strong bearish positioning', 'Short net  in Crowd Fade, Trending or Leaders Book.'],
   disagreements: ['Disagreements', 'Smart money stands opposite the crowd, or the gap is wide.'],
   crowded: ['Crowded', 'Membership of the Crowd Fade view: one sided positioning.'],
-  potentialFades: ['Potential fades', 'Crowded rows flagged by the stated calculation. A research flag, not a recommendation to fade.'],
-  significantChanges: ['Significant changes', 'Seven day net change or early movement at or above the stated threshold.'],
+  potentialFades: ['Potential fades', 'Crowded rows worth a second look. Not a recommendation.'],
+  significantChanges: ['Significant changes', 'Seven day net change or early movement .'],
 };
 function crowdCategoriesBlock(ov) {
   const result = crowdShiftCategories(ov);
@@ -383,13 +405,13 @@ function crowdCategoriesBlock(ov) {
         <span class="main"><span class="ticker">${esc(e.ticker)}</span> <span class="muted">${esc(e.name)}</span>
         <div class="meta">${e.reasons.map(esc).join(' · ')}</div>
         <div class="meta">Views: ${esc(e.views.join(', '))}</div></span>
-        ${e.verdict ? `<span class="right"><span class="pill ${verdictClass(e.verdict)}">${esc(e.verdict)}</span><span class="score">quick ${e.score}</span></span>` : ''}</a>`).join('')}</div>`
-        : '<p class="empty">No assets meet this category in the retrieved records.</p>'}
+        ${e.verdict ? `<span class="right"><span class="pill ${verdictClass(e.verdict)}">${esc(e.verdict)}</span><span class="score">${e.score}</span></span>` : ''}</a>`).join('')}</div>`
+        : '<p class="empty">No assets meet this category right now.</p>'}
     </article>`;
   };
   return `<section class="section productsec">
-    <div class="sectionhead"><div><h2>${layerBadge('calculated')} CrowdShift categories</h2>
-    <p>Calculated groupings over the six verified Position Intelligence views below. Every entry names the records and thresholds behind it. Categories describe positioning for research. They are not recommendations.</p></div></div>
+    <div class="sectionhead"><div><h2>${layerBadge('calculated')} Positioning groups</h2>
+    <p>Grouped from live positioning. These describe the market, they are not recommendations.</p></div></div>
     <div class="grid grid2">${Object.keys(CROWD_CATEGORY_LABELS).map(card).join('')}</div>
     ${insufficientList(result.insufficient)}
     ${methodDetails(result.methodology)}
@@ -406,17 +428,17 @@ function conflictBlock(data, theses) {
   });
   const severityClass = (s) => (s === 'high' ? 'fade' : s === 'medium' ? 'noedge' : 'noedge');
   return `<section class="assetsec productsec">
-    <h2><span class="secno">05</span> Evidence Conflict Detector</h2>
+    <h2><span class="secno">05</span> Where records disagree</h2>
     <p class="muted">${layerBadge('calculated')} Where the records argue with each other on ${esc(data.asset.ticker)}: positioning against narrative, smart money against crowd, specialists against crowd, theses against theses. Conflicts are research flags with the records shown, not trade calls.</p>
-    ${result.narrativeShare ? `<p class="small">${layerBadge('calculated')} Thesis narrative by importance: ${result.narrativeShare.long}% bullish, ${result.narrativeShare.short}% bearish. Crowd direction ${esc(result.crowdDirection || 'unclear')}${result.oneSided ? ', one sided by the stated threshold' : ''}.</p>` : ''}
+    ${result.narrativeShare ? `<p class="small">${layerBadge('calculated')} Thesis narrative by importance: ${result.narrativeShare.long}% bullish, ${result.narrativeShare.short}% bearish. Crowd direction ${esc(result.crowdDirection || 'unclear')}${result.oneSided ? ', one sided' : ''}.</p>` : ''}
     ${result.conflicts.length ? `<div class="grid grid2">${result.conflicts.map((c) => `<article class="card conflictcard">
-      <p class="tag"><span class="pill ${severityClass(c.severity)}">${esc(c.severity)} conflict</span></p>
+      <p class="tag"><span class="pill ${severityClass(c.severity)}">${esc(c.severity)} </span></p>
       <h3>${esc(c.title)}</h3>
-      <p class="small">${layerBadge('verified')} Records behind this flag:</p>
+      <p class="small">${layerBadge('verified')} Why:</p>
       <ul class="recordlist">${c.records.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
     </article>`).join('')}</div>`
-      : '<p class="empty">No conflict detected in the retrieved records. Checks that could not run are named below, so silence is never dressed up as agreement.</p>'}
-    ${result.checksRun.length ? `<p class="small muted">Checks run: ${esc(result.checksRun.join(' · '))}.</p>` : ''}
+      : '<p class="empty">No disagreement found in the current records.</p>'}
+    ${result.checksRun.length ? `<p class="small muted">Checked: ${esc(result.checksRun.join(' · '))}.</p>` : ''}
     ${insufficientList(result.insufficient)}
     ${methodDetails(result.methodology)}
   </section>`;
@@ -476,16 +498,16 @@ function graphBlock(data, theses, evidence) {
     return `<li><a href="${esc(from.href)}">${esc(truncate(from.label, 42))}</a> <span class="muted">${esc(e.relation)}</span> <a href="${esc(to.href)}">${esc(truncate(to.label, 42))}</a><div class="small muted">${esc(e.detail)}</div></li>`;
   }).join('');
   const omitted = Object.entries(graph.omitted).filter(([, v]) => v > 0)
-    .map(([k, v]) => `${v} ${k} left out by the readability cap`).join(' · ');
+    .map(([k, v]) => `${v} ${k} more not shown`).join(' · ');
   return `<section class="assetsec productsec">
-    <h2><span class="secno">06</span> Intelligence Graph</h2>
-    <p class="muted">${layerBadge('verified')} Traders, theses and evidence around ${esc(data.asset.ticker)}, connected only where a record evidences the relationship. Select a node for detail. The full relationship list follows for keyboard and screen reader use.</p>
+    <h2><span class="secno">06</span> Connections</h2>
+    <p class="muted">${layerBadge('verified')} Traders, theses and evidence around ${esc(data.asset.ticker)}, connected only where a record proves the link.</p>
     <p class="small graphlegend">${Object.entries(GRAPH_COLORS).map(([kind, color]) => `<span><span class="dot" style="background:${color}"></span>${kind}</span>`).join('')}</p>
     ${graph.nodes.length > 1 ? `<div class="graphwrap">${svg}</div>
-    <div class="card graphdetail" id="graphDetail" aria-live="polite"><p class="muted">Select a node in the graph, or use the relationship list below. ${graph.counts.edges} evidenced relationships across ${graph.counts.traders} traders, ${graph.counts.theses} theses and ${graph.counts.evidence} evidence items.${omitted ? ` ${esc(omitted)}.` : ''}</p></div>
-    <h3 style="margin-top:18px">Relationships, evidenced only</h3>
+    <div class="card graphdetail" id="graphDetail" aria-live="polite"><p class="muted">Tap a connection below for detail. ${graph.counts.edges} connections across ${graph.counts.traders} traders, ${graph.counts.theses} theses and ${graph.counts.evidence} evidence items.${omitted ? ` ${esc(omitted)}.` : ''}</p></div>
+    <h3 style="margin-top:18px">Connections</h3>
     <ul class="recordlist graphlist">${edgeList}</ul>`
-      : '<p class="empty">No trader, thesis or evidence relationships for this asset in the retrieved records.</p>'}
+      : '<p class="empty">No connections for this asset yet.</p>'}
     ${insufficientList(graph.insufficient)}
     ${methodDetails(graph.methodology)}
     <script type="application/json" id="graphData">${JSON.stringify(graph).replace(/</g, '\\u003c')}</script>
@@ -509,7 +531,7 @@ function bindGraph() {
       ${rels.length ? `<ul class="recordlist">${rels.map((e) => {
         const other = nodeById[e.from === id ? e.to : e.from];
         return `<li>${esc(e.relation)} <a href="${esc(other.href)}">${esc(other.label)}</a><div class="small muted">${esc(e.detail)}</div></li>`;
-      }).join('')}</ul>` : '<p class="small muted">No evidenced relationships recorded for this node.</p>'}
+      }).join('')}</ul>` : '<p class="small muted">No connections recorded here.</p>'}
       <div class="actions"><a class="btn ghost small" href="${esc(node.href)}">Open ${esc(node.kind)}</a></div>`;
   };
   document.querySelectorAll('.graphnode').forEach((el) => {
@@ -524,17 +546,17 @@ function thesisMonitorBlock(data) {
   const dev = thesisDevelopment(data);
   const metric = (title, value, sub) => `<article class="card dnacard"><h4>${title}</h4><p class="dnavalue">${esc(value)}</p>${sub ? `<p class="small muted">${esc(sub)}</p>` : ''}</article>`;
   return `<section class="section productsec">
-    <div class="sectionhead"><div><h2>${layerBadge('calculated')} Thesis development monitor</h2>
-    <p>How this argument is developing, from the current record only. Status ${esc(dev.status || 'not stated')} · horizon ${esc(dev.horizon || 'not stated')}${dev.mergedFromId ? ` · merged from thesis ${esc(dev.mergedFromId)}` : ''}${dev.generation?.state ? ` · generation ${esc(dev.generation.state)}` : ''}.</p></div></div>
+    <div class="sectionhead"><div><h2>${layerBadge('calculated')} How this thesis is developing</h2>
+    <p>How this argument is developing, from the current record only. Status ${esc(dev.status || 'not stated')} · horizon ${esc(dev.horizon || 'not stated')}${dev.mergedFromId ? ` · merged from an earlier thesis` : ''}${dev.generation?.state ? ` · ` : ''}.</p></div></div>
     <div class="grid grid3">
       ${metric('Support recency', dev.recency, dev.recencyLabel)}
-      ${metric('Thesis age', dev.ageDays === null ? 'unknown' : `${dev.ageDays} days`, dev.supportAgeDays === null ? 'Last support time not in record' : `Last support ${dev.supportAgeDays} days ago`)}
+      ${metric('Thesis age', dev.ageDays === null ? 'unknown' : `${dev.ageDays} days`, dev.supportAgeDays === null ? 'Last support time unknown' : `Last support ${dev.supportAgeDays} days ago`)}
       ${metric('Backer concentration', dev.backerConcentration ? `${dev.backerConcentration.topBackerSharePercent}% top backer` : 'insufficient data',
-        dev.backerConcentration ? `${dev.backerConcentration.label}. ${dev.backerConcentration.returnedBackers} returned of ${dev.backerConcentration.totalBackers ?? 'no data'} backers. ${dev.backerConcentration.basis}.` : 'Fewer than two weighted backers returned.')}
+        dev.backerConcentration ? `${dev.backerConcentration.label}. ${dev.backerConcentration.returnedBackers} returned of ${dev.backerConcentration.totalBackers ?? 'no data'} backers. ${dev.backerConcentration.basis}.` : 'Not enough backers to measure.')}
       ${metric('Support mix', dev.supportMix ? `${dev.supportMix.voices ?? 'no data'} voices` : 'insufficient data',
-        dev.supportMix ? `${dev.supportMix.tradeEvents ?? 'no data'} trade events · ${dev.supportMix.tradeViews ?? 'no data'} trade views` : 'No support counts in record.')}
-      ${metric('Support links', `${dev.links.total} linked`, dev.links.latestAt ? `Latest link ${dev.links.latestAt.slice(0, 10)} · showing ${dev.links.shown}` : `Showing ${dev.links.shown}`)}
-      ${metric('Trend', 'insufficient data', 'Importance and backer history are not in the retrieved payload, so growth or decay is not calculated.')}
+        dev.supportMix ? `${dev.supportMix.tradeEvents ?? 'no data'} trade events · ${dev.supportMix.tradeViews ?? 'no data'} trade views` : 'No support counts available.')}
+      ${metric('Support links', `${dev.links.total} linked`, dev.links.latestAt ? `Latest ${humanTime(dev.links.latestAt)}` : `Showing ${dev.links.shown}`)}
+      ${metric('Trend', 'insufficient data', 'History is still building, so growth is not shown yet.')}
     </div>
     ${insufficientList(dev.insufficient)}
     ${methodDetails(dev.methodology)}
@@ -549,7 +571,7 @@ function verdictPanel(data) {
     const width = Math.min(100, Math.abs(c.value) / c.weight * 100);
     const color = !c.present ? '#3A4358' : c.value >= 0 ? 'var(--pos)' : 'var(--neg)';
     const left = c.value >= 0 ? 50 : 50 - width / 2;
-    return `<div class="comp"><span>${COMP_LABELS[c.key] || c.key}<div class="small muted">weight ${c.weight}${c.present ? '' : ', no data'}</div></span>
+    return `<div class="comp"><span>${COMP_LABELS[c.key] || c.key}<div class="small muted">${c.present ? '' : 'no data'}</div></span>
       <span class="track"><span class="fill" style="left:${left}%;width:${width / 2}%;background:${color}"></span></span>
       <strong>${c.present ? signed(c.value) : '0'}</strong></div>`;
   }).join('');
@@ -557,19 +579,18 @@ function verdictPanel(data) {
   return `<section class="card" id="verdictCard">
     <p class="tag">Second opinion · ${esc(a.name)} (${esc(a.ticker)}) · ${data.mode === 'live' ? 'live data' : 'sample data'}</p>
     ${layerLegend()}
-    <p>${layerBadge('calculated')} <span class="small muted">Verdict and score are TRIAD calculations from the records below. Formula in <a href="#/settings">Settings</a>.</span></p>
     <div class="verdictbig ${verdictClass(v.verdict)}">${esc(v.verdict)} <span style="font-size:.45em;color:var(--muted)">score ${v.score}</span></div>
     <div class="gauge"><span class="needle" style="left:${needle}%"></span></div>
     <div class="gaugelabels"><span>Fade the crowd</span><span>No edge</span><span>Follow the crowd</span></div>
-    <p>${esc(v.reason)}. Crowd direction ${esc(v.crowdDirection || 'unclear')}. Coverage ${v.coverage} of ${v.coverageTotal} signals.${v.traderAdjustment ? ` Trader adjustment ${signed(v.traderAdjustment)} on base score ${v.baseScore}${v.capped ? ', capped so a weak source cannot carry a follow' : ''}.` : ''}</p>
+    <p>${esc(v.reason)}. Crowd direction ${esc(v.crowdDirection || 'unclear')}. Based on ${v.coverage} of ${v.coverageTotal} signals.${v.traderAdjustment ? ` ${v.capped ? 'Capped, so a weak source cannot carry a follow.' : ''}` : ''}</p>
     <div class="grid grid3">
       <article class="card"><p class="tag">${layerBadge('calculated')} SignalProof · Trader</p><p>${esc(data.layers.trader)}</p>${trader ? `<a href="#/trader/${esc(trader.trader.slug || trader.trader.name)}">Open trader receipts</a>` : ''}</article>
       <article class="card"><p class="tag">${layerBadge('calculated')} CrowdShift · Trade</p><p>${esc(data.layers.trade)}</p><p>${layerBadge('verified')}</p>${positioningBar(data.positioning)}</article>
       <article class="card"><p class="tag">${layerBadge('verified')} ThesisRadar · Thesis</p><p>${esc(data.layers.thesis)}</p><a href="#/thesisradar">Explore theses</a></article>
     </div>
-    <h3 style="margin-top:18px">${layerBadge('calculated')} Score components</h3>${comps}
+    <h3 style="margin-top:18px">${layerBadge('calculated')} What drives the score</h3>${comps}
     ${sourceLine(data.provenance?.retrievedAt || data.generatedAt)}
-    ${data.specialists?.length ? `<p class="small" style="margin-top:12px">${layerBadge('verified')} Specialists on this asset: ${data.specialists.map((s) => `${esc(s.trader.name)} (${pct(s.winRatePercent)} over ${s.evaluatedCount})`).join(', ')}.</p>` : ''}
+    ${data.specialists?.length ? `<p class="small" style="margin-top:12px">${layerBadge('verified')} Specialists here: ${data.specialists.map((s) => `${esc(s.trader.name)} (${pct(s.winRatePercent)} over ${s.evaluatedCount})`).join(', ')}.</p>` : ''}
     <div class="actions">
       <button class="btn small" type="button" id="shareCardBtn">Download verdict card</button>
       <button class="btn ghost small" type="button" id="copyShareBtn">Copy share text</button>
@@ -685,7 +706,7 @@ async function viewOverview(params) {
   loading();
   const ov = await getOverview();
   const watched = state.watchlists.flatMap((w) => w.items);
-  const src = mode === 'live' ? 'Centaur v2, retrieved server side' : 'Sample fixtures, labelled';
+  const src = mode === 'live' ? 'Live data' : 'Sample data';
   const metric = (num, lbl) => `<article class="metric"><div class="num">${num}</div><div class="lbl">${lbl}</div><div class="src">${layerBadge('verified')} ${src}</div></article>`;
   view().innerHTML = `
   <section class="dashhead">
@@ -703,9 +724,9 @@ async function viewOverview(params) {
   ${layerLegend()}
   ${convergence()}
   <div class="editorial">
-    <section class="panel"><div class="sectionhead"><div><h2>Market positioning</h2><p>${layerBadge('verified')} Crowd Fade, where positioning is one sided right now. Row verdicts are ${layerBadge('calculated')} quick scores.</p></div><a href="#/crowdshift">Open CrowdShift</a></div>
-      <p class="small muted">${esc(ov.scoreNote || 'Row scores are quick scores. Open an asset for the full verdict.')}</p>
-      <div class="rows">${ov.crowded.map((r) => assetRow(r)).join('') || '<p class="empty">No crowded rows in the retrieved records.</p>'}</div></section>
+    <section class="panel"><div class="sectionhead"><div><h2>Market positioning</h2><p>Where positioning is one sided right now.</p></div><a href="#/crowdshift">Open CrowdShift</a></div>
+      <p class="small muted">Open an asset for the full second opinion.</p>
+      <div class="rows">${ov.crowded.map((r) => assetRow(r)).join('') || '<p class="empty">Nothing crowded right now.</p>'}</div></section>
     <section class="panel"><div class="sectionhead"><div><h2>Smart Money vs Crowd</h2><p>${layerBadge('verified')} The disagreement that makes copying dangerous.</p></div></div>
       <div class="rows">${ov.disagreement.slice(0, 5).map((r) => assetRow(r, `Smart ${r.smartDirection}, crowd ${r.crowdDirection}, gap ${r.gap}`)).join('') || '<p class="empty">No disagreement rows right now.</p>'}</div></section>
     <section><div class="sectionhead"><div><h2>Trending assets</h2><p>${layerBadge('verified')} Net change over seven days.</p></div></div>
@@ -724,7 +745,7 @@ async function viewOverview(params) {
     <div class="grid grid3">${ov.thesisDevelopments.slice(0, 3).map(thesisCard).join('')}</div></section>
   <div class="grid grid2 section">
     <section class="panel"><h2>Recent evidence</h2>
-      <p class="muted">${layerBadge('verified')} Original source messages, classified trade events and partner feed groups, exactly as retrieved.</p>
+      <p class="muted">${layerBadge('verified')} Original posts and trade events, as published.</p>
       <div class="actions"><a class="btn ghost small" href="#/evidence">Open Evidence Explorer</a></div></section>
     <section class="panel"><h2>Watchlist activity</h2>
       ${watched.length ? `<div class="chips">${watched.map((i) => `<span class="chip">${esc(i.kind)} · ${esc(i.label)}</span>`).join('')}</div>` : '<p class="muted">Nothing watched yet. Watch an asset, trader or thesis and Intelligence Radar alerts derive from fresh reads on refresh.</p>'}
@@ -761,7 +782,7 @@ function traderProfile(layer, compareRef = '', compact = false) {
   const bias = a.directionBias;
   const callRows = (calls) => calls.length ? `<div class="tablewrap"><table><thead><tr><th>Asset</th><th>Side</th><th>1 day</th><th>7 day</th><th>30 day</th><th>Opened</th></tr></thead><tbody>
     ${calls.map((c) => `<tr><td><a href="#/asset/${esc(c.asset.ticker)}">${esc(c.asset.ticker)}</a></td><td>${esc(c.direction)}</td><td>${pct(c.return1d)}</td><td>${pct(c.return7d)}</td><td class="${c.return30d >= 0 ? 'pos' : 'neg'}">${pct(c.return30d)}</td><td>${esc(String(c.openAt || '').slice(0, 10))}</td></tr>`).join('')}
-    </tbody></table></div>` : '<p class="muted">No scored calls in the retrieved positions.</p>';
+    </tbody></table></div>` : '<p class="muted">No scored calls in the tracked positions.</p>';
   return `<section class="card">
     <p class="tag">SignalProof · Trader receipts · ${mode === 'live' ? 'live data' : 'sample data'}</p>
     <h2 style="font-size:32px">${esc(t.name)} <span class="pill ${labelClass(a.label)}">${esc(a.label)}</span></h2>
@@ -784,7 +805,7 @@ function traderProfile(layer, compareRef = '', compact = false) {
   </section>
   ${compact ? dnaBlock(layer, true) : `<div class="grid grid2 section">${identityBlock(layer)}
     <article class="card productcard"><h3>${layerBadge('verified')} Record scope</h3>
-      <p class="small muted">Centaur ID ${esc(layer.identity?.centaurId ?? t.id ?? 'not in record')} · source platform ${esc(layer.identity?.sourcePlatform || t.platform || 'not in record')}. DNA below describes tracked public calls in the retrieved records. It is not a full brokerage record, and position-count concentration is never presented as capital exposure.</p>
+      <p class="small muted">Based on tracked public calls, not a full brokerage record.</p>
       <p class="small">Retrieved positions for DNA: ${layer.dnaInputs?.positionsRetrieved ?? 0}. Scored sample behind the skill label: ${a.sampleSize}.</p>
     </article></div>
   ${dnaBlock(layer)}`}`;
@@ -802,13 +823,13 @@ async function viewSignalProof(params) {
   const discover = await api('/api/discover?sort=skill');
   const q = params.get('q') || (discover.traders[0] ? refOf(discover.traders[0]) : '');
   if (!q) {
-    view().innerHTML = `<p class="kicker">Engine 1 · SignalProof</p><h1>See the trader.</h1>
-    <p class="muted">No tracked traders in the retrieved records right now. Nothing is invented to fill the gap.</p>`;
+    view().innerHTML = `<p class="kicker">SignalProof</p><h1>See the trader.</h1>
+    <p class="muted">No tracked traders right now right now. Nothing is invented to fill the gap.</p>`;
     return;
   }
   const data = await api(`/api/trader?q=${encodeURIComponent(q)}`);
   view().innerHTML = `
-  <p class="kicker">Engine 1 · SignalProof</p><h1>See the trader.</h1>
+  <p class="kicker">SignalProof</p><h1>See the trader.</h1>
   <p class="lede">Credibility from tracked public calls, with sample size shown and small samples penalised.</p>
   <form class="checkform" id="traderForm"><input id="traderQ" placeholder="Trader name or handle" value="${esc(q)}"><button class="btn" type="submit">Check trader</button></form>
   <div class="chips">${discover.traders.slice(0, 6).map((r) => `<a class="chip" href="#/trader/${esc(r.trader.slug || r.trader.name)}">${esc(r.trader.name)}</a>`).join('')}</div>
@@ -842,7 +863,7 @@ async function viewCompare(params) {
   }
   if (!names) {
     view().innerHTML = `<p class="kicker">SignalProof · Compare</p><h1>Compare traders</h1>
-    <p class="muted">Fewer than two tracked traders in the retrieved records right now.</p>`;
+    <p class="muted">Fewer than two tracked traders right now right now.</p>`;
     return;
   }
   const data = await api(`/api/compare?traders=${encodeURIComponent(names)}`);
@@ -878,16 +899,16 @@ async function viewCrowdShift() {
   const calcLine = (key) => {
     const v = views[key];
     if (!v) return '';
-    return `<p class="small muted">${layerBadge('verified')} ${esc(v.endpoint)}${v.calculationAt ? ` · calculated ${esc(v.calculationAt.slice(0, 16).replace('T', ' '))} UTC` : ''}${v.available ? '' : ' · unavailable in this read, named not hidden'}.</p>`;
+    return `<p class="small muted">${v.available ? `Updated ${esc(relTime(v.calculationAt))}` : 'Not available right now'}.</p>`;
   };
   const block = (title, sub, rows, noteFn, key) => `<section class="section"><div class="sectionhead"><div><h2>${title}</h2><p>${sub}</p></div></div>
     ${calcLine(key)}
-    <div class="rows">${rows.map((r) => assetRow(r, noteFn(r))).join('') || '<p class="muted">No rows in the retrieved records.</p>'}</div></section>`;
+    <div class="rows">${rows.map((r) => assetRow(r, noteFn(r))).join('') || '<p class="muted">No rows right now.</p>'}</div></section>`;
   view().innerHTML = `
-  <p class="kicker">Engine 2 · CrowdShift</p><h1>Understand the market.</h1>
-  <p class="lede">All six Centaur Position Intelligence views, named as documented, across crypto, equities, commodities and indices.</p>
+  <p class="kicker">CrowdShift</p><h1>Understand the market.</h1>
+  <p class="lede">Positioning across crypto, equities, commodities and indices.</p>
   ${layerLegend()}
-  <p class="small muted">Rows are verified Centaur records. The verdict pill and quick score on each row are ${layerBadge('calculated')} TRIAD metrics from positioning signals only. Open an asset for the full verdict.</p>
+  <p class="small muted">Open an asset for the full second opinion.</p>
   ${crowdCategoriesBlock(ov)}
   ${block('Trending', 'Net trader change over seven days.', ov.trending, (r) => `${r.direction}, net change ${signed(r.delta)}, net now ${r.net ?? 'no data'}`, 'trending')}
   ${block('Specialist Ideas', 'Assets where proven specialists on that exact asset agree.', ov.specialists, (r) => `${r.direction}, ${r.specialistCount} specialists`, 'specialists')}
@@ -906,7 +927,7 @@ async function viewThesisRadar(params) {
   const bull = data.theses.filter((t) => t.side === 'long');
   const bear = data.theses.filter((t) => t.side === 'short');
   view().innerHTML = `
-  <p class="kicker">Engine 3 · ThesisRadar</p><h1>Verify the thesis.</h1>
+  <p class="kicker">ThesisRadar</p><h1>Verify the thesis.</h1>
   <p class="lede">Ranked arguments with backers, what must be true, and what would prove each one wrong.</p>
   <form class="checkform" id="thesisForm">
     <input id="thesisQ" placeholder="Search thesis text" value="${esc(q)}">
@@ -941,7 +962,7 @@ async function viewThesis(id) {
       <p><strong>Must be true:</strong> ${esc(t.mustBeTrue || 'not stated')}</p>
       <p><strong>Wrong if:</strong> ${esc(t.wrongIf || 'not stated')}</p>
       <p class="small muted">Status ${esc(t.status || '')} · category ${esc(t.category || '')} · horizon ${esc(t.horizon || '')} · ${t.backerCount} backers</p>
-      <p class="small">${layerBadge('calculated')} Importance ${t.importance} is a Centaur calculated ranking metric, not a source record.</p>
+      <p class="small">${layerBadge('calculated')} Importance is a ranking score, not a fact.</p>
       ${t.supportCounts ? `<p class="small">Support: ${t.supportCounts.voices} voices, ${t.supportCounts.tradeEvents} trade events, ${t.supportCounts.tradeViews} trade views.</p>` : ''}
       ${t.debate?.crux ? `<p class="small"><strong>Crux:</strong> ${esc(t.debate.crux)}</p>` : ''}
       <div class="actions">${data.assetTicker ? `<a class="btn ghost small" href="#/asset/${esc(data.assetTicker)}">Open asset</a>` : ''}${watchBtn('thesis', String(t.id), t.title)}</div></article>
@@ -958,7 +979,7 @@ async function viewThesis(id) {
   <section class="section"><h2>${layerBadge('verified')} Support links</h2>
     <p class="small muted">${data.links.total} linked trade events and views from backers. Showing ${data.links.items.length}.</p>
     <div class="rows">${data.links.items.map((l) => `<div class="row"><span class="main"><strong>${esc(l.kind.replace('_', ' '))}</strong> ${esc(l.direction || '')}${l.eventType ? ` · ${esc(l.eventType)}` : ''}
-      <div class="meta">trader ${esc(l.traderId)}${l.supportAt ? ` · ${esc(l.supportAt.slice(0, 16).replace('T', ' '))} UTC` : ''}</div></span></div>`).join('') || '<p class="muted">No support links returned.</p>'}</div></section>`;
+      <div class="meta">${l.supportAt ? esc(relTime(l.supportAt)) : ''}</div></span></div>`).join('') || '<p class="muted">No support links returned.</p>'}</div></section>`;
 }
 
 async function viewEvidence(params) {
@@ -980,33 +1001,33 @@ async function viewEvidence(params) {
   <p class="small muted">Everything on this page is ${layerBadge('verified')} source material. Event classification and assumed flags are Centaur calculations shown honestly on each row. No TRIAD score and no AI reading is mixed in here.</p>
   <section class="section"><h2>${layerBadge('verified')} Partner feed</h2>${errNote('feed')}
     <div class="grid grid2">${data.feed.map((g) => `<article class="card">
-      <p class="tag">${esc(g.platform || '')} · ${esc((g.writtenAt || '').slice(0, 16).replace('T', ' '))} UTC</p>
+      <p class="tag">${esc(g.platform || '')} · ${esc(relTime(g.writtenAt))}</p>
       <h3>${esc(g.trader?.name || 'Tracked trader')}</h3>
       <p class="muted">${esc(g.text)}</p>
-      <p class="small">${g.events.map((e) => `${esc(e.type)} ${esc(e.direction || '')} ${esc(e.asset?.symbol || '')}${e.assumed ? ' (assumed)' : ''}`).join(' · ')}${g.views.length ? ` · views ${g.views.map((v) => `${esc(v.direction || '')} ${esc(v.asset?.symbol || '')}`).join(', ')}` : ''}</p>
+      <p class="small">${g.events.map((e) => `${esc(e.type)} ${esc(e.direction || '')} ${esc(e.asset?.symbol || '')}${e.assumed ? ' ' : ''}`).join(' · ')}${g.views.length ? ` · views: ${g.views.map((v) => `${esc(v.direction || '')} ${esc(v.asset?.symbol || '')}`).join(', ')}` : ''}</p>
       ${g.url ? `<div class="actions"><a class="btn ghost small" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">Source post</a></div>` : ''}
-    </article>`).join('') || '<p class="muted">No feed groups in the retrieved window.</p>'}</div></section>
+    </article>`).join('') || '<p class="muted">No feed groups right now.</p>'}</div></section>
   <section class="section"><h2>${layerBadge('verified')} Trade events</h2>${errNote('events')}
     <div class="rows">${data.events.map((e) => `<div class="row"><span class="main">
       <strong>${esc(e.type)} ${esc(e.direction || '')} ${esc(e.asset?.ticker || e.asset?.symbol || '')}</strong>
-      <div class="meta">${esc(e.trader?.name || '')} · ${esc((e.timeOfEvent || '').slice(0, 16).replace('T', ' '))} UTC${e.assumed ? ' · assumed' : ''}${e.autoGenerated ? ' · auto generated' : ''}${e.priceStatus ? ` · price ${esc(e.priceStatus)}` : ''}</div></span></div>`).join('') || '<p class="muted">No events in the retrieved window.</p>'}</div></section>
+      <div class="meta">${esc(e.trader?.name || '')} · ${esc(relTime(e.timeOfEvent))}</div></span></div>`).join('') || '<p class="muted">No events right now.</p>'}</div></section>
   <section class="section"><h2>${layerBadge('verified')} Source messages</h2>${errNote('messages')}
     <div class="grid grid2">${data.messages.map((m) => `<article class="card">
-      <p class="tag">${esc(m.platform || '')}${m.handle ? ` · @${esc(m.handle)}` : ''} · ${esc((m.writtenAt || '').slice(0, 16).replace('T', ' '))} UTC</p>
+      <p class="tag">${esc(m.platform || '')}${m.handle ? ` · @${esc(m.handle)}` : ''} · ${esc(relTime(m.writtenAt))}</p>
       <h3>${esc(m.trader?.name || 'Tracked trader')}</h3>
       <p class="muted">${esc(m.text)}</p>
       ${m.url ? `<div class="actions"><a class="btn ghost small" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">Original message</a></div>` : ''}
-    </article>`).join('') || '<p class="muted">No messages in the retrieved window.</p>'}</div></section>`;
+    </article>`).join('') || '<p class="muted">No messages right now.</p>'}</div></section>`;
   $('#evidenceForm').addEventListener('submit', (e) => {
     e.preventDefault();
     location.hash = `#/evidence?trader=${encodeURIComponent($('#evidenceTrader').value)}&asset=${encodeURIComponent($('#evidenceAsset').value)}`;
   });
 }
 
-// Market Replay: stored snapshot bundles only. History accumulates
+// History: saved history only. History accumulates
 // from the first live capture; nothing is reconstructed or backdated.
 // Sample bundles are demo data and labelled on every surface.
-const fmtTime = (iso) => (iso ? `${String(iso).slice(0, 16).replace('T', ' ')} UTC` : 'no timestamp');
+const fmtTime = (iso) => humanTime(iso) || 'unknown time';
 const SNAPSHOT_VIEW_LABELS = [
   ['trending', 'Trending'], ['specialists', 'Specialist Ideas'],
   ['early', 'Early Opportunities'], ['crowdFade', 'Crowd Fade'],
@@ -1015,13 +1036,13 @@ const SNAPSHOT_VIEW_LABELS = [
 function snapshotBanner(meta, status) {
   const demo = meta?.demo || meta?.mode === 'sample';
   return `<article class="card snapshotbanner ${demo ? 'demo' : 'live'}">
-    <p class="tag">${demo ? 'Demo bundle, sample data' : 'Historical bundle, live records'}</p>
+    <p class="tag">${demo ? 'Demo capture' : 'Live capture'}</p>
     <h2>Captured ${esc(fmtTime(meta?.capturedAt))}</h2>
     <p class="small">${layerBadge('verified')} ${demo
-      ? 'Sample fixtures in documented Centaur shapes. This is not live history and is never mixed with live bundles.'
-      : 'Centaur records exactly as retrieved at capture time, with upstream calculation times kept apart.'}
-    Trigger ${esc(meta?.trigger || 'unknown')} · content hash ${esc(String(meta?.contentHash || '').slice(0, 12))} · storage ${esc(meta?.storage || status?.storage?.kind || 'indexed')}</p>
-    <p class="small muted">Coverage: ${meta?.quality?.completeViews ?? 'no data'} of ${meta?.quality?.totalViews ?? 6} views complete${meta?.quality?.missingViews?.length ? `, missing ${esc(meta.quality.missingViews.join(', '))}, named not hidden` : ''}. Theses ${meta?.quality?.thesesAvailable ? 'captured' : 'unavailable in this bundle'}. Asset stats ${meta?.quality?.assetStatsAvailable ? 'captured' : 'unavailable in this bundle'}.</p>
+      ? 'Sample data, not live history.'
+      : 'The market exactly as it stood at capture time.'}
+    Captured history, saved automatically</p>
+    <p class="small muted">${meta?.quality?.completeViews ?? 'No'} of ${meta?.quality?.totalViews ?? 6} views captured.</p>
     ${(meta?.quality?.notes || []).map((n) => `<p class="small muted">${esc(n)}</p>`).join('')}
   </article>`;
 }
@@ -1030,24 +1051,24 @@ function replayRows(bundle, key) {
   const rows = viewData?.results || viewData?.confluence || [];
   const tickerOf = (id) => {
     const a = (bundle.assets || []).find((x) => x.id === id);
-    return a?.ticker || a?.symbol || `Asset ${id}`;
+    return a?.ticker || a?.symbol || 'Asset';
   };
   if (!viewData || (!viewData.results && !viewData.confluence)) {
-    return '<p class="error">Unavailable in this bundle. Incomplete coverage is stated, never filled.</p>';
+    return '<p class="error">Not captured this time.</p>';
   }
   return `<div class="rows">${rows.slice(0, 12).map((r) => `<div class="row">
     <span class="main"><a href="#/asset/${esc(tickerOf(r.assetId))}"><span class="ticker">${esc(tickerOf(r.assetId))}</span></a>
     <div class="meta">${esc(r.direction || '')} positioning${r.smart && r.crowd ? ` · smart ${esc(r.smart.direction || '')} net ${r.smart.net ?? 'no data'} · crowd ${esc(r.crowd.direction || '')} net ${r.crowd.net ?? 'no data'} · gap ${r.gap ?? 'no data'}` : ''}${r.fadeDirection ? ` · fade ${esc(r.fadeDirection)}` : ''}${Array.isArray(r.specialists) ? ` · ${r.specialists.length} specialists` : ''}</div></span>
     <span class="right"><span class="score">net ${r.net ?? r.netCount ?? r.netNow ?? 'no data'}</span><span class="small muted">${r.traderCount ?? 'no data'} traders${r.delta !== undefined && r.delta !== null ? ` · change ${signed(r.delta)}` : ''}${r.movementPercent !== undefined && r.movementPercent !== null ? ` · movement ${pct(r.movementPercent)}` : ''}</span></span>
-  </div>`).join('') || '<p class="muted">No rows captured in this view.</p>'}</div>
-  ${rows.length > 12 ? `<p class="small muted">Showing 12 of ${rows.length} captured rows. Full bundle at /api/snapshots/${esc(bundle.id)}.</p>` : ''}`;
+  </div>`).join('') || '<p class="muted">Nothing captured here.</p>'}</div>
+  ${rows.length > 12 ? `<p class="small muted">Showing the top 12. </p>` : ''}`;
 }
 function compareHtml(compare) {
   if (!compare) return '';
   if (!compare.sufficient) {
     return `<article class="card"><h3>${layerBadge('calculated')} Earliest against latest, ${esc(compare.asset)}</h3>
       <p>${esc(compare.note)}</p>
-      <p class="small muted">${compare.snapshotCount} ${esc(compare.mode)} bundle(s) stored${compare.earliestAt ? `, earliest ${esc(fmtTime(compare.earliestAt))}, latest ${esc(fmtTime(compare.latestAt))}` : ''}. Backtesting still needs horizon outcomes and a named price source, so no performance claim is made from positioning change alone.</p></article>`;
+      <p class="small muted">${compare.snapshotCount} captures saved${compare.earliestAt ? `, earliest ${esc(fmtTime(compare.earliestAt))}, latest ${esc(fmtTime(compare.latestAt))}` : ''}. </p></article>`;
   }
   const changeRows = SNAPSHOT_VIEW_LABELS.map(([key, label]) => {
     const c = compare.changes.views[key];
@@ -1057,14 +1078,14 @@ function compareHtml(compare) {
   }).join('');
   const mp = compare.changes.marketPositioning;
   return `<article class="card"><h3>${layerBadge('calculated')} Earliest against latest, ${esc(compare.asset)}</h3>
-    <p class="small muted">${esc(fmtTime(compare.earliest.capturedAt))} → ${esc(fmtTime(compare.latest.capturedAt))} · ${compare.bundlesWithAsset} of ${compare.snapshotCount} ${esc(compare.mode)} bundles contain ${esc(compare.asset)}. Modes never mixed.</p>
+    <p class="small muted">${esc(fmtTime(compare.earliest.capturedAt))} → ${esc(fmtTime(compare.latest.capturedAt))} · ${compare.bundlesWithAsset} of ${compare.snapshotCount} captures include ${esc(compare.asset)}.</p>
     <div class="rows">${changeRows}</div>
     <p class="small">Market positioning ${esc(mp.labelEarliest || 'no data')} ${mp.longPercentageEarliest ?? 'no data'}% long → ${esc(mp.labelLatest || 'no data')} ${mp.longPercentageLatest ?? 'no data'}% long${mp.longPercentageChange === null ? '' : `, change ${signed(mp.longPercentageChange)} points`}. Theses ${compare.changes.theses.countEarliest ?? 'no data'} → ${compare.changes.theses.countLatest ?? 'no data'}.</p>
-    <p class="small muted">Positioning change describes records, not a recommendation. Backtesting still needs horizon outcomes and a named price source.</p></article>`;
+    <p class="small muted">Change describes positioning, not a recommendation.</p></article>`;
 }
 
 async function viewReplay(params) {
-  loading('Reading stored snapshot bundles');
+  loading('Loading history');
   const listData = await api('/api/snapshots?limit=100');
   const bundles = listData.snapshots || [];
   const requested = params.get('snapshot') || '';
@@ -1078,45 +1099,45 @@ async function viewReplay(params) {
   const compareData = await api(`/api/snapshots/compare?asset=${encodeURIComponent(compareAsset)}`).catch(() => null);
   const status = listData.status || {};
   view().innerHTML = `
-  <p class="kicker">Market Replay</p><h1>History, as captured.</h1>
-  <p class="lede">Timestamped bundles of the six Position Intelligence views plus theses and asset stats. History accumulates from the first live capture. Nothing is reconstructed, backdated or mixed across modes.</p>
+  <p class="kicker">History</p><h1>History, as captured.</h1>
+  <p class="lede">See positioning exactly as it was captured. History builds automatically from live data.</p>
   ${layerLegend()}
-  <article class="card"><h2>Collector status</h2>
-    <p>${status.count || 0} bundle(s) stored · ${status.byMode?.live || 0} live · ${status.byMode?.sample || 0} sample demo${status.earliestAt ? ` · earliest ${esc(fmtTime(status.earliestAt))} · latest ${esc(fmtTime(status.latestAt))}` : ''}.</p>
-    <p class="small muted">Storage ${esc(status.storage?.kind || 'unknown')}${status.storage?.durable ? ', durable' : ', not durable'}. ${esc(status.storage?.warning || '')}</p>
-    <p class="small muted">Scheduled capture runs live only every ${Math.round((listData.scheduler?.intervalMs || 900000) / 60000)} minutes, first capture shortly after boot. Sample bundles need explicit token protected manual capture. ${listData.scheduler?.nextCaptureAt ? `Next scheduled capture ${esc(fmtTime(listData.scheduler.nextCaptureAt))}.` : ''}</p>
+  <article class="card"><h2>History status</h2>
+    <p>${status.count || 0} captures saved${status.earliestAt ? ` · earliest ${esc(fmtTime(status.earliestAt))} · latest ${esc(fmtTime(status.latestAt))}` : ''}.</p>
+    <p class="small muted">${status.storage?.durable ? 'History is saved durably.' : 'History saving is warming up.'}</p>
+    <p class="small muted">New captures save every 15 minutes while live data is on.</p>
   </article>
   ${bundles.length ? `
   <form class="checkform" id="replayForm">
-    <select id="replaySnapshot" aria-label="Snapshot bundle">
-      ${bundles.map((b) => `<option value="${esc(b.id)}" ${selectedMeta && b.id === selectedMeta.id ? 'selected' : ''}>${esc(fmtTime(b.capturedAt))} · ${b.demo ? 'sample demo' : 'live'} · ${b.quality?.completeViews ?? '?'}/6 views</option>`).join('')}
+    <select id="replaySnapshot" aria-label="Capture">
+      ${bundles.map((b) => `<option value="${esc(b.id)}" ${selectedMeta && b.id === selectedMeta.id ? 'selected' : ''}>${esc(fmtTime(b.capturedAt))} · ${b.demo ? 'demo' : 'live'}</option>`).join('')}
     </select>
     <input id="replayAsset" value="${esc(compareAsset)}" placeholder="Asset to compare" aria-label="Asset to compare">
-    <button class="btn" type="submit">Replay and compare</button>
+    <button class="btn" type="submit">View and compare</button>
   </form>
   ${bundle ? `
   ${snapshotBanner(bundle, status)}
   ${SNAPSHOT_VIEW_LABELS.map(([key, label]) => `<section class="section"><div class="sectionhead"><div><h2>${label}</h2>
-    <p>${layerBadge('verified')} ${esc(bundle.views?.[key]?.endpoint || '')}${bundle.views?.[key]?.calculationAt ? ` · calculated ${esc(fmtTime(bundle.views[key].calculationAt))}` : ''} · ${bundle.recordCounts?.[key] ?? 0} rows captured</p></div></div>
+    <p class="small muted">${bundle.recordCounts?.[key] ?? 0} records in this capture</p></div></div>
     ${replayRows(bundle, key)}</section>`).join('')}
-  <section class="section"><h2>Theses captured</h2>
+  <section class="section"><h2>Theses then</h2>
     ${bundle.theses ? `<div class="rows">${bundle.theses.slice(0, 10).map((t) => `<div class="row"><span class="main"><strong>${esc(t.title || 'Untitled thesis')}</strong>
-      <div class="meta">${esc(t.side || '')} · importance ${t.importance ?? 'no data'} · ${t.backerCount ?? 'no data'} backers</div></span></div>`).join('') || '<p class="muted">No theses in this bundle.</p>'}</div>
+      <div class="meta">${esc(t.side || '')} · importance ${t.importance ?? 'no data'} · ${t.backerCount ?? 'no data'} backers</div></span></div>`).join('') || '<p class="muted">No theses captured.</p>'}</div>
       ${bundle.theses.length > 10 ? `<p class="small muted">Showing 10 of ${bundle.theses.length} captured theses.</p>` : ''}`
-      : '<p class="error">Theses unavailable in this bundle. Incomplete coverage is stated, never filled.</p>'}
+      : '<p class="error">Theses were not captured this time.</p>'}
   </section>
-  <section class="section"><h2>Asset stats captured</h2>
+  <section class="section"><h2>Assets then</h2>
     ${bundle.assetStats ? `<div class="rows">${bundle.assetStats.slice(0, 12).map((s) => {
       const a = (bundle.assets || []).find((x) => x.id === s.assetId);
       const mp = s.summary?.marketPositioning;
-      return `<div class="row"><span class="main"><strong>${esc(a?.ticker || a?.symbol || `Asset ${s.assetId}`)}</strong>
-        <div class="meta">${mp ? `${esc(mp.label || '')} · ${mp.longCount ?? 'no data'} long (${mp.longPercentage ?? 'no data'}%) · ${mp.shortCount ?? 'no data'} short (${mp.shortPercentage ?? 'no data'}%)` : 'No positioning summary in captured record.'}</div></span></div>`;
-    }).join('') || '<p class="muted">No asset stats in this bundle.</p>'}</div>`
-      : '<p class="error">Asset stats unavailable in this bundle. Incomplete coverage is stated, never filled.</p>'}
+      return `<div class="row"><span class="main"><strong>${esc(a?.ticker || a?.symbol || 'Asset')}</strong>
+        <div class="meta">${mp ? `${esc(mp.label || '')} · ${mp.longCount ?? 'no data'} long (${mp.longPercentage ?? 'no data'}%) · ${mp.shortCount ?? 'no data'} short (${mp.shortPercentage ?? 'no data'}%)` : 'No positioning summary.'}</div></span></div>`;
+    }).join('') || '<p class="muted">No assets captured.</p>'}</div>`
+      : '<p class="error">Assets were not captured this time.</p>'}
   </section>` : '<p class="error">Selected bundle could not be loaded. List metadata above stays honest.</p>'}
   <section class="section">${compareHtml(compareData?.compare)}</section>`
-  : `<article class="card"><h2>No bundles stored yet</h2>
-    <p>History starts at the first live capture, shortly after a live deploy boots. In sample mode nothing is captured automatically, so demo data never becomes fake history. An operator can trigger a labelled sample demo bundle with the token protected manual capture endpoint.</p>
+  : `<article class="card"><h2>No captures yet</h2>
+    <p>History builds automatically from live data, every 15 minutes.</p>
     <p class="small muted">Until two bundles contain an asset, earliest against latest compare reads insufficient. That is the honest state, shown rather than filled.</p></article>
   <section class="section">${compareHtml(compareData?.compare)}</section>`}`;
   $('#replayForm')?.addEventListener('submit', (e) => {
@@ -1137,7 +1158,7 @@ async function viewAssets(params) {
     <div class="row" style="border:0;padding:0;background:none">
       <span class="main"><a href="#/asset/${esc(r.asset.ticker)}"><span class="ticker">${esc(r.asset.ticker)}</span></a>
       <div class="meta">${esc(r.asset.name)} · ${esc(r.asset.assetClass || '')}</div></span>
-      <span class="right"><span class="pill ${verdictClass(r.verdict)}">${esc(r.verdict)}</span><span class="score">quick ${r.score}</span></span></div>
+      <span class="right"><span class="pill ${verdictClass(r.verdict)}">${esc(r.verdict)}</span><span class="score">${r.score}</span></span></div>
     ${positioningBar(r.positioning)}
     <p class="small muted">Coverage ${r.coverage} of 6 signals · crowd ${esc(r.crowdDirection || 'unclear')}</p>
     <div class="actions"><a class="btn ghost small" href="#/asset/${esc(r.asset.ticker)}">Open asset</a>${watchBtn('asset', r.asset.ticker, `${r.asset.ticker} ${r.asset.name}`)}</div>
@@ -1152,7 +1173,7 @@ async function viewAsset(ticker, params) {
   loading(`Building the ${ticker} second opinion`);
   const trader = params.get('trader') || '';
   const data = await api(`/api/asset?q=${encodeURIComponent(ticker)}&trader=${encodeURIComponent(trader)}`);
-  // Conflict detector and graph read the same retrieved records:
+  // Conflict detector and graph read the same current records:
   // ranked theses for the asset and scoped source evidence. Either
   // read failing degrades to named insufficient states, never filler.
   const [thesisData, evidenceData, snapshotData, compareData] = await Promise.all([
@@ -1186,11 +1207,11 @@ async function viewAsset(ticker, params) {
     <div class="actions"><a class="btn ghost small" href="#/evidence?asset=${esc(data.asset.ticker)}">Evidence for ${esc(data.asset.ticker)}</a></div></section>
   <section class="assetsec"><h2><span class="secno">08</span> Historical developments</h2>
     <p class="muted">${layerBadge('verified')} Snapshot collector stores timestamped bundles of the six views plus theses and asset stats. History accumulates from the first live capture. No history is reconstructed or faked here.</p>
-    ${snapStatus ? `<p>${snapStatus.count} bundle(s) stored · ${snapStatus.byMode?.live || 0} live · ${snapStatus.byMode?.sample || 0} sample demo${snapStatus.earliestAt ? ` · earliest ${esc(fmtTime(snapStatus.earliestAt))} · latest ${esc(fmtTime(snapStatus.latestAt))}` : ' · no captures yet'}.</p>
-    <p class="small muted">Storage ${esc(snapStatus.storage?.kind || 'unknown')}${snapStatus.storage?.durable ? ', durable' : ', not durable'}. ${esc(snapStatus.storage?.warning || '')}</p>`
+    ${snapStatus ? `<p>${snapStatus.count} captures saved${snapStatus.earliestAt ? ` · earliest ${esc(fmtTime(snapStatus.earliestAt))} · latest ${esc(fmtTime(snapStatus.latestAt))}` : ' · no captures yet'}.</p>
+    <p class="small muted">${snapStatus.storage?.durable ? 'History is saved durably.' : 'History is still building.'}</p>`
       : '<p class="muted">Snapshot status unavailable in this read.</p>'}
     ${snapCompare ? compareHtml(snapCompare) : ''}
-    <div class="actions"><a class="btn ghost small" href="#/replay?asset=${esc(data.asset.ticker)}">Market Replay</a><a class="btn ghost small" href="#/intelligence?q=${esc(data.asset.ticker)}">Full intelligence report</a></div></section>
+    <div class="actions"><a class="btn ghost small" href="#/replay?asset=${esc(data.asset.ticker)}">History</a><a class="btn ghost small" href="#/intelligence?q=${esc(data.asset.ticker)}">Full intelligence report</a></div></section>
   <section class="assetsec"><h2><span class="secno">09</span> TRIAD AI analysis</h2>
     <p class="muted">${layerBadge('interpretation')} Grounded reading with citations, never presented as fact.</p>
     <div class="actions"><a class="btn ai small" href="#/ai">Ask TRIAD AI about ${esc(data.asset.ticker)}</a></div></section>`;
@@ -1203,7 +1224,7 @@ async function viewAsset(ticker, params) {
 function reportHtml(report) {
   const kindLayer = { record: 'verified', calculated: 'calculated', interpretation: 'interpretation', method: 'method' };
   return `<article class="card report">
-    <p class="tag">${esc(report.type)} report · ${report.mode === 'live' ? 'live data' : 'sample data'} · generated ${esc(report.generatedAt.slice(0, 19).replace('T', ' '))} UTC</p>
+    <p class="tag">${esc(report.type)} report · ${report.mode === 'live' ? 'live data' : 'sample data'} · generated ${esc(report.generatedAt.slice(0, 19).replace('T', ' '))}</p>
     <h2 style="font-size:30px">${esc(report.title)}</h2>
     ${layerLegend()}
     ${report.verdict ? `<p>${layerBadge('calculated')} <span class="pill ${verdictClass(report.verdict.word)}">${esc(report.verdict.word)}</span> score ${report.verdict.score} · coverage ${report.verdict.coverage} of ${report.verdict.coverageTotal}</p>` : ''}
@@ -1285,8 +1306,8 @@ async function viewAI() {
         <p>${esc(data.answer)}</p>
         <p class="small muted">${esc(data.layerNote || 'AI interpretation grounded in the cited verified records. Interpretation is not fact.')}</p>
         ${data.injectionDetected ? '<p class="small error">Instruction-like text in source material was isolated and ignored.</p>' : ''}
-        ${data.claims?.length ? `<p class="small" style="margin-top:10px">${layerBadge('interpretation')} Claim validation</p><ul class="small">${data.claims.map((c) => `<li><strong>${esc(c.validationStatus)}</strong> · ${esc(c.text)} <span class="muted">support: ${esc((c.supportingRecordIds || []).join(', ') || 'none')}${c.contradictoryEvidence?.length ? ` · contradicts: ${esc(c.contradictoryEvidence.join(', '))}` : ''} · retrieved ${esc((c.retrievedAt || '').slice(0, 16).replace('T', ' '))} UTC · ${esc(c.period || '')}</span></li>`).join('')}</ul>` : ''}
-        ${data.records?.length ? `<p class="small" style="margin-top:10px">${layerBadge('verified')} Cited records</p><div class="records">${data.records.map((r) => `<a href="${esc(r.href)}"><strong>${esc(r.label)}</strong><div class="small muted">${esc(r.detail)}${r.provenance ? ` · ${esc(r.provenance.freshness)} · ${esc(r.provenance.provider)}` : ''}</div></a>`).join('')}</div>` : ''}`;
+        ${data.claims?.length ? `<p class="small" style="margin-top:10px">${layerBadge('calculated')} Checked against the records below</p><ul class="small">${data.claims.map((c) => `<li><strong>${/verif|support/i.test(c.validationStatus||'') ? 'Supported' : 'Treat with care'}</strong> · ${esc(c.text)}</li>`).join('')}</ul>` : ''}
+        ${data.records?.length ? `<p class="small" style="margin-top:10px">${layerBadge('verified')} Sources</p><div class="records">${data.records.map((r) => `<a href="${esc(r.href)}"><strong>${esc(r.label)}</strong><div class="small muted">${esc(r.detail)}</div></a>`).join('')}</div>` : ''}`;
     } catch (e) {
       slot.innerHTML = `<p class="error">${esc(e.message)}</p>`;
     }
@@ -1338,7 +1359,7 @@ function viewWatchlists() {
 const RADAR_PREFS = {
   crowded: ['Crowded positioning', 'A watched asset enters the Crowd Fade view.'],
   disagreement: ['Smart against crowd', 'Smart money stands opposite the crowd on a watched asset.'],
-  verdict: ['Fade verdicts', 'A watched crowded asset quick verdict reads FADE.'],
+  verdict: ['Fade verdicts', 'A watched crowded asset verdict reads FADE.'],
   thesis: ['Thesis developments', 'A ranked thesis appears on a watched asset.'],
 };
 async function viewAlerts() {
@@ -1353,7 +1374,7 @@ async function viewAlerts() {
   const unread = state.alerts.filter((a) => !a.read).length;
   const watchedAssets = state.watchlists.flatMap((w) => w.items.filter((i) => i.kind === 'asset'));
   const historyRow = (a) => `<a class="row" href="${esc(a.href)}">
-      <span class="main"><strong>${esc(a.title)}</strong><div class="meta">${esc(a.detail)} · derived ${esc(a.at.slice(0, 16).replace('T', ' '))} UTC</div></span>
+      <span class="main"><strong>${esc(a.title)}</strong><div class="meta">${esc(a.detail)} · derived ${esc(a.at.slice(0, 16).replace('T', ' '))}</div></span>
       <span class="right"><span class="pill noedge">${esc(a.kind)}</span><span class="pill ${a.read ? 'noedge' : 'fade'}">${a.read ? 'read' : 'new'}</span></span></a>`;
   view().innerHTML = `
   <p class="kicker">Intelligence Radar · Alerts</p><h1>Signals worth a look.</h1>
@@ -1362,9 +1383,9 @@ async function viewAlerts() {
   <div class="grid grid3">
     <article class="card productcard"><h3>${layerBadge('calculated')} Delivery model</h3>
       <p class="dnavalue">Polling on refresh</p>
-      <p class="small muted">Alerts derive from a fresh overview snapshot against watched assets. Guidance interval ${state.settings.pollSeconds} seconds in <a href="#/settings">Settings</a>. Nothing polls in the background while this tab is closed.</p>
+      <p class="small muted">Alerts check your watchlist when you open or refresh this page.</p>
       <div class="actions"><button class="btn small" type="button" id="radarCheck">Check now</button></div>
-      <p class="small muted" id="radarStatus">${ov ? `Last snapshot read ${esc(String(ov.generatedAt || '').slice(0, 16).replace('T', ' '))} UTC · ${mode} data.` : 'Snapshot read failed. History below is the last derived state on this device.'}</p></article>
+      <p class="small muted" id="radarStatus">${ov ? `Updated ${relTime(ov.generatedAt)} · ${mode === 'live' ? 'live data' : 'sample data'}.` : 'Snapshot read failed. History below is the last derived state on this device.'}</p></article>
     <article class="card productcard"><h3>${layerBadge('verified')} Webhook receiver</h3>
       <p class="dnavalue">${hooks?.configured ? 'Configured' : 'Not configured'}</p>
       <p class="small muted">Receiver at ${esc(hooks?.receiverPath || '/api/webhooks/centaur')}. ${esc(hooks?.registration || 'Status read failed, so configuration is unknown, not assumed.')}</p>
@@ -1372,7 +1393,7 @@ async function viewAlerts() {
       <p class="small muted">Event types: ${esc((hooks?.eventTypes || []).join(', ') || 'unknown from this read')}</p></article>
     <article class="card productcard"><h3>Radar coverage</h3>
       <p class="dnavalue">${watchedAssets.length} watched assets</p>
-      <p class="small muted">${unread} unread of ${state.alerts.length} alerts in history on this device. History and preferences save on this device only. Account sync needs the Neon Postgres schema wired with Better Auth, which is roadmap, not claimed here.</p>
+      <p class="small muted">${unread} unread of ${state.alerts.length} alerts in history on this device. Saved on this device.</p>
       <div class="actions"><a class="btn ghost small" href="#/watchlists">Manage watchlists</a></div></article>
   </div>
   <section class="card section"><h2>Preferences</h2>
@@ -1384,10 +1405,10 @@ async function viewAlerts() {
     <div class="actions"><button class="btn ghost small" id="markRead">Mark all read</button>
     <button class="btn ghost small" id="clearRead">Clear read history</button></div></section>
   <section class="section"><div class="sectionhead"><div><h2>Alert history</h2>
-    <p>Newest first, stored on this device. Each entry names the snapshot it derived from.</p></div></div>
+    <p>Newest first, stored on this device. </p></div></div>
   <div class="rows">
   ${state.alerts.length ? state.alerts.map(historyRow).join('')
-    : '<p class="empty">No alerts yet. Watch an asset, then check now. Crowded, disagreement, fade and thesis alerts derive from the fresh snapshot. An empty radar means no watched asset tripped a preference in the last read, or nothing is watched yet.</p>'}
+    : '<p class="empty">No alerts yet. Watch an asset, then check now. Crowded, disagreement, fade and thesis alerts come from the latest check. An empty radar means no watched asset tripped a preference on the last check, or nothing is watched yet.</p>'}
   </div></section>`;
   document.querySelectorAll('[data-pref]').forEach((b) => b.addEventListener('click', () => {
     state.alertPrefs[b.dataset.pref] = !state.alertPrefs[b.dataset.pref];
@@ -1446,51 +1467,34 @@ async function viewSettings() {
   const snap = health?.snapshots || null;
   const snapScheduler = health?.snapshotScheduler || null;
   view().innerHTML = `
-  <p class="kicker">Settings</p><h1>Methodology and limits.</h1>
+  <p class="kicker">Settings</p><h1>How TRIAD works.</h1>
+  <p class="lede">Plain language first. The technical detail lives in the project docs.</p>
   <div class="grid grid2">
-    <article class="card"><h2>Data status</h2>
-      <p>Mode: <strong>${esc(mode)}</strong>${health ? ` · cache entries ${health.cache.entries} · cache life ${health.cache.ttlSeconds} seconds` : ''}</p>
-      <p class="muted">${mode === 'live' ? 'Live Centaur records. The API key is held on the server only and sent as a header, never to this browser.' : 'Sample fixtures in documented Centaur shapes. An operator sets the API key in server environment variables for live records. Sample is never presented as live.'}</p>
-      <p class="small muted">Auth distinction: Centaur REST uses a server side API key. Centaur MCP uses OAuth rather than API keys. TRIAD uses REST, so no OAuth flow is claimed here.</p>
+    <article class="card"><h2>Data</h2>
+      <p>${mode === 'live' ? 'Live data is on. Records update automatically.' : 'Sample data is on show. It is clearly labelled and never presented as live.'}</p>
+      <p class="muted">Keys stay on the server and never reach your browser. Centaur MCP uses OAuth rather than API keys; TRIAD reads the REST API, so no OAuth flow is claimed here. One upstream positioning read is pending release, so nothing critical is built on it.</p>
       <div class="field"><label for="pollSeconds">Alert refresh guidance, seconds</label>
       <input id="pollSeconds" type="number" min="30" step="30" value="${state.settings.pollSeconds}"></div>
       <button class="btn small" id="saveSettings">Save settings</button>
       <p class="small muted" id="settingsStatus"></p></article>
     <article class="card"><h2>Three layers, kept apart</h2>
-      <p>${layerBadge('verified')} Centaur source records: positioning counts, trader stats, positions, theses, feed, events and original messages, shown with calculation or retrieval times and source links where the shape carries them.</p>
-      <p>${layerBadge('calculated')} TRIAD metrics from published formulas: verdict score and components, quick scores, skill score, confidence and trader labels. Centaur ranking metrics like thesis importance are labelled calculated too.</p>
-      <p>${layerBadge('interpretation')} TRIAD AI answers and report reading. Grounded in cited verified records, labelled interpretation, never presented as fact. Thin evidence gets a refusal.</p></article>
-    <article class="card"><h2>Six Position Intelligence views</h2>
-      <p>Trending, Specialist Ideas, Early Opportunities, Crowd Fade, Smart Money vs Crowd and Leaders' Book. All six are read server side and shown distinctly in CrowdShift with their calculation times.</p>
-      <p class="muted">One documented asset positioning read is pending release upstream. TRIAD deliberately builds nothing critical on it until access is confirmed. Positioning here comes from the six views plus asset stats.</p></article>
-    <article class="card"><h2>${layerBadge('calculated')} Verdict formula</h2>
-      <p>Smart money 30, crowding cost 25, specialists 20, leaders confluence 10, momentum and timing 10, thesis balance 5. Score 25 or above reads FOLLOW. Score 25 or below on the fade side reads FADE. Between them, NO EDGE.</p>
-      <p>Trader layer: proven adds 10. Unproven subtracts 8 and caps the score at 24. Antiskilled pattern subtracts 20 with the same cap. A weak source can never carry a follow.</p></article>
-    <article class="card"><h2>Coverage discipline</h2>
-      <p>Missing signals score zero and say so. Fewer than two signals forces NO EDGE. Trader skill shrinks toward coin flip on small samples, so hot streaks read Unproven.</p></article>
+      <p>${layerBadge('verified')} Records as published: positions, trader history, theses and original posts.</p>
+      <p>${layerBadge('calculated')} Scores TRIAD works out from those records, using the formula below.</p>
+      <p>${layerBadge('interpretation')} AI reading grounded in the records, always labelled, never presented as fact. Thin evidence gets a refusal.</p></article>
+    <article class="card"><h2>The verdict</h2>
+      <p>Smart money, crowding, specialists, leaders, timing and thesis balance combine into one score. Strong positive reads FOLLOW, strong negative reads FADE, everything between is NO EDGE.</p>
+      <p>A weak or unproven source is capped, so it can never carry a follow on its own. Missing signals score zero and say so. Fewer than two signals always reads NO EDGE.</p></article>
+    <article class="card"><h2>History</h2>
+      <p>${snap ? `${snap.count} captures saved${snap.earliestAt ? `, from ${esc(fmtTime(snap.earliestAt))} to ${esc(fmtTime(snap.latestAt))}` : ''}.` : 'History is still building.'}</p>
+      <p class="muted">Captures save every 15 minutes while live data is on, so positioning change becomes real over time. Nothing is backdated or invented.</p>
+      <div class="actions"><a class="btn ghost small" href="#/replay">Open History</a></div></article>
     <article class="card"><h2>Limits</h2>
-      <p>Centaur measures public calls from tracked traders, not full brokerage records. Positioning describes where traders stand, it does not guarantee future returns. Alerts derive on refresh, not realtime. Watchlists save on this device; the repo carries a Neon Postgres schema for account sync. This is positioning research, not financial advice.</p>
-      <p><a href="/api/evidence">Evidence endpoint</a> · <a href="https://docs.centaur.io">Centaur docs</a></p></article>
-    <article class="card"><h2>${layerBadge('calculated')} Product calculations</h2>
-      <p>Trader DNA, CrowdShift categories, the Evidence Conflict Detector, the Intelligence Graph and the thesis development monitor are pure calculations in src/product.js, served to this browser unchanged and unit tested in test/product.test.js. Thresholds are published in each section methodology.</p>
-      <p class="muted">Categories and conflicts describe positioning and evidence for research. They are not recommendations. Trader identity shows verified ownership and linked accounts only when the record states them. Concentration is position-count based because records carry no position sizes. Backer reduction shows only where a record carries backer history.</p>
-      <p class="small muted">Shared workspaces are roadmap only. Market Replay reads stored snapshot bundles only. Backtesting still needs horizon outcomes and a named price source. No history is reconstructed from current snapshots.</p></article>
-    <article class="card"><h2>Snapshot collector and Market Replay</h2>
-      <p>${snap ? `${snap.count} bundle(s) stored · ${snap.byMode?.live || 0} live · ${snap.byMode?.sample || 0} sample demo${snap.earliestAt ? ` · earliest ${esc(fmtTime(snap.earliestAt))} · latest ${esc(fmtTime(snap.latestAt))}` : ''}.` : 'Snapshot status unavailable in this read.'}</p>
-      <p class="muted">Timestamped bundles of the six Position Intelligence views plus theses and asset stats, content hash deduped, modes never mixed. Scheduled capture is live only${snapScheduler ? ` every ${Math.round(snapScheduler.intervalMs / 60000)} minutes with jitter, first capture shortly after boot${snapScheduler.nextCaptureAt ? `, next ${esc(fmtTime(snapScheduler.nextCaptureAt))}` : ''}` : ''}. Sample bundles need explicit token protected manual capture and stay labelled demo.</p>
-      <p class="small muted">Storage ${esc(snap?.storage?.kind || 'unknown')}${snap?.storage?.durable ? ', durable in Postgres data_snapshots' : ', not durable yet'}. ${esc(snap?.storage?.warning || '')} History accumulates from the first live capture.</p>
-      <div class="actions"><a class="btn ghost small" href="#/replay">Open Market Replay</a></div></article>
-    <article class="card"><h2>Freshness, resilience and operator status</h2>
-      <p>Freshness labels: <strong>Fresh</strong> within 5 minutes of Centaur calculation time, <strong>Delayed</strong> within 60 minutes, <strong>Stale</strong> after that, <strong>Unavailable</strong> when no trustworthy timestamp exists. No timestamp is guessed.</p>
-      <p class="muted">Upstream reads retry only transient failures with backoff and jitter, never validation or auth errors. A circuit breaker fails fast during upstream outages and health reports its state${health?.circuitBreaker ? `: currently <strong>${esc(health.circuitBreaker.state || 'closed')}</strong>` : ''}.</p>
-      <p class="small muted">Operator status at <code>/api/admin/status</code> requires the server admin token and shows integration health, data quality counts, AI usage, feature flags and the local audit log. It is single instance operator status, not multiuser admin.</p>
-      <p class="small muted">AI answers carry claim validation: supporting record ids, contradictory evidence, retrieval time, period and status. Source messages are untrusted and isolated. The permanent evaluation set runs with <code>node scripts/ai-eval.js</code>.</p></article>
-    <article class="card"><h2>Webhooks and polling</h2>
-      <p>Receiver: <strong>${hooks?.configured ? 'configured and verifying signatures' : 'built, not configured yet'}</strong> at ${esc(hooks?.receiverPath || '/api/webhooks/centaur')}.</p>
-      <p class="muted">${esc(hooks?.registration || '')} ${esc(hooks?.signing || '')}</p>
-      <p class="small muted">Event types: ${esc((hooks?.eventTypes || []).join(', '))}</p>
-      <p class="small">Recent deliveries: ${hooks?.recentDeliveries?.length ? hooks.recentDeliveries.map((d) => `${esc(d.type)}${d.test ? ' (test)' : ''}`).join(', ') : 'none received on this instance yet.'}</p>
-      <p class="muted">Until registration, alerts poll on refresh and the feed read supports change polling upstream. Nothing claims realtime before it is wired.</p></article>
+      <p>TRIAD measures public calls from tracked traders, not full brokerage records. Positioning shows where traders stand; it does not guarantee returns. Alerts update when you open or refresh. Watchlists save on this device.</p>
+      <p class="muted">Positioning research, not financial advice.</p>
+      <p><a href="https://docs.centaur.io">Centaur docs</a></p></article>
+    <article class="card"><h2>Freshness</h2>
+      <p>Times read as plain language: just now, minutes ago, hours ago. If a record has no trustworthy time, TRIAD says so instead of guessing.</p>
+      <p class="muted">When upstream data fails, TRIAD retries briefly, then shows an honest error rather than dressing up stale numbers as live.</p></article>
   </div>`;
   $('#saveSettings').addEventListener('click', () => {
     state.settings.pollSeconds = Math.max(30, Number($('#pollSeconds').value) || 120);
@@ -1546,6 +1550,11 @@ async function render() {
   } catch (err) {
     fail(err);
   }
+  document.querySelectorAll('table').forEach((table) => {
+    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
+    table.querySelectorAll('tbody tr').forEach((tr) =>
+      [...tr.children].forEach((td, i) => { if (heads[i]) td.dataset.label = heads[i]; }));
+  });
   window.scrollTo({ top: 0 });
 }
 window.addEventListener('hashchange', render);
