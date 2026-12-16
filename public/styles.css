@@ -2315,3 +2315,8 @@ html[data-theme="light"] .btn.ai:hover,html[data-theme="light"] .guardianSend:ho
   .upgradeValue{font-size:26px}
 }
 @media (prefers-reduced-motion:reduce){.decayTrack span{transition:none}}
+
+/* Agents MCP block: sits under the CLI block, same terminal system. */
+.cliSection + .mcpSection{margin-top:18px}
+.mcpToolRow{grid-template-columns:1fr}
+.mcpToolRow code{font-weight:600}
