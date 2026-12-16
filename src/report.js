@@ -1,3 +1,4 @@
+import { verdictMeaning } from './score.js';
 const plainNum = (v) => String(v ?? 'no data').replace(/^-/, '−');
 const signedNum = (v) => `${Number(v) > 0 ? '+' : ''}${plainNum(v)}`;
 const COMPONENT_LABELS = { smartMoney: 'Smart money', crowding: 'Crowding cost', specialists: 'Specialists', leaders: 'Leaders confluence', momentum: 'Momentum and timing', theses: 'Thesis balance' };
@@ -60,15 +61,15 @@ export function buildReport({ type = 'combined', mode = 'sample', verdict = null
     ]);
   }
   push('Reading', 'interpretation', [
-    v && v.verdict === 'FADE' ? 'The crowd side looks fragile. Stronger money and crowding argue against copying the loud side.' : null,
-    v && v.verdict === 'FOLLOW' ? 'Crowd, smart money and specialists point the same way and crowding has not yet spoiled the trade.' : null,
-    v && v.verdict === 'NO EDGE' ? 'Evidence is balanced or thin. Standing aside is a position, and here it is the honest one.' : null,
+    v && v.verdict === 'FADE' ? verdictMeaning('FADE') : null,
+    v && v.verdict === 'FOLLOW' ? verdictMeaning('FOLLOW') : null,
+    v && v.verdict === 'NO EDGE' ? verdictMeaning('NO EDGE') : null,
     'Watch for specialist exits, a flip in smart money direction, and thesis backers dropping away. Any of those changes this reading.',
   ]);
   push('Data limits', 'method', [
     mode === 'sample' ? 'Sample data is on show. Numbers are fictional fixtures in documented Centaur shapes, not live records.' : 'Live Centaur records, retrieved server side at generation time.',
     'Centaur measures public calls from tracked traders, not full brokerage records. Positioning describes where traders stand, it does not guarantee future returns.',
-    'Missing signals score zero and are named in the component list. Thin coverage forces NO EDGE.',
+    'Coverage means how many of the six checks had data. Missing signals score zero and are named in the component list. Fewer than two checks with data always reads NO EDGE.',
     'This report is positioning research, not financial advice.',
   ]);
 

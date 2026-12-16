@@ -268,6 +268,11 @@ function coverageSentence(coverage, total = 6) {
   return `Coverage: ${c} of ${total} signals had data (${word}).${tail}`;
 }
 
+const VERDICT_MEANINGS = {
+  FOLLOW: 'Evidence leans with the crowd, source checked.',
+  FADE: 'Crowd looks crowded or late, evidence leans against copying.',
+  'NO EDGE': 'No clear advantage. Evidence is balanced or too weak, so TRIAD refuses to push you either way.',
+};
 const COMPONENT_NAMES = {
   smartMoney: 'Smart money alignment',
   crowding: 'Crowding cost',
@@ -359,6 +364,7 @@ export function formatCheck(data, { useColor = false } = {}) {
     ? ` ${verdict.actionDirection}`
     : verdict.crowdDirection ? ` (crowd ${verdict.crowdDirection})` : '';
   lines.push(`${ticker}${name}: ${colourVerdict(verdict.verdict || 'NO EDGE', useColor)}${direction}`);
+  lines.push(VERDICT_MEANINGS[verdict.verdict] || VERDICT_MEANINGS['NO EDGE']);
 
   const scoreBits = [`Score ${verdict.score === null || verdict.score === undefined ? 'unknown' : plainNum(verdict.score)} of 100`];
   if (num(verdict.baseScore) !== null && num(verdict.traderAdjustment)) {

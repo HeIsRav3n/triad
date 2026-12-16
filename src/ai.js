@@ -16,6 +16,7 @@
 //   instructions. Instruction-like content inside it is neutralized and
 //   reported, not obeyed.
 import { buildProvenance } from './provenance.js';
+import { verdictMeaning } from './score.js';
 
 const ASSET_WORDS = ['BTC', 'ETH', 'SOL', 'NVDA', 'TSLA', 'XAU', 'GOLD', 'HYPE', 'SPX', 'SPY', 'BITCOIN', 'ETHEREUM', 'SOLANA', 'NVIDIA', 'TESLA', 'HYPERLIQUID'];
 
@@ -420,7 +421,7 @@ export function answerQuestion(question, context = {}) {
         ],
       });
     }
-    const claimText = `${ticker} verdict is ${cleanName(v.verdict)} at score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)} signals.`;
+    const claimText = `${ticker} verdict is ${cleanName(v.verdict)} at score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)} signals had data. ${verdictMeaning(v.verdict)}`;
     return finish({
       period: 'current signals snapshot',
       answer: `${claimText} ${verdict.layers?.trade || ''} ${verdict.layers?.thesis || ''} This is positioning research, not financial advice.`.replace(/\s{2,}/g, ' ').trim(),

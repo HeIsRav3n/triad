@@ -1848,3 +1848,73 @@ html[data-theme="light"] .footInner{
   .guardianThreadPanel{padding-top:16px}
 }
 .guardianComposer .btn.ai,.guardianSend{color:#fff}
+
+/* Verdict meaning, legend, score scale and layman guide */
+.verdictMeaning{font-size:clamp(17px,2vw,21px);line-height:1.55;font-weight:650;max-width:62ch;margin:10px 0 16px}
+.verdictLegend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.verdictLegendItem{border:1px solid var(--line);border-radius:18px;padding:14px 16px;background:var(--card2);display:flex;flex-direction:column;gap:6px;min-width:0}
+.verdictLegendItem strong{font-size:14px;letter-spacing:.08em}
+.verdictLegendItem span{color:var(--muted);font-size:14px;line-height:1.55}
+.verdictLegendItem.follow{border-color:var(--pos)}.verdictLegendItem.follow strong{color:var(--pos)}
+.verdictLegendItem.fade{border-color:var(--neg)}.verdictLegendItem.fade strong{color:var(--neg)}
+.verdictLegendItem.noedge strong{color:var(--text)}
+.verdictScale{margin:18px 0}
+.verdictScaleTrack{position:relative;display:flex;height:16px;border-radius:999px;overflow:visible;border:1px solid var(--line)}
+.verdictScaleZone{height:100%}
+.verdictScaleZone.isFade{width:37.5%;background:var(--neg);border-radius:999px 0 0 999px;opacity:.82}
+.verdictScaleZone.isNoEdge{width:25%;background:var(--line-strong)}
+.verdictScaleZone.isFollow{width:37.5%;background:var(--pos);border-radius:0 999px 999px 0;opacity:.88}
+.verdictScaleNeedle{position:absolute;top:-6px;width:5px;height:28px;border-radius:3px;background:var(--text);transform:translateX(-50%);box-shadow:0 0 0 3px var(--card)}
+.verdictScaleLabels{position:relative;height:44px;margin-top:8px;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.verdictScaleLabels span{position:absolute;transform:translateX(-50%);text-align:center;line-height:1.35;white-space:nowrap}
+.verdictScaleLabels span:nth-child(1){left:0;transform:none;text-align:left}
+.verdictScaleLabels span:nth-child(2){left:37.5%}
+.verdictScaleLabels span:nth-child(3){left:62.5%}
+.verdictScaleLabels span:nth-child(4){right:0;transform:none;text-align:right}
+.coveragePlain{color:var(--muted);line-height:1.6;max-width:72ch}
+.coveragePlain strong{color:var(--text)}
+.reportVerdict{margin:16px 0}
+.howPage{max-width:1180px;margin:0 auto}
+.howHero{border:1px solid var(--line);border-radius:28px;padding:clamp(24px,4vw,42px);background:var(--hero-glow);box-shadow:var(--shadow-card);margin-bottom:34px}
+.howHero h1{font-size:clamp(34px,5vw,56px);line-height:1.05;max-width:18ch;margin:8px 0 14px}
+.howHero .lede{max-width:68ch}
+.howJumpRow{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.howJump{min-height:44px}
+.howSection{scroll-margin-top:96px;margin-top:42px}
+.howSectionHead{display:flex;gap:16px;align-items:flex-start;margin-bottom:18px}
+.howNumber{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:15px;border:1px solid var(--line);background:var(--card);font-weight:850;color:var(--accent)}
+.howSectionHead h2{font-size:clamp(25px,3vw,34px);line-height:1.15;margin:2px 0 6px}
+.howSectionHead p{color:var(--muted);line-height:1.6;margin:0;max-width:68ch}
+.howCard p{line-height:1.65;color:var(--muted)}
+.howCard p strong{color:var(--text)}
+.howCard h3{font-size:19px;line-height:1.3}
+.howExample{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+.howEngine{border-top:4px solid var(--line)}
+.howEngine.isSignal{border-top-color:var(--pos)}
+.howEngine.isCrowd{border-top-color:var(--accent)}
+.howEngine.isThesis{border-top-color:var(--ai)}
+.howCallout{border:1px solid var(--line);border-radius:20px;padding:18px 20px;background:var(--card2);line-height:1.65;font-size:16.5px;margin-top:16px}
+.howSteps{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.howSteps li{display:flex;gap:14px;align-items:flex-start;border:1px solid var(--line);border-radius:20px;padding:18px;background:var(--card);box-shadow:var(--shadow-card)}
+.howSteps li>span{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border-radius:13px;background:var(--card2);border:1px solid var(--line);font-weight:850;color:var(--accent)}
+.howSteps h3{margin:2px 0 6px;font-size:18px}
+.howSteps p{color:var(--muted);line-height:1.6;margin:0}
+.howScoreNotes{margin-top:18px}
+.howScoreNotes p{line-height:1.6;color:var(--muted)}
+.howGlossary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;margin:0}
+.howGlossary div{padding:14px 0;border-bottom:1px solid var(--line)}
+.howGlossary dt{font-weight:850;margin-bottom:4px}
+.howGlossary dd{margin:0;color:var(--muted);line-height:1.6}
+.howFaq{display:flex;flex-direction:column;gap:10px}
+.howFaq details{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:16px 18px}
+.howFaq summary{cursor:pointer;font-weight:800;min-height:32px;line-height:1.4}
+.howFaq p{color:var(--muted);line-height:1.65;margin:10px 0 2px;max-width:72ch}
+@media(max-width:760px){
+  .verdictLegend{grid-template-columns:1fr}
+  .howSteps,.howGlossary{grid-template-columns:1fr}
+  .howHero{border-radius:24px;padding:24px 20px}
+  .howSection{margin-top:34px}
+  .howSectionHead{gap:12px}
+  .howNumber{width:40px;height:40px;flex-basis:40px;border-radius:13px}
+  .verdictScaleLabels{font-size:11.5px}
+}

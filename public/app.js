@@ -653,14 +653,34 @@ const watchBtn = (kind, key, label) => {
 };
 // Verdict and label pills carry a directional mark so FOLLOW, FADE
 // and NO EDGE differ by shape as well as colour.
-const verdictPill = (v) => `<span class="pill ${verdictClass(v)}">${icon(v === 'FOLLOW' ? 'trendingUp' : v === 'FADE' ? 'trendingDown' : 'minus', 'pillicon', 13)}<span>${esc(v)}</span></span>`;
+const VERDICT_MEANINGS = {
+  FOLLOW: 'Evidence leans with the crowd, source checked.',
+  FADE: 'Crowd looks crowded or late, evidence leans against copying.',
+  'NO EDGE': 'No clear advantage. Evidence is balanced or too weak, so TRIAD refuses to push you either way.',
+};
+const verdictMeaning = (v) => VERDICT_MEANINGS[v] || VERDICT_MEANINGS['NO EDGE'];
+const verdictPill = (v) => `<span class="pill ${verdictClass(v)}" title="${esc(verdictMeaning(v))}" aria-label="${esc(v)}. ${esc(verdictMeaning(v))}">${icon(v === 'FOLLOW' ? 'trendingUp' : v === 'FADE' ? 'trendingDown' : 'minus', 'pillicon', 13)}<span>${esc(v)}</span></span>`;
+const verdictLegend = () => `<div class="verdictLegend" aria-label="What the three verdicts mean">
+  ${['FOLLOW', 'NO EDGE', 'FADE'].map((v) => `<article class="verdictLegendItem ${verdictClass(v)}"><strong>${v}</strong><span>${VERDICT_MEANINGS[v]}</span></article>`).join('')}
+</div>`;
+const verdictScale = (score, coverage, coverageTotal = 6) => {
+  const safeScore = Math.max(-100, Math.min(100, Number(score) || 0));
+  const needle = ((safeScore + 100) / 200) * 100;
+  const withData = Number(coverage) || 0;
+  const total = Number(coverageTotal) || 6;
+  return `<div class="verdictScale" role="img" aria-label="Score scale from minus 100 to plus 100. FADE is minus 25 or lower. NO EDGE is above minus 25 and below plus 25. FOLLOW is plus 25 or higher. This score is ${minusText(safeScore)}.">
+    <div class="verdictScaleTrack"><span class="verdictScaleZone isFade"></span><span class="verdictScaleZone isNoEdge"></span><span class="verdictScaleZone isFollow"></span><span class="verdictScaleNeedle" style="left:${needle}%"></span></div>
+    <div class="verdictScaleLabels"><span>−100<br><strong>FADE</strong></span><span>−25<br><strong>NO EDGE</strong></span><span>+25<br><strong>FOLLOW</strong></span><span>+100</span></div>
+    <p class="coveragePlain"><strong>Coverage ${withData} of ${total} signals had data.</strong> Coverage means how many of the six checks TRIAD could actually read. A missing check scores zero and is named. Fewer than two checks with data always reads NO EDGE.</p>
+  </div>`;
+};
 const labelPill = (l) => `<span class="pill ${labelClass(l)}">${icon(l === 'Proven' ? 'check' : l === 'Antiskilled pattern' ? 'alert' : 'minus', 'pillicon', 13)}<span>${esc(l)}</span></span>`;
 
 function assetRow(r, note = '') {
   const a = r.asset;
   return `<a class="row" href="${assetHref(a)}">
     <span class="main"><span class="ticker">${esc(a.ticker)}</span> <span class="muted">${esc(a.name)} · ${esc(a.assetClass || '')}</span>
-    <div class="meta">${esc(note || `${r.direction || ''} positioning, net ${r.net === null || r.net === undefined ? 'no data' : minusText(r.net)}, coverage ${r.coverage} of 6`)}</div></span>
+    <div class="meta">${esc(note || `${r.direction || ''} positioning, net ${r.net === null || r.net === undefined ? 'no data' : minusText(r.net)}, coverage ${r.coverage} of 6 signals had data. ${verdictMeaning(r.verdict)}`)}</div></span>
     <span class="right">${verdictPill(r.verdict)}<span class="score">${minusText(r.score)}</span></span></a>`;
 }
 // ---- Live trader identity and rich trader rows ----------------------
@@ -1261,7 +1281,6 @@ function verdictPanel(data) {
   currentVerdict = data;
   const v = data.verdict;
   const a = data.asset;
-  const needle = ((v.score + 100) / 200) * 100;
   const comps = v.components.map((c) => {
     const width = Math.min(100, Math.abs(c.value) / c.weight * 100);
     const color = !c.present ? '#3A4358' : c.value >= 0 ? 'var(--pos)' : 'var(--neg)';
@@ -1282,9 +1301,10 @@ function verdictPanel(data) {
     <p class="tag">Second opinion · ${esc(a.name)} (${esc(a.ticker)}) · ${data.mode === 'live' ? 'live data' : 'sample data'}</p>
     ${layerLegend()}
     <div class="verdictbig ${verdictClass(v.verdict)}">${esc(v.verdict)} <span style="font-size:.45em;color:var(--muted)">score ${minusText(v.score)}</span></div>
-    <div class="gauge"><span class="needle" style="left:${needle}%"></span></div>
-    <div class="gaugelabels"><span>Fade the crowd</span><span>No edge</span><span>Follow the crowd</span></div>
-    <p>${esc(v.reason)}. Crowd direction ${esc(v.crowdDirection || 'unclear')}. Based on ${v.coverage} of ${v.coverageTotal} signals.${v.traderAdjustment ? ` ${v.capped ? 'Capped, so a weak source cannot carry a follow.' : ''}` : ''}</p>
+    <p class="verdictMeaning">${esc(verdictMeaning(v.verdict))}</p>
+    ${verdictLegend()}
+    ${verdictScale(v.score, v.coverage, v.coverageTotal)}
+    <p>${esc(v.reason)}. Crowd direction ${esc(v.crowdDirection || 'unclear')}.${v.traderAdjustment ? ` ${v.capped ? 'Capped, so a weak source cannot carry a follow.' : ''}` : ''}</p>
     <div class="grid grid3">
       <article class="card"><p class="tag">${layerBadge('calculated')} SignalProof · Trader</p>${trader ? traderIdentity(trader, { size: 46 }) : ''}<p>${esc(data.layers.trader)}</p>${trader ? `<a href="${esc(traderHref(trader) || '#/signalproof')}">Open trader receipts</a>` : ''}</article>
       <article class="card"><p class="tag">${layerBadge('calculated')} CrowdShift · Trade</p><p>${esc(data.layers.trade)}</p><p>${layerBadge('verified')}</p>${positioningBar(data.positioning)}</article>
@@ -1322,7 +1342,7 @@ function bindVerdictActions() {
   const copy = $('#copyShareBtn');
   if (copy) copy.addEventListener('click', async () => {
     const d = currentVerdict;
-    const text = `${d.asset.ticker} second opinion: ${d.verdict.verdict} at score ${minusText(d.verdict.score)}. Trader, crowd and thesis checked on Centaur data with TRIAD.`;
+    const text = `${d.asset.ticker} second opinion: ${d.verdict.verdict} at score ${minusText(d.verdict.score)}. ${verdictMeaning(d.verdict.verdict)} Trader, crowd and thesis checked on Centaur data with TRIAD.`;
     try { await navigator.clipboard.writeText(text); $('#shareStatus').textContent = 'Share text copied.'; }
     catch { $('#shareStatus').textContent = text; }
   });
@@ -1360,7 +1380,9 @@ function downloadCard() {
   ctx.fillStyle = d.verdict.verdict === 'FOLLOW' ? '#20C997' : d.verdict.verdict === 'FADE' ? '#FF5C70' : '#A7B2C6';
   ctx.fillText(`${d.asset.ticker} ${d.verdict.verdict}`, 90, 370);
   ctx.font = '400 34px sans-serif'; ctx.fillStyle = '#F4F7FC';
-  ctx.fillText(`Score ${minusText(d.verdict.score)} · coverage ${d.verdict.coverage} of ${d.verdict.coverageTotal} signals`, 90, 440);
+  ctx.fillText(`Score ${minusText(d.verdict.score)} · coverage ${d.verdict.coverage} of ${d.verdict.coverageTotal} signals had data`, 90, 440);
+  ctx.font = '400 25px sans-serif'; ctx.fillStyle = '#F4F7FC';
+  ctx.fillText(verdictMeaning(d.verdict.verdict), 90, 478);
   ctx.font = '400 28px sans-serif'; ctx.fillStyle = '#A7B2C6';
   const trader = d.traderLayer && !d.traderLayer.notFound ? `Source: ${d.traderLayer.trader.name}, ${d.traderLayer.assessment.label}. ` : '';
   ctx.fillText(`${trader}Powered by Centaur data.`, 90, 500);
@@ -2170,7 +2192,7 @@ async function viewAssets(params) {
       <div class="meta">${esc(r.asset.name)} · ${esc(r.asset.assetClass || '')}</div></span>
       <span class="right">${verdictPill(r.verdict)}<span class="score">${minusText(r.score)}</span></span></div>
     ${positioningBar(r.positioning)}
-    <p class="small muted">Coverage ${r.coverage} of 6 signals · crowd ${esc(r.crowdDirection || 'unclear')}</p>
+    <p class="small muted">${esc(verdictMeaning(r.verdict))} Coverage ${r.coverage} of 6 signals had data. Crowd ${esc(r.crowdDirection || 'unclear')}.</p>
     <div class="actions"><a class="btn ghost small" href="${assetHref(r.asset)}"><span>Open asset</span>${btnIcon('arrowRight')}</a>${watchBtn('asset', assetRefOf(r.asset), assetLabel(r.asset))}</div>
   </article>`).join('') || emptyBlock('assets', 'No assets matched.')}</div>`;
   $('#assetForm').addEventListener('submit', (e) => {
@@ -2241,7 +2263,7 @@ function reportHtml(report) {
     <p class="tag">${esc(report.type)} report · ${report.mode === 'live' ? 'live data' : 'sample data'} · generated ${esc(humanTime(report.generatedAt) || 'date unavailable')}</p>
     <h2 style="font-size:30px">${esc(report.title)}</h2>
     ${layerLegend()}
-    ${report.verdict ? `<p>${layerBadge('calculated')} ${verdictPill(report.verdict.word)} score ${minusText(report.verdict.score)} · coverage ${report.verdict.coverage} of ${report.verdict.coverageTotal}</p>` : ''}
+    ${report.verdict ? `<div class="reportVerdict"><p>${layerBadge('calculated')} ${verdictPill(report.verdict.word)} score ${minusText(report.verdict.score)}</p><p class="verdictMeaning">${esc(verdictMeaning(report.verdict.word))}</p>${verdictLegend()}${verdictScale(report.verdict.score, report.verdict.coverage, report.verdict.coverageTotal)}</div>` : ''}
     ${report.sections.map((s) => `<section><p>${layerBadge(kindLayer[s.kind] || 'method')}</p><h3>${esc(s.heading)}</h3>${s.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</section>`).join('')}
     <section><p>${layerBadge('method')}</p><h3>How this was calculated</h3><p>${esc(report.methodology)}</p><p class="small muted">Full formula and limits in <a href="#/settings">Settings</a>.</p></section>
   </article>`;
@@ -2780,43 +2802,174 @@ async function viewReports(params) {
 }
 
 async function viewSettings() {
-  loading('Opening settings');
+  loading('Opening How TRIAD works');
   const health = await api('/api/health').catch(() => null);
-  const hooks = await api('/api/webhook-status').catch(() => null);
   const ov = await getOverview().catch(() => null);
   const snap = health?.snapshots || null;
-  const snapScheduler = health?.snapshotScheduler || null;
+  const strong = ov?.examples?.strongTrader;
+  const weak = ov?.examples?.weakTrader;
+  const strongName = strong?.name || 'a proven trader';
+  const weakName = weak?.name || 'a weak source';
+  const historyText = snap && mode
+    ? `${snap.byMode?.[mode] ?? 0} ${mode} captures saved${(mode === 'live' ? snap.latestLiveAt : snap.latestSampleAt) ? `, latest ${esc(fmtTime(mode === 'live' ? snap.latestLiveAt : snap.latestSampleAt))}` : ''}.`
+    : 'History is still building.';
+  const jump = (id, label) => `<button class="chip howJump" type="button" data-how-target="${id}">${label}</button>`;
   view().innerHTML = `
-  <p class="kicker">Settings</p><h1>How TRIAD works.</h1>
-  <p class="lede">Plain language first. The technical detail lives in the project docs.</p>
-  <div class="grid grid2">
-    <article class="card"><h2>Data</h2>
-      <p>${mode === 'live' ? 'Live data is on. Records update automatically.' : mode === 'sample' ? 'Sample data is on show. It is clearly labelled and never presented as live.' : 'Data status is unavailable right now. Nothing is presented as live until records confirm it.'}</p>
-      <p class="muted">Access keys stay on the server and never reach your browser. One extra positioning read is still pending release, so nothing critical is built on it.</p>
+  <div class="howPage">
+  <header class="howHero">
+    <p class="kicker">How TRIAD works</p>
+    <h1>A second opinion before you copy a trade.</h1>
+    <p class="lede">TRIAD checks the trader, the crowd and the argument behind a trade, then gives one clear answer: FOLLOW, FADE or NO EDGE. It shows the records behind the answer and says plainly when the evidence is too weak to trust.</p>
+    <div class="howJumpRow" aria-label="Guide contents">
+      ${jump('howProblem', 'The problem')}
+      ${jump('howEngines', 'Three engines')}
+      ${jump('howVerdict', 'How a verdict is made')}
+      ${jump('howReceipts', 'Trader receipts')}
+      ${jump('howScores', 'Scores and coverage')}
+      ${jump('howLayers', 'Three layers')}
+      ${jump('howLive', 'Live data and history')}
+      ${jump('howTools', 'Guardian and terminal')}
+      ${jump('howLimits', 'Limits')}
+      ${jump('howGlossary', 'Glossary')}
+      ${jump('howFaq', 'Questions')}
+    </div>
+  </header>
+
+  <section class="howSection" id="howProblem">
+    <div class="howSectionHead"><span class="howNumber">1</span><div><h2>The problem: copying blind</h2><p>Most people meet a trade at the loudest moment, not the safest moment.</p></div></div>
+    <div class="grid grid3">
+      <article class="card howCard"><h3>You see the win first</h3><p>Winning calls get shared again and again. Losing calls get deleted, buried or never posted. The feed can make an average trader look brilliant.</p></article>
+      <article class="card howCard"><h3>You may arrive late</h3><p>By the time a call reaches you, price may have moved and the crowd may already be packed into the same trade. Copying then can mean buying the excitement, not the opportunity.</p></article>
+      <article class="card howCard"><h3>You do not know the source</h3><p>A confident post is not a track record. Without receipts, you cannot tell skill from luck, or a proven trader from a loud account having one good week.</p></article>
+    </div>
+    <p class="howCallout">TRIAD slows that moment down. It asks three plain questions before you copy: Who said it? Where does the crowd stand? What argument supports it, and what would prove that argument wrong?</p>
+  </section>
+
+  <section class="howSection" id="howEngines">
+    <div class="howSectionHead"><span class="howNumber">2</span><div><h2>Three engines, three plain questions</h2><p>Each engine reads different records. Together they stop one loud signal from deciding everything.</p></div></div>
+    <div class="grid grid3">
+      <article class="card howCard howEngine isSignal"><p class="tag">SignalProof</p><h3>Who is trading?</h3><p>SignalProof reads a trader public call history. It looks at how many calls were scored, how often they worked, typical returns and whether the record is large enough to mean anything.</p><p class="howExample"><strong>Plain example.</strong> A trader with 99 scored calls and steady results carries more weight than a trader with three lucky calls.</p><div class="actions"><a class="btn ghost small" href="#/signalproof"><span>Open SignalProof</span>${btnIcon('arrowRight')}</a></div></article>
+      <article class="card howCard howEngine isCrowd"><p class="tag">CrowdShift</p><h3>Where does the crowd stand?</h3><p>CrowdShift reads positioning across tracked traders. It shows crowded trades, early moves, specialist ideas, leaders and places where strong traders disagree with the crowd.</p><p class="howExample"><strong>Plain example.</strong> If almost everyone is already long and price has run, the trade may be crowded even when the story still sounds good.</p><div class="actions"><a class="btn ghost small" href="#/crowdshift"><span>Open CrowdShift</span>${btnIcon('arrowRight')}</a></div></article>
+      <article class="card howCard howEngine isThesis"><p class="tag">ThesisRadar</p><h3>Why do they hold it?</h3><p>ThesisRadar reads the arguments traders give for a trade. It separates arguments for and against, names the backers and shows the wrong if line: the fact that would break the argument.</p><p class="howExample"><strong>Plain example.</strong> A bullish argument might depend on earnings growth. If growth stops, the argument is wrong and the trade needs a fresh look.</p><div class="actions"><a class="btn ghost small" href="#/thesisradar"><span>Open ThesisRadar</span>${btnIcon('arrowRight')}</a></div></article>
+    </div>
+  </section>
+
+  <section class="howSection" id="howVerdict">
+    <div class="howSectionHead"><span class="howNumber">3</span><div><h2>How a verdict is made</h2><p>Six checks feed one score. No single check gets to shout over the rest.</p></div></div>
+    ${verdictLegend()}
+    <ol class="howSteps">
+      <li><span>1</span><div><h3>Smart money</h3><p>Are traders with stronger records leaning long or short? Their direction carries the most weight because their past calls earned it.</p></div></li>
+      <li><span>2</span><div><h3>Crowding cost</h3><p>Is the trade already packed? Crowding only takes points away. A packed trade can still work, but copying it late carries extra risk.</p></div></li>
+      <li><span>3</span><div><h3>Specialists</h3><p>What do traders with a record on this exact asset think? A specialist in one market may know little about another, so TRIAD checks the exact asset.</p></div></li>
+      <li><span>4</span><div><h3>Leaders confluence</h3><p>Do leading traders agree with each other? Agreement across leaders is stronger than one famous name standing alone.</p></div></li>
+      <li><span>5</span><div><h3>Momentum and timing</h3><p>Is attention rising, fading or arriving after a big move? Timing helps separate an early signal from a late echo.</p></div></li>
+      <li><span>6</span><div><h3>Thesis balance</h3><p>How strong are the arguments for and against, and who backs them? A repeated slogan counts less than a clear argument with a clear wrong if line.</p></div></li>
+    </ol>
+    <p class="howCallout">The six checks combine into a score from −100 to +100. At +25 or higher the answer is FOLLOW. At −25 or lower the answer is FADE. Between those lines the answer is NO EDGE.</p>
+  </section>
+
+  <section class="howSection" id="howReceipts">
+    <div class="howSectionHead"><span class="howNumber">4</span><div><h2>Trader receipts and the weak source cap</h2><p>A good trade idea from a weak source is still a weak reason to copy.</p></div></div>
+    <div class="grid grid2">
+      <article class="card howCard"><h3>What receipts mean</h3><p>Receipts are the scored public calls behind a trader name. TRIAD looks at sample size first. Sample size means how many scored calls exist. More calls make the record harder to fake with luck.</p><p>Labels stay plain: Proven, Mixed, Unproven or Antiskilled pattern. Antiskilled pattern means the scored record has done worse than chance often enough to warn you.</p></article>
+      <article class="card howCard"><h3>Why the cap exists</h3><p>When you check a trade through a named trader, that trader can raise or lower the score. A weak or unproven source also caps the score at 24, below the FOLLOW line at 25.</p><p class="howExample"><strong>Plain example.</strong> The same asset through ${esc(strongName)} can read FOLLOW when the evidence is strong. Through ${esc(weakName)} it can read NO EDGE because the source cannot carry the decision alone.</p></article>
+    </div>
+    <p class="muted">Receipts cover public calls tracked by Centaur. They are not a full brokerage record and they do not show private trades, fees or position size unless the record itself says so.</p>
+  </section>
+
+  <section class="howSection" id="howScores">
+    <div class="howSectionHead"><span class="howNumber">5</span><div><h2>Reading scores and coverage</h2><p>The score tells direction and strength. Coverage tells how much evidence stood behind it.</p></div></div>
+    <article class="card howCard">
+      ${verdictScale(0, 6, 6)}
+      <div class="grid grid3 howScoreNotes">
+        <div><h3>Score</h3><p>Positive means evidence leans with copying the crowd direction. Negative means evidence leans against copying. Near zero means balanced or weak.</p></div>
+        <div><h3>Coverage</h3><p>Coverage 4 of 6 means four checks had data and two did not. Missing checks score zero and are named, never hidden.</p></div>
+        <div><h3>Thin evidence</h3><p>Fewer than two checks with data always reads NO EDGE. TRIAD would rather refuse than dress a guess as a signal.</p></div>
+      </div>
+    </article>
+  </section>
+
+  <section class="howSection" id="howLayers">
+    <div class="howSectionHead"><span class="howNumber">6</span><div><h2>Verified, Calculated and Guardian view</h2><p>Three kinds of information stay apart so you always know what you are reading.</p></div></div>
+    <div class="grid grid3">
+      <article class="card howCard"><p>${layerBadge('verified')}</p><h3>Verified records</h3><p>Records as published: trader names, handles, positions, theses and original posts. This is the source material.</p></article>
+      <article class="card howCard"><p>${layerBadge('calculated')}</p><h3>Calculated scores</h3><p>Scores TRIAD works out from the records with the six checks above. The parts are shown so the result can be inspected.</p></article>
+      <article class="card howCard"><p>${layerBadge('interpretation')}</p><h3>Guardian view</h3><p>The Guardian reads the records and explains them in plain words. It cites records, shows conflict and refuses when evidence is thin. It is a reading, never a fact by itself.</p></article>
+    </div>
+  </section>
+
+  <section class="howSection" id="howLive">
+    <div class="howSectionHead"><span class="howNumber">7</span><div><h2>Live data and history</h2><p>Live means the records came from Centaur in the current read. Sample means example records, clearly labelled.</p></div></div>
+    <div class="grid grid2">
+      <article class="card howCard"><h3>Live records</h3><p>${mode === 'live' ? 'Live data is on now. Trader names, handles, audiences, positions and theses come from current Centaur records.' : mode === 'sample' ? 'Sample data is on show now. It is labelled on screen and never presented as live.' : 'Data status is still loading. Nothing is presented as live until records confirm it.'}</p><p>When a read fails, TRIAD shows an honest error. It does not fill the gap with invented numbers or quiet sample records. One extra positioning read is still pending release, so nothing critical is built on it.</p></article>
+      <article class="card howCard"><h3>History captures</h3><p>${esc(historyText)}</p><p>While live data is on, TRIAD saves a timed capture every 15 minutes. History grows from real captures only. Nothing is backdated.</p><div class="actions"><a class="btn ghost small" href="#/replay">${btnIcon('replay')}<span>Open History</span></a></div></article>
+    </div>
+  </section>
+
+  <section class="howSection" id="howTools">
+    <div class="howSectionHead"><span class="howNumber">8</span><div><h2>Guardian Agent and terminal</h2><p>Two faster ways to ask the same questions.</p></div></div>
+    <div class="grid grid2">
+      <article class="card howCard"><h3>Ask the Guardian</h3><p>Ask in plain words: check an asset, check it through a trader, compare two traders or explain a thesis. The Guardian shows what it checked, cites records and names missing evidence.</p><div class="actions"><a class="btn ai small" href="#/ai">${btnIcon('ai')}<span>Open Guardian</span></a></div></article>
+      <article class="card howCard"><h3>Use the terminal</h3><p>Copy a command below and paste it in your terminal. The terminal reads the same live records and prints the verdict, the meaning, coverage and evidence in plain words.</p></article>
+    </div>
+    ${cliSection('settings', ov?.examples)}
+  </section>
+
+  <section class="howSection" id="howLimits">
+    <div class="howSectionHead"><span class="howNumber">9</span><div><h2>What TRIAD cannot do</h2><p>Clear limits keep the tool honest.</p></div></div>
+    <div class="grid grid2">
+      <article class="card howCard"><h3>It cannot see private trades</h3><p>TRIAD measures public calls from tracked traders. It cannot see private accounts, full position size, fees or trades never posted.</p></article>
+      <article class="card howCard"><h3>It cannot promise returns</h3><p>Positioning shows where traders stand. It does not guarantee price will follow. A FOLLOW can lose and a FADE can be wrong.</p></article>
+      <article class="card howCard"><h3>It cannot make thin evidence strong</h3><p>When records are missing or balanced, the answer is NO EDGE. That refusal is part of the product, not a failure to decide.</p></article>
+      <article class="card howCard"><h3>It is not financial advice</h3><p>TRIAD is positioning research. Your money, risk and timing remain your decision. Read the evidence before acting.</p></article>
+    </div>
+  </section>
+
+  <section class="howSection" id="howGlossary">
+    <div class="howSectionHead"><span class="howNumber">10</span><div><h2>Glossary in plain words</h2><p>Every term used on the verdict screen, defined once.</p></div></div>
+    <article class="card howCard"><dl class="howGlossary">
+      <div><dt>FOLLOW</dt><dd>Evidence leans with the crowd, source checked.</dd></div>
+      <div><dt>FADE</dt><dd>Crowd looks crowded or late, evidence leans against copying.</dd></div>
+      <div><dt>NO EDGE</dt><dd>No clear advantage. Evidence is balanced or too weak, so TRIAD refuses to push you either way.</dd></div>
+      <div><dt>Coverage</dt><dd>How many of the six checks had data. Coverage 4 of 6 means two checks were missing.</dd></div>
+      <div><dt>Crowded</dt><dd>Many tracked traders already hold the same side, so copying may be late.</dd></div>
+      <div><dt>Receipts</dt><dd>The scored public call record behind a trader name.</dd></div>
+      <div><dt>Sample size</dt><dd>How many scored calls support a trader label. Bigger samples deserve more trust.</dd></div>
+      <div><dt>Thesis</dt><dd>The argument for a trade, including what would prove it wrong.</dd></div>
+      <div><dt>Wrong if</dt><dd>The fact or event that would break a thesis.</dd></div>
+      <div><dt>Cap</dt><dd>A ceiling on the score when the named source is weak or unproven.</dd></div>
+    </dl></article>
+  </section>
+
+  <section class="howSection" id="howFaq">
+    <div class="howSectionHead"><span class="howNumber">11</span><div><h2>Questions people ask</h2><p>Short answers, same plain rules.</p></div></div>
+    <div class="howFaq">
+      <details><summary>Does NO EDGE mean sell?</summary><p>No. NO EDGE means no clear advantage from the evidence TRIAD can read. It is a refusal to push you either way, not a sell signal.</p></details>
+      <details><summary>Does FOLLOW mean buy now?</summary><p>No. FOLLOW means evidence leans with the crowd direction after the source check. Price, risk and timing still matter, and the verdict can change as records change.</p></details>
+      <details><summary>Why can the same asset change verdict through different traders?</summary><p>The trade evidence stays the same, but the source check changes. A proven source can support the score. A weak source caps it below FOLLOW.</p></details>
+      <details><summary>Why is coverage sometimes low?</summary><p>Some checks have no record for that asset in the current read. Missing checks score zero and are named. Low coverage is a warning to slow down.</p></details>
+      <details><summary>Are trader records complete?</summary><p>No. They cover public calls tracked by Centaur. Private trades and full brokerage history are outside the record.</p></details>
+      <details><summary>Where does live data come from?</summary><p>Live trader, positioning, thesis and evidence records come from Centaur. History captures are saved by TRIAD every 15 minutes while live data is on.</p></details>
+    </div>
+  </section>
+
+  <section class="howSection" id="howSettings">
+    <div class="howSectionHead"><span class="howNumber">12</span><div><h2>Your settings on this device</h2><p>Small controls, saved only in this browser.</p></div></div>
+    <article class="card howCard">
       <div class="field"><label for="pollSeconds">Alert refresh guidance, seconds</label>
       <input id="pollSeconds" type="number" min="30" step="30" value="${state.settings.pollSeconds}"></div>
       <button class="btn small" id="saveSettings">${btnIcon('check')}<span>Save settings</span></button>
-      <p class="small muted" id="settingsStatus"></p></article>
-    <article class="card"><h2>Three layers, kept apart</h2>
-      <p>${layerBadge('verified')} Records as published: positions, trader history, theses and original posts.</p>
-      <p>${layerBadge('calculated')} Scores TRIAD works out from those records, using the formula below.</p>
-      <p>${layerBadge('interpretation')} AI reading grounded in the records, always labelled, never presented as fact. Thin evidence gets a refusal.</p></article>
-    <article class="card"><h2>The verdict</h2>
-      <p>Smart money, crowding, specialists, leaders, timing and thesis balance combine into one score. Strong positive reads FOLLOW, strong negative reads FADE, everything between is NO EDGE.</p>
-      <p>A weak or unproven source is capped, so it can never carry a follow on its own. Missing signals score zero and say so. Fewer than two signals always reads NO EDGE.</p></article>
-    <article class="card"><h2>History</h2>
-      <p>${snap && mode ? `${snap.byMode?.[mode] ?? 0} ${mode} captures saved${(mode === 'live' ? snap.latestLiveAt : snap.latestSampleAt) ? `, latest ${esc(fmtTime(mode === 'live' ? snap.latestLiveAt : snap.latestSampleAt))}` : ''}.` : 'History is still building.'}</p>
-      <p class="muted">Captures save every 15 minutes while live data is on, so positioning change becomes real over time. Nothing is backdated or invented.</p>
-      <div class="actions"><a class="btn ghost small" href="#/replay">${btnIcon('replay')}<span>Open History</span></a></div></article>
-    <article class="card"><h2>Limits</h2>
-      <p>TRIAD measures public calls from tracked traders, not full brokerage records. Positioning shows where traders stand; it does not guarantee returns. Alerts update when you open or refresh. Watchlists save on this device.</p>
-      <p class="muted">Positioning research, not financial advice.</p>
-      <p><a href="https://docs.centaur.io">Centaur docs</a></p></article>
-    <article class="card"><h2>Freshness</h2>
-      <p>Times read as plain language: just now, minutes ago, hours ago. If a record has no trustworthy time, TRIAD says so instead of guessing.</p>
-      <p class="muted">When upstream data fails, TRIAD retries briefly, then shows an honest error rather than dressing up stale numbers as live.</p></article>
-  </div>
-  ${cliSection('settings', ov?.examples)}`;
+      <p class="small muted" id="settingsStatus"></p>
+      <p class="muted">Access keys stay on the server and never reach your browser. Watchlists save on this device. Alerts update when you open or refresh.</p>
+      <p><a href="https://docs.centaur.io">Centaur docs</a></p>
+    </article>
+  </section>
+  </div>`;
+  document.querySelectorAll('.howJump').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.getElementById(button.dataset.howTarget)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
   $('#saveSettings').addEventListener('click', () => {
     state.settings.pollSeconds = Math.max(30, Number($('#pollSeconds').value) || 120);
     $('#pollSeconds').value = state.settings.pollSeconds;

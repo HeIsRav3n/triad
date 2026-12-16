@@ -32,6 +32,12 @@ export const WEIGHTS = {
 };
 
 export const THRESHOLDS = { follow: 25, fade: -25, minCoverage: 2 };
+export const VERDICT_MEANINGS = {
+  FOLLOW: 'Evidence leans with the crowd, source checked.',
+  FADE: 'Crowd looks crowded or late, evidence leans against copying.',
+  'NO EDGE': 'No clear advantage. Evidence is balanced or too weak, so TRIAD refuses to push you either way.',
+};
+export const verdictMeaning = (verdict) => VERDICT_MEANINGS[verdict] || VERDICT_MEANINGS['NO EDGE'];
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);

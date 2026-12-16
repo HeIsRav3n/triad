@@ -25,6 +25,7 @@ import {
   sanitizeUntrustedText, assetRecordId, traderRecordId, thesisRecordId,
 } from './ai.js';
 import { buildProvenance } from './provenance.js';
+import { verdictMeaning } from './score.js';
 
 export const AGENT_INTENTS = [
   'check_asset', 'check_with_trader', 'crowded_trending', 'thesis_explain',
@@ -318,7 +319,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
     step('trader_receipts', 'Reading trader receipts',
       `${cleanName(layer.trader.name)} reads ${cleanName(layer.assessment.label)} on ${numText(layer.assessment.sampleSize)} scored public calls.`);
     const v = verdict.verdict;
-    const verdictClaim = `${ticker} reads ${cleanName(v.verdict)} at score ${numText(v.score)} after checking ${cleanName(layer.trader.name)}. The trade alone scored ${numText(verdict.verdict.baseScore ?? v.score)}, and the trader record moved it by ${signedText(verdict.verdict.traderAdjustment ?? 0)}${verdict.verdict.capped ? ', capped so a weak source cannot carry a follow' : ''}.`;
+    const verdictClaim = `${ticker} reads ${cleanName(v.verdict)} at score ${numText(v.score)}. ${verdictMeaning(v.verdict)} Coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)} signals had data. This was after checking ${cleanName(layer.trader.name)}. The trade alone scored ${numText(verdict.verdict.baseScore ?? v.score)}, and the trader record moved it by ${signedText(verdict.verdict.traderAdjustment ?? 0)}${verdict.verdict.capped ? ', capped so a weak source cannot carry a follow' : ''}.`;
     const receiptsClaim = `${cleanName(layer.trader.name)} reads ${cleanName(layer.assessment.label)}, skill score ${numText(layer.assessment.skillScore)} on ${numText(layer.assessment.sampleSize)} scored public calls.`;
     const result = composeValidatedAnswer({
       mode,
