@@ -14,7 +14,7 @@ import { answerQuestion, parseIntent } from './ai.js';
 import { runGuardianAgent } from './agent.js';
 import {
   mode, cacheStats, UpstreamError,
-  getSignals, resolveAsset, getAssetsByIds, getTheses, getAssetStats, getTradersByIds,
+  getSignals, resolveAsset, resolveAssetDetailed, getAssetsByIds, getTheses, getAssetStats, getTradersByIds,
   searchTraders, resolveTrader, getTraderStats, getTraderPositions, getTraderPositionsMany,
   getTraderRankings,
   listAssets, getAssetStatsMany, getTopTheses, getTraderStatsMany,
@@ -320,6 +320,18 @@ async function richRowsForIds(ids, { statsCap = 50, rankMap = new Map() } = {}) 
   return rows;
 }
 const publicAssetOrNull = (a) => publicAsset(a) || null;
+
+// Ambiguous ticker (BB = BlackBerry stocks and BounceBit crypto):
+// never guess. 409 with exact choices the caller can pick by slug.
+const ambiguousAssetResponse = (res, data, q) => sendJson(res, 409, {
+  success: false,
+  error: {
+    code: 'AMBIGUOUS_ASSET',
+    message: `"${q}" matches more than one tracked asset. Pick the exact one.`,
+    choices: data.ambiguousAsset,
+  },
+});
+
 function shapePositionRow(position, assets) {
   const asset = publicAssetOrNull(assets?.get(position.assetId));
   const perf = position.timeBasedPerformances || {};
@@ -500,6 +512,7 @@ async function traderLayerPayload(traderQuery) {
       assetFocus: assetFocus.map((f) => ({
         assetId: f.assetId ?? null,
         assetTicker: tickerOf(f.assetId).ticker,
+        assetSlug: tickerOf(f.assetId).slug || null,
         assetName: tickerOf(f.assetId).name,
         positionsCount: f.positionsCount ?? null,
         sharePercentage: f.sharePercentage ?? null,
@@ -508,6 +521,7 @@ async function traderLayerPayload(traderQuery) {
         id: p.id ?? null,
         assetId: p.assetId ?? null,
         assetTicker: tickerOf(p.assetId).ticker,
+        assetSlug: tickerOf(p.assetId).slug || null,
         assetName: tickerOf(p.assetId).name,
         direction: p.direction || null,
         openAt: p.openAt || null,
@@ -548,7 +562,10 @@ async function tradersPayload(query, options = {}) {
 }
 
 async function verdictPayload(query, traderQuery) {
-  const asset = await resolveAsset(query);
+  const { asset, ambiguous } = await resolveAssetDetailed(query);
+  if (!asset && ambiguous.length) {
+    return { mode: mode(), ambiguousAsset: ambiguous.map(publicAsset), query: String(query) };
+  }
   if (!asset) return null;
   const [signals, theses, assetStats] = await Promise.all([
     getSignals(), getTheses(asset.id), getAssetStats(asset.id),
@@ -966,7 +983,7 @@ async function overviewPayload() {
     trader: t.trader,
   });
   const examples = {
-    asset: exampleAssetRow ? { ticker: exampleAssetRow.asset.ticker, name: exampleAssetRow.asset.name } : null,
+    asset: exampleAssetRow ? publicAsset(exampleAssetRow.asset) : null,
     strongTrader: traderRef(strong),
     weakTrader: traderRef(weak),
     compare: [strong, weak].filter(Boolean).map((t) => t.trader.slug || t.trader.handle || t.trader.name),
@@ -1120,7 +1137,7 @@ async function agentPayload(question) {
       const record = await resolveAsset(asset);
       if (!record) return null;
       const pub = publicAsset(record);
-      return { kind: 'asset', key: pub.ticker, label: `${pub.ticker} ${pub.name}`, record: pub };
+      return { kind: 'asset', key: pub.slug || pub.ticker, label: `${pub.ticker} ${pub.name}${pub.assetClass ? ` (${pub.assetClass})` : ''}`, record: pub };
     },
   }, { mode: mode() });
   aiUsage.requests += 1;
@@ -1309,7 +1326,13 @@ async function evidencePayload(traderQuery, assetQuery) {
   let trader = null;
   let asset = null;
   if (traderQuery) trader = await resolveTrader(traderQuery);
-  if (assetQuery) asset = await resolveAsset(assetQuery);
+  if (assetQuery) {
+    const detailed = await resolveAssetDetailed(assetQuery);
+    if (!detailed.asset && detailed.ambiguous.length) {
+      return { mode: mode(), ambiguousAsset: detailed.ambiguous.map(publicAsset), query: String(assetQuery) };
+    }
+    asset = detailed.asset;
+  }
   const evidence = await getEvidence({
     traderId: trader?.id || null, assetId: asset?.id || null, limit: 12,
   });
@@ -1537,6 +1560,7 @@ export function createAppServer(options = {}) {
           const q = cappedParam(url, 'q') || cappedParam(url, 'ticker');
           if (!q.trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass a ticker.' } });
           const data = await verdictPayload(q, cappedParam(url, 'trader'));
+          if (data?.ambiguousAsset) return ambiguousAssetResponse(res, data, q);
           if (!data) return sendJson(res, 404, { success: false, error: { code: 'ASSET_NOT_FOUND', message: `No asset matched "${q}". Try a ticker from Asset Explorer.` } });
           return sendJson(res, 200, { success: true, data });
         }
@@ -1567,6 +1591,7 @@ export function createAppServer(options = {}) {
           const q = cappedParam(url, 'q');
           if (!q.trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Pass a ticker.' } });
           const data = await verdictPayload(q, cappedParam(url, 'trader'));
+          if (data?.ambiguousAsset) return ambiguousAssetResponse(res, data, q);
           if (!data) return sendJson(res, 404, { success: false, error: { code: 'ASSET_NOT_FOUND', message: `No asset matched "${q}".` } });
           return sendJson(res, 200, { success: true, data });
         }
@@ -1591,11 +1616,11 @@ export function createAppServer(options = {}) {
           const rows = await thesisRows();
           if (rows === null) return sendJson(res, 200, { success: true, data: { mode: mode(), theses: [], thesesAvailable: false } });
           const side = cappedParam(url, 'side', 16);
-          const asset = cappedParam(url, 'asset').toUpperCase();
+          const asset = cappedParam(url, 'asset');
           const q = cappedParam(url, 'q').toLowerCase();
           const filtered = rows.filter((t) =>
             (!side || t.side === side) &&
-            (!asset || t.assetTicker === asset) &&
+            (!asset || t.asset?.slug === asset.toLowerCase() || t.assetTicker === asset.toUpperCase()) &&
             (!q || String(t.title || '').toLowerCase().includes(q) || (t.statement || '').toLowerCase().includes(q)));
           return sendJson(res, 200, { success: true, data: { mode: mode(), theses: filtered, thesesAvailable: true } });
         }
@@ -1608,6 +1633,7 @@ export function createAppServer(options = {}) {
         }
         if (path === '/api/evidence-explorer') {
           const data = await evidencePayload(cappedParam(url, 'trader'), cappedParam(url, 'asset'));
+          if (data?.ambiguousAsset) return ambiguousAssetResponse(res, data, cappedParam(url, 'asset'));
           return sendJson(res, 200, { success: true, data });
         }
         if (path === '/api/webhook-status') {
@@ -1622,10 +1648,11 @@ export function createAppServer(options = {}) {
             return sendJson(res, 400, { success: false, error: { code: 'BAD_TYPE', message: 'Report type must be combined, asset, positioning, thesis or trader.' } });
           }
           let q = cappedParam(url, 'q');
-          if (!q && type !== 'trader') q = (await overviewPayload()).examples?.asset?.ticker || '';
+          if (!q && type !== 'trader') { const ex = (await overviewPayload()).examples?.asset; q = ex?.slug || ex?.ticker || ''; }
           if (!q && type !== 'trader') return sendJson(res, 503, { success: false, error: { code: 'DATA_UNAVAILABLE', message: 'No retrieved asset is available for a default report right now. Pass a ticker.' } });
           const traderQuery = cappedParam(url, 'trader');
           const verdict = type === 'trader' ? null : await verdictPayload(q, traderQuery);
+          if (verdict?.ambiguousAsset) return ambiguousAssetResponse(res, verdict, q);
           if (type !== 'trader' && !verdict) return sendJson(res, 404, { success: false, error: { code: 'ASSET_NOT_FOUND', message: `No asset matched "${q}".` } });
           const trader = traderQuery ? await traderLayerPayload(traderQuery) : (verdict?.traderLayer || null);
           const report = buildReport({ type, mode: mode(), verdict, trader });

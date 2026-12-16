@@ -219,7 +219,11 @@ export function createClient({ baseUrl, fetchImpl = globalThis.fetch, timeoutMs 
           : response.status === 429
             ? 'Too many requests right now. Wait a minute and try again.'
             : 'TRIAD had a problem answering. Try again shortly.');
-      throw new CliError(message, { raw: envelope, status: response.status });
+      const choices = envelope?.error?.choices;
+      const choiceText = Array.isArray(choices) && choices.length
+        ? `\nPick the exact one:\n${choices.map((a) => `  triad check ${a.slug || a.ticker}  (${a.name}, ${a.ticker}${a.assetClass ? `, ${a.assetClass}` : ''})`).join('\n')}`
+        : '';
+      throw new CliError(`${message}${choiceText}`, { raw: envelope, status: response.status });
     }
     return envelope;
   }

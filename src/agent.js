@@ -57,6 +57,10 @@ const signedText = (value) =>
     ? (value > 0 ? `+${value}` : String(value)) : 'no data');
 
 function extractAsset(question) {
+  // Exact slug from a retrieved record, like equities-bb. Identity,
+  // not a ticker guess, so it wins over every other reading.
+  const slug = /\b(?:equities|crypto|commodities|indices|stocks|forex)-[a-z0-9][a-z0-9.\-]*\b/i.exec(question);
+  if (slug) return slug[0].toLowerCase();
   for (const [word, ticker] of ASSET_WORDS) {
     if (new RegExp(`\\b${word}\\b`, 'i').test(question)) return ticker;
   }
@@ -66,7 +70,7 @@ function extractAsset(question) {
     if (!NOT_TICKERS.has(match[0])) return match[0];
   }
   // A plain name after an action verb, like "check apple".
-  const named = /\b(?:check|watch|add|track|explain|summarize|summarise|report on|summary of|thesis on|theses on)\s+(?:the\s+)?([a-z][a-z0-9&.\-]{1,30})\b/i
+  const named = /\b(?:check|watch|add|track|explain|summarize|summarise|report on|summary of|thesis on|theses on)\s+(?:the\s+)?([A-Za-z][A-Za-z0-9&.\-]*(?:\s+(?!with\b|via\b|thesis\b|report\b)[A-Za-z][A-Za-z0-9&.\-]*){0,3})/i
     .exec(question);
   if (named && !/^(trader|traders|thesis|theses|crowd|market|report|receipts?|me|my|it|this|that)$/i.test(named[1])) {
     return named[1];
@@ -168,13 +172,17 @@ const DEFAULT_SUGGESTIONS = [
   'Which traders read proven?',
 ];
 
+const assetHref = (asset) => `#/asset/${encodeURIComponent(asset?.slug || cleanTicker(asset?.ticker || asset))}`;
+const assetLabel = (asset) => `${cleanName(asset?.name, cleanTicker(asset?.ticker))} (${cleanTicker(asset?.ticker)}${asset?.assetClass ? `, ${cleanName(asset.assetClass)}` : ''})`;
+
 function suggestionsFor(intent, { asset, trader } = {}) {
-  const ticker = asset ? cleanTicker(asset).toUpperCase() : null;
+  const ticker = asset ? cleanTicker(asset.ticker || asset).toUpperCase() : null;
+  const assetName = asset?.name ? cleanName(asset.name) : ticker;
   const assetPrompts = ticker ? [
-    `Explain the ${ticker} thesis`,
-    `Summarize the ${ticker} report`,
-    `Watch ${ticker}`,
-    `Check ${ticker}`,
+    `Explain the ${assetName} thesis`,
+    `Summarize the ${assetName} report`,
+    `Watch ${assetName}`,
+    `Check ${assetName}`,
   ] : [];
   const byIntent = {
     check_asset: [...assetPrompts.slice(0, 3), 'Which traders read proven?', 'What is crowded or trending right now?'],
@@ -185,7 +193,7 @@ function suggestionsFor(intent, { asset, trader } = {}) {
     crowded_trending: [...assetPrompts.slice(0, 1), 'Which traders read proven?'],
     thesis_explain: [...assetPrompts.slice(1), 'Which traders read proven?', 'What is crowded or trending right now?'],
     trader_receipts: [
-      ...(ticker && trader?.name ? [`Check ${ticker} with ${trader.name}`] : []),
+      ...(ticker && trader?.name ? [`Check ${assetName} with ${trader.name}`] : []),
       'What is crowded or trending right now?',
       'Which traders read proven?',
     ],
@@ -260,6 +268,20 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
     step('check_asset', 'Checking positioning',
       `Reading smart money, crowding, specialists and leaders on ${cleanTicker(asset).toUpperCase()}.`);
     const verdict = await tools.checkAsset(asset, intent === 'check_with_trader' ? trader.ref : '');
+    if (verdict?.ambiguousAsset?.length) {
+      steps[steps.length - 1].status = 'refused';
+      steps[steps.length - 1].detail = 'That ticker matches more than one tracked asset.';
+      const choices = verdict.ambiguousAsset.map(assetLabel).join(' or ');
+      return finish(intent, composeValidatedAnswer({
+        mode,
+        answer: `${cleanTicker(asset).toUpperCase()} matches more than one tracked asset: ${choices}. Which one do you mean? Ask with the full name and I will check the exact record.`,
+        records: [], claims: [{ text: 'The ticker alone does not identify one asset.', supportingRecordIds: [], kind: 'interpretation' }],
+        retrievedRecordIds: [], retrievedAt, grounded: false,
+      }), {
+        actions: verdict.ambiguousAsset.map((a) => ({ label: `Open ${assetLabel(a)}`, href: assetHref(a) })),
+        suggestionContext: {},
+      });
+    }
     if (!verdict) {
       steps[steps.length - 1].status = 'refused';
       steps[steps.length - 1].detail = `No records came back for ${cleanTicker(asset).toUpperCase()}.`;
@@ -274,7 +296,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
         ? `Weighing ${theses.length} ranked arguments for and against.`
         : 'No ranked theses came back on this asset.',
       theses.length ? 'done' : 'skipped');
-    const actions = [{ label: `Open ${ticker}`, href: `#/asset/${ticker}` }];
+    const actions = [{ label: `Open ${assetLabel(verdict.asset)}`, href: assetHref(verdict.asset) }];
 
     if (intent === 'check_asset') {
       const positioningAsk = /\b(who is|positioned|holding|long|short)\b/i.test(q);
@@ -282,7 +304,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
         positioningAsk ? q : `Should I follow the crowd on ${ticker}?`,
         { mode, verdict, overview: {}, traders: [], retrievedAt },
       );
-      return finish(intent, result, { actions, suggestionContext: { asset: ticker } });
+      return finish(intent, result, { actions, suggestionContext: { asset: verdict.asset } });
     }
 
     const layer = verdict.traderLayer;
@@ -303,7 +325,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
       answer: `${verdictClaim} ${receiptsClaim} This is positioning research, not financial advice.`,
       records: [
         cite(assetRecordId(verdict.asset), 'verdict', `${ticker} ${cleanName(v.verdict)}`,
-          `Score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)}`, `#/asset/${ticker}`),
+          `Score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)}`, assetHref(verdict.asset)),
         cite(traderRecordId(layer.trader), 'trader', cleanName(layer.trader.name),
           `${cleanName(layer.assessment.label)}, skill ${numText(layer.assessment.skillScore)}, sample ${numText(layer.assessment.sampleSize)}`,
           `#/trader/${encodeURIComponent(layer.trader.slug || layer.trader.name || '')}`),
@@ -333,7 +355,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
         label: `Open ${cleanName(layer.trader.name)} receipts`,
         href: `#/trader/${encodeURIComponent(layer.trader.slug || layer.trader.name || '')}`,
       }],
-      suggestionContext: { asset: ticker, trader: { name: layer.trader.name } },
+      suggestionContext: { asset: verdict.asset, trader: { name: layer.trader.name } },
     });
   }
 
@@ -377,7 +399,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
       if (retrieved.includes(id)) continue;
       retrieved.push(id);
       records.push(cite(id, 'positioning', `${cleanTicker(row.asset.ticker)} positioning`,
-        `${cleanName(row.direction || 'unclear')}, score ${numText(row.score)}`, `#/asset/${cleanTicker(row.asset.ticker)}`));
+        `${cleanName(row.direction || 'unclear')}, score ${numText(row.score)}`, assetHref(row.asset)));
     }
     parts.push('Crowding alone is not a sell signal. It matters most when smart money and specialists stand opposite.');
     claims.push({
@@ -401,6 +423,13 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
         : 'Reading the strongest ranked arguments across the market.');
     const data = await tools.thesisExplain(asset);
     if (asset) {
+      if (data?.verdict?.ambiguousAsset?.length) {
+        steps[steps.length - 1].status = 'refused';
+        steps[steps.length - 1].detail = 'That ticker matches more than one tracked asset.';
+        return refuse(intent,
+          `${cleanTicker(asset).toUpperCase()} matches more than one tracked asset: ${data.verdict.ambiguousAsset.map(assetLabel).join(' or ')}. Ask with the full name and I will read the exact record.`,
+          {});
+      }
       if (!data?.verdict) {
         steps[steps.length - 1].status = 'refused';
         steps[steps.length - 1].detail = `No records came back for ${cleanTicker(asset).toUpperCase()}.`;
@@ -414,8 +443,8 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
         { mode, verdict: data.verdict, overview: {}, traders: [], retrievedAt },
       );
       return finish(intent, result, {
-        actions: [{ label: `Open ${ticker}`, href: `#/asset/${ticker}` }, { label: 'Open ThesisRadar', href: '#/thesisradar' }],
-        suggestionContext: { asset: ticker },
+        actions: [{ label: `Open ${assetLabel(data.verdict.asset)}`, href: assetHref(data.verdict.asset) }, { label: 'Open ThesisRadar', href: '#/thesisradar' }],
+        suggestionContext: { asset: data.verdict.asset },
       });
     }
     const theses = (data?.theses || []).slice(0, 3);
@@ -575,6 +604,13 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
         ? `Pulling the verdict, positioning and thesis reading on ${cleanTicker(asset).toUpperCase()} into one summary.`
         : `Pulling the receipts on ${cleanName(trader.name)} into one summary.`);
     const data = await tools.reportSummary(asset, trader?.ref || '');
+    if (data?.verdict?.ambiguousAsset?.length) {
+      steps[steps.length - 1].status = 'refused';
+      steps[steps.length - 1].detail = 'That ticker matches more than one tracked asset.';
+      return refuse(intent,
+        `${cleanTicker(asset).toUpperCase()} matches more than one tracked asset: ${data.verdict.ambiguousAsset.map(assetLabel).join(' or ')}. Ask with the full name and I will build the exact report.`,
+        {});
+    }
     const verdict = data?.verdict || null;
     const layer = data?.trader && !data.trader.notFound ? data.trader : null;
     if ((asset && !verdict) || (!asset && !layer)) {
@@ -602,7 +638,7 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
       retrieved.push(assetRecordId(verdict.asset),
         ...(verdict.thesesAgainst || []).map((t) => thesisRecordId(t)));
       records.push(cite(assetRecordId(verdict.asset), 'verdict', `${ticker} ${cleanName(v.verdict)}`,
-        `Score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)}`, `#/asset/${ticker}`));
+        `Score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)}`, assetHref(verdict.asset)));
       const reading = (data.report?.sections || [])
         .find((s) => s.heading === 'Reading')?.lines?.[0];
       if (reading) {
@@ -634,9 +670,9 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
     });
     return finish(intent, result, {
       actions: ticker
-        ? [{ label: `Open the full ${ticker} report`, href: `#/intelligence?q=${encodeURIComponent(ticker)}` }]
+        ? [{ label: `Open the full ${assetLabel(verdict.asset)} report`, href: `#/intelligence?q=${encodeURIComponent(verdict.asset.slug || ticker)}` }]
         : [{ label: 'Open reports', href: '#/reports' }],
-      suggestionContext: { asset: ticker || asset, trader },
+      suggestionContext: { asset: verdict?.asset || asset, trader },
     });
   }
 

@@ -193,11 +193,13 @@ function toast(message) {
 // browsers that block the async clipboard outside secure contexts.
 function cliCommands(examples = null) {
   const commands = [];
-  const ticker = examples?.asset?.ticker;
+  const asset = examples?.asset;
+  const ticker = asset?.ticker;
+  const assetRef = assetRefOf(asset);
   const strong = examples?.strongTrader;
   const ref = strong?.ref || strong?.handle || strong?.slug;
-  if (ticker) commands.push([`triad check ${ticker}`, 'Full verdict with evidence']);
-  if (ticker && ref) commands.push([`triad check ${ticker} --trader ${ref}`, 'Second opinion on a named source']);
+  if (assetRef) commands.push([`triad check ${assetRef}`, `Full verdict on ${assetLabel(asset)}`]);
+  if (assetRef && ref) commands.push([`triad check ${assetRef} --trader ${ref}`, 'Second opinion on a named source']);
   commands.push(['triad crowded', 'Where the crowd is piled in'], ['triad theses', 'Strongest ranked arguments']);
   return commands;
 }
@@ -305,12 +307,23 @@ const plainError = (message) => {
   }
   return text || 'That read could not be completed. Try again.';
 };
+// A ticker is not an identity (BB is BlackBerry stocks and BounceBit
+// crypto). Links and defaults carry the exact slug; labels always
+// show name, ticker and class so the person sees which record it is.
+const assetRefOf = (asset) => asset?.slug || asset?.ticker || '';
+const assetHref = (asset) => `#/asset/${encodeURIComponent(assetRefOf(asset))}`;
+const assetLabel = (asset) => `${asset?.name || asset?.ticker || 'Asset'} (${asset?.ticker || ''}${asset?.assetClass ? `, ${asset.assetClass}` : ''})`;
 async function api(path, options) {
   let res;
   try { res = await fetch(path, options); }
   catch { throw new Error('Could not reach the records. Check your connection and try again.'); }
   const body = await res.json().catch(() => null);
-  if (!res.ok || !body?.success) throw new Error(plainError(body?.error?.message));
+  if (!res.ok || !body?.success) {
+    const err = new Error(plainError(body?.error?.message));
+    err.code = body?.error?.code || null;
+    err.choices = body?.error?.choices || null;
+    throw err;
+  }
   if (body.data?.mode) setMode(body.data.mode, body.data.generatedAt);
   return body.data;
 }
@@ -406,7 +419,7 @@ $('#globalSearch').addEventListener('input', (e) => {
       let idx = 0;
       const link = (href, inner) => `<a id="search-opt-${idx++}" role="option" aria-selected="false" href="${href}">${inner}</a>`;
       if (data.assets.length) parts.push(`<h4>Assets</h4>` + data.assets.map((r) =>
-        link(`#/asset/${esc(r.asset.ticker)}`, `${icon('assets', 'searchresulticon', 16)}<strong>${esc(r.asset.ticker)}</strong> ${esc(r.asset.name)} <span class="muted">${esc(r.verdict)}, score ${r.score}</span>`)).join(''));
+        link(assetHref(r.asset), `${icon('assets', 'searchresulticon', 16)}<strong>${esc(r.asset.ticker)}</strong> ${esc(r.asset.name)} <span class="muted">${esc(r.verdict)}, score ${r.score}</span>`)).join(''));
       if (data.traders.length) parts.push(`<h4>Traders</h4>` + data.traders.map((r) => {
         const m = richMetrics(r);
         return link(esc(traderHref(r) || '#/discover'), `<span class="searchTrader">${traderAvatar(r, 34)}<span class="searchTraderText"><strong>${esc(traderNameOf(r))}</strong><small>${esc([traderMetaText(r, { compactAudience: true }), m.label, m.skillScore !== null ? `skill ${scoreText(m.skillScore)}` : null].filter(Boolean).join(' · '))}</small></span></span>`);
@@ -472,7 +485,7 @@ async function renderPalette(q) {
       const data = await api(`/api/search?q=${encodeURIComponent(q.trim())}`);
       if (seq !== paletteSeq || palette.hidden) return; // newer input owns the list
       const extra = [
-        ...data.assets.map((r) => ({ href: `#/asset/${r.asset.ticker}`, label: `${r.asset.ticker} ${r.asset.name}`, kind: 'Asset', iconName: 'assets' })),
+        ...data.assets.map((r) => ({ href: assetHref(r.asset), label: `${r.asset.ticker} ${r.asset.name}`, kind: 'Asset', iconName: 'assets' })),
         ...data.traders.map((r) => ({ href: traderHref(r) || '#/discover', label: traderNameOf(r), meta: [traderMetaText(r, { compactAudience: true }), richMetrics(r).label].filter(Boolean).join(' · '), kind: 'Trader', trader: r })),
         ...data.theses.map((t) => ({ href: `#/thesis/${t.id}`, label: t.title, kind: 'Thesis', iconName: 'thesisradar' })),
       ];
@@ -627,7 +640,7 @@ const labelPill = (l) => `<span class="pill ${labelClass(l)}">${icon(l === 'Prov
 
 function assetRow(r, note = '') {
   const a = r.asset;
-  return `<a class="row" href="#/asset/${esc(a.ticker)}">
+  return `<a class="row" href="${assetHref(a)}">
     <span class="main"><span class="ticker">${esc(a.ticker)}</span> <span class="muted">${esc(a.name)} · ${esc(a.assetClass || '')}</span>
     <div class="meta">${esc(note || `${r.direction || ''} positioning, net ${r.net ?? 'no data'}, coverage ${r.coverage} of 6`)}</div></span>
     <span class="right">${verdictPill(r.verdict)}<span class="score">${r.score}</span></span></a>`;
@@ -948,7 +961,7 @@ function thesisCard(t, opts = {}) {
     <p class="small">Importance ${t.importance ?? 'no data'} · ${t.backerCount ?? backers.length} backers${options.weight !== null && options.weight !== undefined ? ` · backing weight ${Number(options.weight).toFixed(2)}` : ''}${t.lastSupportAt ? ` · last support ${esc(relTime(t.lastSupportAt))}` : ''}</p>
     ${backers.length ? `<div class="backerBlock"><p class="small muted">Backed by</p><div class="chips backerChips">${backers.map((b) => traderChip(b)).join('')}</div></div>` : ''}
     <p class="small"><strong>Must be true:</strong> ${esc(t.mustBeTrue || 'not stated')}<br><strong>Wrong if:</strong> ${esc(t.wrongIf || 'not stated')}</p>
-    <div class="actions"><a class="btn ghost small" href="#/thesis/${esc(t.id)}"><span>Open thesis</span>${btnIcon('arrowRight')}</a>${t.assetTicker ? `<a class="btn ghost small" href="#/asset/${esc(t.assetTicker)}"><span>Open asset</span>${btnIcon('arrowRight')}</a>` : ''}${watchBtn('thesis', String(t.id), t.title)}</div>
+    <div class="actions"><a class="btn ghost small" href="#/thesis/${esc(t.id)}"><span>Open thesis</span>${btnIcon('arrowRight')}</a>${t.asset ? `<a class="btn ghost small" href="${assetHref(t.asset)}"><span>Open ${esc(assetLabel(t.asset))}</span>${btnIcon('arrowRight')}</a>` : ''}${watchBtn('thesis', String(t.id), t.title)}</div>
   </article>`;
 }
 function positioningBar(p) {
@@ -1022,7 +1035,7 @@ function dnaBlock(layer, compact = false) {
     <p>How this trader actually trades, calculated from tracked public calls. Based on ${dna.basis.retrievedPositions} tracked positions and ${dna.basis.scoredSampleSize ?? 'no'} scored calls.</p></div></div>
     <div class="grid grid3">
       ${metric('Preferred assets', dna.preferredAssets.length
-        ? `<ul class="dnalist">${dna.preferredAssets.map((f) => `<li><a href="#/asset/${esc(f.ticker)}"><strong>${esc(f.ticker)}</strong></a> ${f.sharePercentage === null || f.sharePercentage === undefined ? '' : `${f.sharePercentage}%`}${f.positionsCount ? ` · ${f.positionsCount} positions` : ''}</li>`).join('')}</ul>`
+        ? `<ul class="dnalist">${dna.preferredAssets.map((f) => `<li><a href="#/asset/${esc(f.slug || f.ticker)}"><strong>${esc(f.ticker)}</strong></a>${f.name ? ` <span class="muted">${esc(f.name)}</span>` : ''} ${f.sharePercentage === null || f.sharePercentage === undefined ? '' : `${f.sharePercentage}%`}${f.positionsCount ? ` · ${f.positionsCount} positions` : ''}</li>`).join('')}</ul>`
         : noData, dna.preferredBasis)}
       ${metric('Trading frequency', dna.frequency
         ? `<p class="dnavalue">${dna.frequency.per30Days} <span class="small muted">tracked positions per 30 days</span></p><p class="small">${dna.frequency.retrievedPositions} positions over a ${dna.frequency.spanDays} day observed span, ${esc(humanTime(dna.frequency.firstOpenAt))} to ${esc(humanTime(dna.frequency.lastOpenAt))}.</p>`
@@ -1060,8 +1073,8 @@ function crowdCategoriesBlock(ov) {
     const entries = result.categories[key];
     return `<article class="card productcard"><h3>${title} <span class="pill noedge">${entries.length}</span></h3>
       <p class="small muted">${sub}</p>
-      ${entries.length ? `<div class="rows">${entries.map((e) => `<a class="row" href="#/asset/${esc(e.ticker)}">
-        <span class="main"><span class="ticker">${esc(e.ticker)}</span> <span class="muted">${esc(e.name)}</span>
+      ${entries.length ? `<div class="rows">${entries.map((e) => `<a class="row" href="#/asset/${esc(e.slug || e.ticker)}">
+        <span class="main"><span class="ticker">${esc(e.ticker)}</span> <span class="muted">${esc(e.name)}${e.assetClass ? ` · ${esc(e.assetClass)}` : ''}</span>
         <div class="meta">${e.reasons.map(esc).join(' · ')}</div>
         <div class="meta">Views: ${esc(e.views.join(', '))}</div></span>
         ${e.verdict ? `<span class="right">${verdictPill(e.verdict)}<span class="score">${e.score}</span></span>` : ''}</a>`).join('')}</div>`
@@ -1347,8 +1360,12 @@ const loading = (text = 'Reading Centaur records') => {
   view().innerHTML = `<p class="loading" role="status">${esc(text)}…</p><div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>`;
 };
 const fail = (err) => {
-  view().innerHTML = `<section class="card emptystate emptystate--card">${icon('alert', 'emptyicon', 28)}<h1 style="font-size:32px">That read failed</h1>
+  const choices = err.choices?.length
+    ? `<div class="actions">${err.choices.map((a) => `<a class="btn small" href="${assetHref(a)}"><span>${esc(assetLabel(a))}</span>${btnIcon('arrowRight')}</a>`).join('')}</div>`
+    : '';
+  view().innerHTML = `<section class="card emptystate emptystate--card">${icon('alert', 'emptyicon', 28)}<h1 style="font-size:32px">${err.choices?.length ? 'Which asset do you mean?' : 'That read failed'}</h1>
     <p class="error">${esc(plainError(err.message))}</p>
+    ${choices}
     <p class="muted">Nothing was dressed up as data.</p>
     <div class="actions"><button class="btn small" type="button" id="retryBtn">${btnIcon('refresh')}<span>Try again</span></button>
     <a class="btn ghost small" href="#/overview">${btnIcon('arrowLeft')}<span>Back to dashboard</span></a></div></section>`;
@@ -1372,12 +1389,12 @@ const exampleRef = (example) => example?.ref || traderRefOf(exampleTrader(exampl
 function checkForm(ticker = '', trader = '', examples = null) {
   const chips = [];
   if (examples?.asset?.ticker) {
-    chips.push(`<button class="chip" type="button" data-check="${esc(examples.asset.ticker)}" data-trader="">${esc(examples.asset.ticker)} crowd check</button>`);
+    chips.push(`<button class="chip" type="button" data-check="${esc(assetRefOf(examples.asset))}" data-trader="">${esc(assetLabel(examples.asset))} crowd check</button>`);
     for (const example of [examples.weakTrader, examples.strongTrader]) {
       if (!example) continue;
       const rich = exampleTrader(example);
       const meta = [traderMetaText(rich, { compactAudience: true }), richMetrics(rich).label].filter(Boolean).join(' · ');
-      chips.push(`<button class="chip traderChip checkTraderChip" type="button" data-check="${esc(examples.asset.ticker)}" data-trader="${esc(exampleRef(example))}">${traderAvatar(rich, 30)}<span class="traderChipText"><strong>${esc(examples.asset.ticker)} via ${esc(traderNameOf(rich))}</strong>${meta ? `<small>${esc(meta)}</small>` : ''}</span></button>`);
+      chips.push(`<button class="chip traderChip checkTraderChip" type="button" data-check="${esc(assetRefOf(examples.asset))}" data-trader="${esc(exampleRef(example))}">${traderAvatar(rich, 30)}<span class="traderChipText"><strong>${esc(examples.asset.ticker)} via ${esc(traderNameOf(rich))}</strong>${meta ? `<small>${esc(meta)}</small>` : ''}</span></button>`);
     }
   } // No retrieved examples: no chips. Examples are never hardcoded.
   return `<form class="checkform" id="checkForm">
@@ -1403,9 +1420,12 @@ function bindCheckForm() {
       bindVerdictActions();
       slot.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (e) {
-      slot.innerHTML = '';
       err.textContent = e.message;
       err.hidden = false;
+      slot.innerHTML = e.choices?.length
+        ? `<div class="chips">${e.choices.map((a) => `<button class="chip" type="button" data-check="${esc(assetRefOf(a))}" data-trader="${esc(trader)}">${esc(assetLabel(a))}</button>`).join('')}</div>`
+        : '';
+      slot.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', () => run(b.dataset.check, b.dataset.trader)));
     }
   };
   form.addEventListener('submit', (e) => {
@@ -1608,7 +1628,7 @@ function recentPositionsSection(layer) {
     const ret = firstVal(p.openReturnPercent, p.returnPercent, p.returnPercentage, p.return30d, p.timeBasedPerformances?.['30D']?.returnPercentage);
     const sourceUrl = safeHttps(p.sourceUrl || p.url || p.postUrl);
     return `<tr>
-      <td>${ticker !== 'Asset' ? `<a href="#/asset/${esc(ticker)}"><strong>${esc(ticker)}</strong></a>` : '<strong>Asset</strong>'}${p.asset?.name && p.asset.name !== ticker ? `<div class="small muted">${esc(p.asset.name)}</div>` : ''}</td>
+      <td>${ticker !== 'Asset' ? `<a href="${p.asset ? assetHref(p.asset) : `#/asset/${esc(ticker)}`}"><strong>${esc(ticker)}</strong></a>` : '<strong>Asset</strong>'}${p.asset?.name && p.asset.name !== ticker ? `<div class="small muted">${esc(p.asset.name)}</div>` : ''}</td>
       <td>${direction ? `<span class="pill ${direction === 'long' ? 'follow' : direction === 'short' ? 'fade' : 'noedge'}">${esc(direction)}</span>` : 'no data'}</td>
       <td>${opened ? esc(humanTime(opened) || String(opened).slice(0, 10)) : 'no data'}</td>
       <td>${closed ? esc(humanTime(closed) || String(closed).slice(0, 10)) : 'Open'}</td>
@@ -1632,6 +1652,7 @@ function thesesBackedSection(layer) {
     if (!thesis.title) return '';
     return thesisCard({
       ...thesis,
+      asset: thesis.asset || item.asset || null,
       assetTicker: thesis.assetTicker || thesis.asset?.ticker || item.assetTicker || item.asset?.ticker || null,
       backers: thesis.backers || item.backers || [],
     }, { weight: firstVal(item.weight, thesis.weight) });
@@ -1691,7 +1712,7 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
   const callRows = (calls) => (calls || []).length ? `<div class="tablewrap"><table><thead><tr><th>Asset</th><th>Side</th><th>1 day</th><th>7 day</th><th>30 day</th><th>Opened</th></tr></thead><tbody>
     ${calls.map((c) => {
       const ticker = c.asset?.ticker || c.assetTicker || c.ticker || 'Asset';
-      return `<tr><td><a href="#/asset/${esc(ticker)}">${esc(ticker)}</a></td><td>${esc(c.direction || c.side || '')}</td><td>${pct(c.return1d)}</td><td>${pct(c.return7d)}</td><td class="${c.return30d >= 0 ? 'pos' : 'neg'}">${pct(c.return30d)}</td><td>${esc(String(c.openAt || c.openedAt || '').slice(0, 10))}</td></tr>`;
+      return `<tr><td><a href="${c.asset ? assetHref(c.asset) : `#/asset/${esc(ticker)}`}">${esc(ticker)}</a>${c.asset?.name ? `<div class="small muted">${esc(c.asset.name)}</div>` : ''}</td><td>${esc(c.direction || c.side || '')}</td><td>${pct(c.return1d)}</td><td>${pct(c.return7d)}</td><td class="${c.return30d >= 0 ? 'pos' : 'neg'}">${pct(c.return30d)}</td><td>${esc(String(c.openAt || c.openedAt || '').slice(0, 10))}</td></tr>`;
     }).join('')}
     </tbody></table></div>` : emptyPlain('signalproof', 'No scored calls in the tracked positions.');
   const profileMetric = (label, value, cls = '') => `<div class="traderMetric"><span>${label}</span><strong class="${cls}">${esc(value)}</strong></div>`;
@@ -1911,7 +1932,7 @@ async function viewThesis(id) {
       <p class="small">${layerBadge('calculated')} Importance is a ranking score, not a fact.</p>
       ${t.supportCounts ? `<p class="small">Support: ${t.supportCounts.voices} voices, ${t.supportCounts.tradeEvents} trade events, ${t.supportCounts.tradeViews} trade views.</p>` : ''}
       ${t.debate?.crux ? `<p class="small"><strong>Crux:</strong> ${esc(t.debate.crux)}</p>` : ''}
-      <div class="actions">${data.assetTicker ? `<a class="btn ghost small" href="#/asset/${esc(data.assetTicker)}">Open asset</a>` : ''}${watchBtn('thesis', String(t.id), t.title)}</div></article>
+      <div class="actions">${data.asset ? `<a class="btn ghost small" href="${assetHref(data.asset)}">Open ${esc(assetLabel(data.asset))}</a>` : ''}${watchBtn('thesis', String(t.id), t.title)}</div></article>
     <section class="thesisBackers"><h2>${layerBadge('verified')} Backers</h2>
       <p class="small muted">Showing ${backerReturned} of ${backerTotal} counting backers, strongest weight first.</p>
       <div class="rows traderRows">${backerItems.map((b) => {
@@ -2017,15 +2038,13 @@ function snapshotBanner(meta, status) {
 function replayRows(bundle, key) {
   const viewData = bundle.views?.[key];
   const rows = viewData?.results || viewData?.confluence || [];
-  const tickerOf = (id) => {
-    const a = (bundle.assets || []).find((x) => x.id === id);
-    return a?.ticker || a?.symbol || 'Asset';
-  };
+  const assetOf = (id) => (bundle.assets || []).find((x) => x.id === id) || null;
+  const tickerOf = (id) => assetOf(id)?.ticker || assetOf(id)?.symbol || 'Asset';
   if (!viewData || (!viewData.results && !viewData.confluence)) {
     return '<p class="error">Not captured this time.</p>';
   }
   return `<div class="rows">${rows.slice(0, 12).map((r) => `<div class="row">
-    <span class="main"><a href="#/asset/${esc(tickerOf(r.assetId))}"><span class="ticker">${esc(tickerOf(r.assetId))}</span></a>
+    <span class="main"><a href="#/asset/${esc(assetOf(r.assetId)?.slug || tickerOf(r.assetId))}"><span class="ticker">${esc(tickerOf(r.assetId))}</span></a>${assetOf(r.assetId)?.name ? ` <span class="muted">${esc(assetOf(r.assetId).name)}</span>` : ''}
     <div class="meta">${esc(r.direction || '')} positioning${r.smart && r.crowd ? ` · smart ${esc(r.smart.direction || '')} net ${r.smart.net ?? 'no data'} · crowd ${esc(r.crowd.direction || '')} net ${r.crowd.net ?? 'no data'} · gap ${r.gap ?? 'no data'}` : ''}${r.fadeDirection ? ` · fade ${esc(r.fadeDirection)}` : ''}${Array.isArray(r.specialists) ? ` · ${r.specialists.length} specialists` : ''}</div></span>
     <span class="right"><span class="score">net ${r.net ?? r.netCount ?? r.netNow ?? 'no data'}</span><span class="small muted">${r.traderCount ?? 'no data'} traders${r.delta !== undefined && r.delta !== null ? ` · change ${signed(r.delta)}` : ''}${r.movementPercent !== undefined && r.movementPercent !== null ? ` · movement ${pct(r.movementPercent)}` : ''}</span></span>
   </div>`).join('') || emptyBlock('replay', 'Nothing captured here.')}</div>
@@ -2128,12 +2147,12 @@ async function viewAssets(params) {
   <form class="checkform" id="assetForm"><input id="assetQ" aria-label="Search assets" placeholder="Search assets" value="${esc(q)}"><button class="btn" type="submit">${btnIcon('search')}<span>Search</span></button></form>
   <div class="grid grid2">${data.assets.map((r) => `<article class="card">
     <div class="row" style="border:0;padding:0;background:none">
-      <span class="main"><a href="#/asset/${esc(r.asset.ticker)}"><span class="ticker">${esc(r.asset.ticker)}</span></a>
+      <span class="main"><a href="${assetHref(r.asset)}"><span class="ticker">${esc(r.asset.ticker)}</span></a>
       <div class="meta">${esc(r.asset.name)} · ${esc(r.asset.assetClass || '')}</div></span>
       <span class="right">${verdictPill(r.verdict)}<span class="score">${r.score}</span></span></div>
     ${positioningBar(r.positioning)}
     <p class="small muted">Coverage ${r.coverage} of 6 signals · crowd ${esc(r.crowdDirection || 'unclear')}</p>
-    <div class="actions"><a class="btn ghost small" href="#/asset/${esc(r.asset.ticker)}"><span>Open asset</span>${btnIcon('arrowRight')}</a>${watchBtn('asset', r.asset.ticker, `${r.asset.ticker} ${r.asset.name}`)}</div>
+    <div class="actions"><a class="btn ghost small" href="${assetHref(r.asset)}"><span>Open asset</span>${btnIcon('arrowRight')}</a>${watchBtn('asset', assetRefOf(r.asset), assetLabel(r.asset))}</div>
   </article>`).join('') || emptyBlock('assets', 'No assets matched.')}</div>`;
   $('#assetForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -2149,10 +2168,10 @@ async function viewAsset(ticker, params) {
   // ranked theses for the asset and scoped source evidence. Either
   // read failing degrades to named insufficient states, never filler.
   const [thesisData, evidenceData, snapshotData, compareData] = await Promise.all([
-    api(`/api/theses?asset=${encodeURIComponent(data.asset.ticker)}`).catch(() => null),
-    api(`/api/evidence-explorer?asset=${encodeURIComponent(data.asset.ticker)}`).catch(() => null),
+    api(`/api/theses?asset=${encodeURIComponent(assetRefOf(data.asset))}`).catch(() => null),
+    api(`/api/evidence-explorer?asset=${encodeURIComponent(assetRefOf(data.asset))}`).catch(() => null),
     api('/api/snapshots?limit=100').catch(() => null),
-    api(`/api/snapshots/compare?asset=${encodeURIComponent(data.asset.ticker)}`).catch(() => null),
+    api(`/api/snapshots/compare?asset=${encodeURIComponent(assetRefOf(data.asset))}`).catch(() => null),
   ]);
   const snapStatus = snapshotData?.status || null;
   const snapCompare = compareData?.compare || null;
@@ -2165,7 +2184,7 @@ async function viewAsset(ticker, params) {
   <h1>${esc(data.asset.name)} <span class="accent">${esc(data.asset.ticker)}</span></h1>
   <section class="assetsec"><h2><span class="secno">01</span> Asset overview</h2>
     <p class="muted">One page, three engines. Trader intelligence, positioning, theses, evidence and reading stay in their labelled layers below.</p>
-    ${checkForm(data.asset.ticker, trader)}</section>
+    ${checkForm(data.asset.name, trader)}</section>
   <div class="assetstrip">
     <article><h2><span class="secno">02</span> Trader intelligence</h2><p class="muted small">SignalProof layer inside the verdict. A weak or unproven source caps the score.</p></article>
     <article><h2><span class="secno">03</span> Market positioning</h2><p class="muted small">CrowdShift layer inside the verdict, from the six Position Intelligence views.</p></article>
@@ -2180,17 +2199,17 @@ async function viewAsset(ticker, params) {
       ...item,
       trader: { ...unwrapTrader(item.trader || {}), handle: unwrapTrader(item.trader || {}).handle || item.handle, platform: unwrapTrader(item.trader || {}).platform || item.platform },
     })).join('')}</div>` : emptyPlain('evidence', 'No source posts returned for this asset in this read.')}
-    <div class="actions"><a class="btn ghost small" href="#/evidence?asset=${esc(data.asset.ticker)}"><span>Evidence for ${esc(data.asset.ticker)}</span>${btnIcon('arrowRight')}</a></div></section>
+    <div class="actions"><a class="btn ghost small" href="#/evidence?asset=${esc(assetRefOf(data.asset))}"><span>Evidence for ${esc(data.asset.ticker)}</span>${btnIcon('arrowRight')}</a></div></section>
   <section class="assetsec"><h2><span class="secno">08</span> Historical developments</h2>
     <p class="muted">${layerBadge('verified')} History saves a timed copy of the six positioning views, theses and asset stats. It builds from the first live capture. No history is reconstructed or faked here.</p>
     ${snapStatus ? `<p>${snapStatus.count} captures saved${snapStatus.earliestAt ? ` · earliest ${esc(fmtTime(snapStatus.earliestAt))} · latest ${esc(fmtTime(snapStatus.latestAt))}` : ' · no captures yet'}.</p>
     <p class="small muted">${snapStatus.storage?.durable ? 'History is saved durably.' : 'History is still building.'}</p>`
       : '<p class="muted">Snapshot status unavailable in this read.</p>'}
     ${snapCompare ? compareHtml(snapCompare) : ''}
-    <div class="actions"><a class="btn ghost small" href="#/replay?asset=${esc(data.asset.ticker)}">${btnIcon('replay')}<span>History</span></a><a class="btn ghost small" href="#/intelligence?q=${esc(data.asset.ticker)}"><span>Full intelligence report</span>${btnIcon('arrowRight')}</a></div></section>
+    <div class="actions"><a class="btn ghost small" href="#/replay?asset=${esc(assetRefOf(data.asset))}">${btnIcon('replay')}<span>History</span></a><a class="btn ghost small" href="#/intelligence?q=${esc(assetRefOf(data.asset))}"><span>Full intelligence report</span>${btnIcon('arrowRight')}</a></div></section>
   <section class="assetsec"><h2><span class="secno">09</span> Guardian Agent</h2>
     <p class="muted">${layerBadge('interpretation')} Grounded reading with citations, never presented as fact.</p>
-    <div class="actions"><a class="btn ai small" href="#/ai?q=${encodeURIComponent(`Check ${data.asset.ticker}`)}">${btnIcon('ai')}<span>Ask the Guardian about ${esc(data.asset.ticker)}</span></a></div></section>`;
+    <div class="actions"><a class="btn ai small" href="#/ai?q=${encodeURIComponent(`Check ${data.asset.name}`)}">${btnIcon('ai')}<span>Ask the Guardian about ${esc(data.asset.ticker)}</span></a></div></section>`;
   bindCheckForm();
   bindVerdictActions();
   bindGraph();
@@ -2211,7 +2230,7 @@ function reportHtml(report) {
 
 async function viewIntelligence(params) {
   let q = params.get('q') || '';
-  if (!q) q = (await getOverview().catch(() => null))?.examples?.asset?.ticker || '';
+  if (!q) { const ex = (await getOverview().catch(() => null))?.examples?.asset; q = ex?.slug || ex?.ticker || ''; }
   const trader = params.get('trader') || '';
   loading('Generating intelligence report');
   const data = await api(`/api/intelligence?q=${encodeURIComponent(q)}&trader=${encodeURIComponent(trader)}`);
@@ -2250,7 +2269,7 @@ const guardianMark = (cls = 'guardianFace', size = 64) =>
   `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 56 50H42L32 28 22 50H8Z" fill="var(--ai)"/><circle cx="32" cy="42" r="5" fill="var(--pos)"/><circle cx="25" cy="24" r="3" fill="var(--text)"/><circle cx="39" cy="24" r="3" fill="var(--text)"/></svg>`;
 
 function guardianSuggestionGroups(examples) {
-  const asset = examples?.asset?.ticker || null;
+  const asset = examples?.asset?.name || examples?.asset?.ticker || null;
   const strong = exampleTrader(examples?.strongTrader);
   const weak = exampleTrader(examples?.weakTrader);
   const named = (rich) => {
@@ -2707,7 +2726,7 @@ async function viewAlerts() {
 async function viewReports(params) {
   const type = params.get('type') || 'combined';
   let q = params.get('q') || '';
-  if (!q && type !== 'trader') q = (await getOverview().catch(() => null))?.examples?.asset?.ticker || '';
+  if (!q && type !== 'trader') { const ex = (await getOverview().catch(() => null))?.examples?.asset; q = ex?.slug || ex?.ticker || ''; }
   const trader = params.get('trader') || '';
   loading('Generating report');
   const data = await api(`/api/report?type=${encodeURIComponent(type)}&q=${encodeURIComponent(q)}&trader=${encodeURIComponent(trader)}`);

@@ -331,7 +331,7 @@ export function answerQuestion(question, context = {}) {
     return finish({
       period: 'current positioning snapshot',
       answer: `${claimText}${rows.length > 1 ? ` ${rows.slice(1, 3).map((r) => `${cleanTicker(r.asset.ticker)} gap ${numText(r.gap)}`).join('. ')}.` : ''} Disagreement is where copying the loud side gets dangerous, because stronger records sit opposite.`,
-      records: rows.slice(0, 4).map((r) => cite(ctx, assetRecordId(r.asset), 'positioning', `${cleanTicker(r.asset.ticker)} disagreement`, `Smart ${cleanName(r.smartDirection)}, crowd ${cleanName(r.crowdDirection)}, gap ${numText(r.gap)}`, `#/asset/${cleanTicker(r.asset.ticker)}`)),
+      records: rows.slice(0, 4).map((r) => cite(ctx, assetRecordId(r.asset), 'positioning', `${cleanTicker(r.asset.ticker)} disagreement`, `Smart ${cleanName(r.smartDirection)}, crowd ${cleanName(r.crowdDirection)}, gap ${numText(r.gap)}`, `#/asset/${encodeURIComponent(r.asset.slug || cleanTicker(r.asset.ticker))}`)),
       claims: [
         // The other disagreement rows support the same reading; they
         // are not contradictory evidence.
@@ -347,7 +347,7 @@ export function answerQuestion(question, context = {}) {
     return finish({
       period: 'current positioning snapshot',
       answer: `${claimText} Crowding alone is not a sell signal. It matters when smart money and specialists stand opposite, which the verdict weighs.`,
-      records: rows.slice(0, 4).map((r) => cite(ctx, assetRecordId(r.asset), 'crowd', `${cleanTicker(r.asset.ticker)} crowded ${cleanName(r.direction)}`, `Net ${numText(r.net)}, score ${numText(r.score)}`, `#/asset/${cleanTicker(r.asset.ticker)}`)),
+      records: rows.slice(0, 4).map((r) => cite(ctx, assetRecordId(r.asset), 'crowd', `${cleanTicker(r.asset.ticker)} crowded ${cleanName(r.direction)}`, `Net ${numText(r.net)}, score ${numText(r.score)}`, `#/asset/${encodeURIComponent(r.asset.slug || cleanTicker(r.asset.ticker))}`)),
       claims: [
         { text: claimText, supportingRecordIds: rows.slice(0, 3).map((r) => assetRecordId(r.asset)) },
         { text: 'Crowding alone is not a sell signal.', supportingRecordIds: rows.slice(0, 3).map((r) => assetRecordId(r.asset)), kind: 'interpretation' },
@@ -410,7 +410,7 @@ export function answerQuestion(question, context = {}) {
       return finish({
         period: 'current positioning snapshot',
         answer: `${claimText}${longs ? ` Top long names: ${longs}.` : ''}${shorts ? ` Top short names: ${shorts}.` : ''} Specialist names on this asset: ${(verdict.specialists || []).map((s) => cleanName(s.trader.name)).join(', ') || 'none in the retrieved set'}.`,
-        records: [cite(ctx, assetRecordId(verdict.asset), 'positioning', `${ticker} positioning`, `${numText(p.longCount)} long, ${numText(p.shortCount)} short`, `#/asset/${ticker}`)],
+        records: [cite(ctx, assetRecordId(verdict.asset), 'positioning', `${ticker} positioning`, `${numText(p.longCount)} long, ${numText(p.shortCount)} short`, `#/asset/${encodeURIComponent(verdict.asset.slug || ticker)}`)],
         claims: [
           { text: claimText, supportingRecordIds: [assetRecordId(verdict.asset)] },
           ...(longs || shorts ? [{
@@ -424,7 +424,7 @@ export function answerQuestion(question, context = {}) {
     return finish({
       period: 'current signals snapshot',
       answer: `${claimText} ${verdict.layers?.trade || ''} ${verdict.layers?.thesis || ''} This is positioning research, not financial advice.`.replace(/\s{2,}/g, ' ').trim(),
-      records: [cite(ctx, assetRecordId(verdict.asset), 'verdict', `${ticker} ${cleanName(v.verdict)}`, `Score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)}`, `#/asset/${ticker}`)],
+      records: [cite(ctx, assetRecordId(verdict.asset), 'verdict', `${ticker} ${cleanName(v.verdict)}`, `Score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)}`, `#/asset/${encodeURIComponent(verdict.asset.slug || ticker)}`)],
       claims: [
         {
           text: claimText,

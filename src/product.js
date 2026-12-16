@@ -137,6 +137,7 @@ export function traderDna(input = {}) {
     .filter((f) => f && (f.assetTicker || f.ticker))
     .map((f) => ({
       ticker: f.assetTicker || f.ticker,
+      slug: f.assetSlug || f.slug || null,
       name: f.assetName || f.name || null,
       positionsCount: num(f.positionsCount),
       sharePercentage: num(f.sharePercentage),
@@ -150,9 +151,9 @@ export function traderDna(input = {}) {
     for (const p of positions) {
       const ticker = p.assetTicker || p.asset?.ticker || p.ticker;
       if (!ticker) continue;
-      const row = counts.get(ticker) || { ticker, name: p.assetName || p.asset?.name || null, positionsCount: 0 };
+      const row = counts.get(p.assetId ?? ticker) || { ticker, slug: p.assetSlug || p.asset?.slug || null, name: p.assetName || p.asset?.name || null, positionsCount: 0 };
       row.positionsCount += 1;
-      counts.set(ticker, row);
+      counts.set(p.assetId ?? ticker, row);
     }
     const counted = [...counts.values()].reduce((a, r) => a + r.positionsCount, 0);
     preferredAssets = [...counts.values()]
@@ -375,6 +376,8 @@ export function crowdShiftCategories(overview = {}) {
     if (!byTicker.has(key)) {
       byTicker.set(key, {
         ticker,
+        slug: row.asset?.slug || null,
+        assetClass: row.asset?.assetClass || null,
         assetId: row.asset?.id ?? null,
         name: row.asset?.name || ticker,
         views: [],
@@ -438,6 +441,8 @@ export function crowdShiftCategories(overview = {}) {
       if (entry.reasons[key].length) {
         categories[key].push({
           ticker: entry.ticker,
+          slug: entry.slug,
+          assetClass: entry.assetClass,
           assetId: entry.assetId,
           name: entry.name,
           views: entry.views,
@@ -686,7 +691,7 @@ export function buildIntelligenceGraph(input = {}) {
     edgeKeys.add(key);
     edges.push({ from, to, relation, detail });
   };
-  addNode({ id: `asset:${ticker}`, kind: 'asset', label: ticker, sublabel: asset.name || '', href: `#/asset/${ticker}` });
+  addNode({ id: `asset:${ticker}`, kind: 'asset', label: ticker, sublabel: asset.name || '', href: `#/asset/${encodeURIComponent(asset.slug || ticker)}` });
 
   const traderNode = (trader) => {
     if (!trader || !(trader.name || trader.id)) return null;

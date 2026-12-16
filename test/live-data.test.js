@@ -49,7 +49,7 @@ test('history and intelligence defaults stay in current mode', () => {
   assert.match(server, /const modeFilter = url\.searchParams\.get\('mode'\) \|\| mode\(\);/);
   assert.match(server, /foundBundle\?\.mode === mode\(\)/);
   assert.ok(!server.includes("cappedParam(url, 'q') || 'BTC'"));
-  assert.match(server, /examples\?\.asset\?\.ticker/);
+  assert.match(server, /examples\?\.asset[\s\S]*?slug/); // exact slug identity, ticker alone collides (BB)
 });
 
 test('device alerts are mode tagged and sample alerts never enter live', () => {

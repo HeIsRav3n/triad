@@ -14,7 +14,7 @@ test('cli terminal renders in overview, guardian rail and settings', () => {
   assert.match(app, /cliSection\('settings', ov\?\.examples\)/);
   // Named commands are built from the current retrieved example,
   // never hardcoded tickers or trader handles.
-  assert.match(app, /triad check \$\{ticker\}/);
+  assert.match(app, /triad check \$\{assetRef\}/); // exact slug, ticker alone collides (BB)
   assert.match(app, /--trader \$\{ref\}/);
   assert.ok(app.includes('triad crowded'));
   assert.ok(app.includes('triad theses'));

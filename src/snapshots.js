@@ -79,6 +79,8 @@ const publicAssetMeta = (a) => a && ({
   id: a.id,
   name: a.name || null,
   symbol: a.symbol || null,
+  slug: a.slug || null,
+  assetClass: a.resolvedAssetClass || a.assetClass || null,
   ticker: a.instruments?.find((i) => i.isMain)?.ticker || a.symbol || null,
 });
 
@@ -745,11 +747,23 @@ export function createSnapshotCollector({
 // Extract one asset's positioning from a bundle across all six views,
 // asset stats and theses. Null when the bundle never mentions it.
 export function assetPositionInBundle(bundle, assetQuery) {
-  const query = String(assetQuery || '').trim().toUpperCase();
+  const raw = String(assetQuery || '').trim();
+  const query = raw.toUpperCase();
   if (!query || !bundle) return null;
-  const meta = (bundle.assets || []).find(
-    (a) => String(a.id) === query || (a.ticker || '').toUpperCase() === query || (a.symbol || '').toUpperCase() === query,
-  );
+  const assets = bundle.assets || [];
+  // Exact identity first: id, slug or full name. A bare ticker that
+  // matches two assets in the bundle (BB stocks and crypto) is
+  // ambiguous and returns null rather than mixing markets.
+  let meta = assets.find((a) => String(a.id) === query
+    || (a.slug || '').toLowerCase() === raw.toLowerCase()
+    || (a.name || '').toLowerCase() === raw.toLowerCase()) || null;
+  if (!meta) {
+    const byTicker = [...new Map(assets.filter((a) =>
+      (a.ticker || '').toUpperCase() === query || (a.symbol || '').toUpperCase() === query,
+    ).map((a) => [a.id, a])).values()];
+    if (byTicker.length > 1) return null;
+    meta = byTicker[0] || null;
+  }
   const assetId = meta?.id ?? (/^\d+$/.test(query) ? Number(query) : null);
   if (assetId === null) return null;
   const views = {};
@@ -785,6 +799,8 @@ export function assetPositionInBundle(bundle, assetQuery) {
   return {
     assetId,
     ticker: meta?.ticker || meta?.symbol || query,
+    slug: meta?.slug || null,
+    assetClass: meta?.assetClass || null,
     name: meta?.name || null,
     views,
     marketPositioning: stats?.summary?.marketPositioning || null,

@@ -161,7 +161,7 @@ test('check asset runs positioning and thesis tools with cited claims', async ()
   assert.ok(out.steps.every((s) => s.status === 'done'));
   assert.ok(out.records.length >= 1);
   assert.ok(out.claims.every((c) => c.validationStatus !== 'insufficient'));
-  assert.ok(out.suggestedPrompts.includes('Watch BTC'));
+  assert.ok(out.suggestedPrompts.includes('Watch Bitcoin')); // full name, ticker alone can collide
   assert.deepEqual(calls, ['checkAsset']); // no trader directory read needed
 });
 
@@ -366,7 +366,7 @@ test('agent endpoint runs intents end to end in sample mode', async () => {
 
   const watch = await askAgent('Watch NVDA');
   assert.equal(watch.body.data.clientAction.kind, 'asset');
-  assert.equal(watch.body.data.clientAction.key, 'NVDA');
+  assert.equal(watch.body.data.clientAction.key, 'nvidia'); // exact slug identity, not ticker
 
   const refusal = await askAgent('What is the weather in Lagos?');
   assert.equal(refusal.body.data.grounded, false);

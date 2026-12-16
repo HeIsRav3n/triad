@@ -334,33 +334,49 @@ export async function getSignals() {
   return signals;
 }
 
-export async function resolveAsset(query) {
+// Asset identity: a ticker is not an identity. BB is BlackBerry
+// Limited (stocks) and BounceBit (crypto) at once, so resolution
+// prefers exact slug or exact name, and a bare ticker matching more
+// than one tracked asset is ambiguous, never silently first-match.
+// Derived defaults must carry slug/id, not ticker.
+export function pickAssetMatch(results, query) {
   const q = String(query || '').trim();
-  if (!q) return null;
-  if (mode() === 'sample') {
-    const upper = q.toUpperCase();
-    return (
-      SAMPLE_ASSETS.find((a) => a.symbol === upper) ||
-      SAMPLE_ASSETS.find((a) => a.instruments.some((i) => i.ticker === upper)) ||
-      SAMPLE_ASSETS.find((a) => a.name.toLowerCase().includes(q.toLowerCase()) || a.slug === q.toLowerCase()) ||
-      null
-    );
-  }
-  const data = await liveGet(`/assets?search=${encodeURIComponent(q)}&limit=10`);
-  const results = data?.results || [];
-  if (!results.length) return null;
   const upper = q.toUpperCase();
   const lower = q.toLowerCase();
-  // Exact identity only, or a single unambiguous hit. Returning the
-  // first fuzzy search result would present a verdict for a different
-  // asset than the one asked about.
-  return (
-    results.find((a) => (a.symbol || '').toUpperCase() === upper) ||
-    results.find((a) => (a.instruments || []).some((i) => (i.ticker || '').toUpperCase() === upper)) ||
-    results.find((a) => (a.slug || '').toLowerCase() === lower) ||
-    results.find((a) => (a.name || '').toLowerCase() === lower) ||
-    (results.length === 1 ? results[0] : null)
-  );
+  const rows = results || [];
+  const bySlug = rows.find((a) => (a.slug || '').toLowerCase() === lower);
+  if (bySlug) return { asset: bySlug, ambiguous: [] };
+  const byName = rows.filter((a) => (a.name || '').toLowerCase() === lower);
+  if (byName.length === 1) return { asset: byName[0], ambiguous: [] };
+  if (byName.length > 1) return { asset: null, ambiguous: byName };
+  const byTicker = [...new Map(rows.filter((a) =>
+    (a.symbol || '').toUpperCase() === upper
+    || (a.instruments || []).some((i) => (i.ticker || '').toUpperCase() === upper),
+  ).map((a) => [a.id, a])).values()];
+  if (byTicker.length === 1) return { asset: byTicker[0], ambiguous: [] };
+  if (byTicker.length > 1) return { asset: null, ambiguous: byTicker };
+  return { asset: rows.length === 1 ? rows[0] : null, ambiguous: [] };
+}
+
+export async function resolveAssetDetailed(query) {
+  // Exact identity object: { id } or { slug } from a retrieved record.
+  if (query && typeof query === 'object') {
+    if (Number.isInteger(query.id)) {
+      const asset = (await getAssetsByIds([query.id])).get(query.id) || null;
+      return { asset, ambiguous: [] };
+    }
+    if (query.slug) return resolveAssetDetailed(String(query.slug));
+    return { asset: null, ambiguous: [] };
+  }
+  const q = String(query || '').trim();
+  if (!q) return { asset: null, ambiguous: [] };
+  if (mode() === 'sample') return pickAssetMatch(SAMPLE_ASSETS, q);
+  const data = await liveGet(`/assets?search=${encodeURIComponent(q)}&limit=10`);
+  return pickAssetMatch(data?.results || [], q);
+}
+
+export async function resolveAsset(query) {
+  return (await resolveAssetDetailed(query)).asset;
 }
 
 export async function getAssetsByIds(ids) {
