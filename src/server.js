@@ -1306,7 +1306,7 @@ async function searchPayload(query) {
 
 async function aiPayload(question) {
   const parsed = parseIntent(question);
-  const overview = await overviewPayload();
+  const overview = await overviewPayloadCached();
   let verdict = null;
   if (parsed.asset) verdict = await verdictPayload(parsed.asset, '');
   let compare = [];
@@ -1345,7 +1345,7 @@ async function agentPayload(question) {
     checkAsset: (asset, traderRef) => verdictPayload(asset, traderRef || ''),
     traderReceipts: (ref) => traderLayerPayload(ref),
     compareTraders: async (refs) => (await comparePayload(refs)).traders,
-    crowdedTrending: () => overviewPayload(),
+    crowdedTrending: () => overviewPayloadCached(),
     thesisExplain: async (asset) => (asset
       ? { verdict: await verdictPayload(asset, '') }
       : { theses: (await thesisRows()) || [] }),
@@ -1885,7 +1885,7 @@ export function createAppServer(options = {}) {
             recordAudit({ action: 'admin.status', actor: 'anonymous', outcome: 'denied' });
             return sendJson(res, 401, { success: false, error: { code: 'ADMIN_UNAUTHORIZED', message: 'Admin status requires the operator token. Set TRIAD_ADMIN_TOKEN on the server and send it in the operator token header.' } });
           }
-          const ov = await overviewPayload();
+          const ov = await overviewPayloadCached();
           const quality = {
             theses: checkDataQuality(ov.thesisDevelopments || [], { requiredFields: ['id', 'title'], idField: 'id' }),
             traders: checkDataQuality((ov.topTraders || []).map((t) => ({ id: t.trader?.id, name: t.trader?.name })), { requiredFields: ['id', 'name'], idField: 'id' }),
@@ -1933,7 +1933,7 @@ export function createAppServer(options = {}) {
           return sendJson(res, 200, { success: true, data: await overviewPayloadCached() });
         }
         if (path === '/api/crowdshift') {
-          const ov = await overviewPayload();
+          const ov = await overviewPayloadCached();
           return sendJson(res, 200, { success: true, data: ov });
         }
         if (path === '/api/assets') {
@@ -2006,7 +2006,7 @@ export function createAppServer(options = {}) {
             return sendJson(res, 400, { success: false, error: { code: 'BAD_TYPE', message: 'Report type must be combined, asset, positioning, thesis or trader.' } });
           }
           let q = cappedParam(url, 'q');
-          if (!q && type !== 'trader') { const ex = (await overviewPayload()).examples?.asset; q = ex?.slug || ex?.ticker || ''; }
+          if (!q && type !== 'trader') { const ex = (await overviewPayloadCached()).examples?.asset; q = ex?.slug || ex?.ticker || ''; }
           if (!q && type !== 'trader') return sendJson(res, 503, { success: false, error: { code: 'DATA_UNAVAILABLE', message: 'No retrieved asset is available for a default report right now. Pass a ticker.' } });
           const traderQuery = cappedParam(url, 'trader');
           const verdict = type === 'trader' ? null : await verdictPayload(q, traderQuery);
@@ -2118,7 +2118,7 @@ export function createAppServer(options = {}) {
         const out = await handleMcpBody(body, {
           checkAsset: (asset, trader) => verdictPayload(asset, trader || ''),
           traderReceipts: (ref) => traderLayerPayload(ref),
-          overview: () => overviewPayload(),
+          overview: () => overviewPayloadCached(),
           ask: (q) => aiPayload(q),
         });
         if (out === null) { res.writeHead(202, mcpCors); return res.end(); }
@@ -2170,6 +2170,20 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const status = await defaultSnapshotCollector.ensureLoaded();
     console.log(`[snapshots] ${status.count} bundle(s) indexed, storage=${status.storage.kind} durable=${status.storage.durable}`);
     if (status.storage.warning) console.log(`[snapshots] ${status.storage.warning}`);
+    // Warm the overview memo at boot and keep it inside its five minute
+    // stale window, so the first visitor after a deploy or a free-tier
+    // wake never pays the full upstream fan out (about ten seconds live).
+    const warm = () => overviewPayloadCached().then(
+      async (ov) => {
+        // Pre-read the example chip assets so a first tap answers from cache.
+        const refs = [...new Set(Object.values(ov?.examples || {}).map((e) => e?.slug || e?.ticker).filter(Boolean))].slice(0, 4);
+        await Promise.allSettled(refs.map((r) => verdictPayload(r, '')));
+        console.log(`[warm] overview ready, examples ${refs.join(', ') || 'none'}`);
+      },
+      (err) => console.log(`[warm] overview failed: ${err?.code || err?.message || 'error'}`),
+    );
+    warm();
+    setInterval(warm, 240_000).unref();
     const scheduler = defaultSnapshotScheduler.start();
     console.log(`[snapshots] scheduler enabled=${scheduler.enabled} liveOnly=true intervalMs=${scheduler.intervalMs} next=${scheduler.nextCaptureAt || 'none'}`);
   });
