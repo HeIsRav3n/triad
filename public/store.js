@@ -8,7 +8,7 @@ export const emptyState = () => ({
   alertPrefs: { crowded: true, disagreement: true, verdict: true, thesis: true },
   savedResearch: [],
   alertRules: [],
-  settings: { pollSeconds: 120 },
+  settings: { pollSeconds: 120, browserNotifications: false },
 });
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -334,6 +334,81 @@ export function sanitizeState(raw) {
     },
     savedResearch,
     alertRules,
-    settings: { pollSeconds: Number.isFinite(poll) ? Math.min(3600, Math.max(30, Math.round(poll))) : 120 },
+    settings: {
+      pollSeconds: Number.isFinite(poll) ? Math.min(3600, Math.max(30, Math.round(poll))) : 120,
+      browserNotifications: raw.settings?.browserNotifications === true,
+    },
+  };
+}
+
+// Workspace export and import: the honest sync alternative while
+// account sync is not live. One JSON file carries watchlists, alert
+// history and rules, saved research and preferences. Import runs the
+// same sanitizer as device storage, so a damaged or hostile file can
+// only ever produce a clean state, never broken shapes or links.
+export const WORKSPACE_EXPORT_KIND = 'triad-workspace';
+export const WORKSPACE_EXPORT_VERSION = 1;
+const cleanPreferences = (prefs) => ({
+  theme: ['dark', 'light'].includes(prefs?.theme) ? prefs.theme : null,
+  motion: ['on', 'off'].includes(prefs?.motion) ? prefs.motion : null,
+  howHidden: typeof prefs?.howHidden === 'boolean' ? prefs.howHidden : null,
+});
+export function exportWorkspace(state, preferences = {}, now = new Date().toISOString()) {
+  const clean = sanitizeState(state);
+  return {
+    kind: WORKSPACE_EXPORT_KIND,
+    version: WORKSPACE_EXPORT_VERSION,
+    exportedAt: now,
+    note: 'TRIAD workspace export. Watchlists, alerts, saved research and preferences from one device. Import it in Settings on another device.',
+    state: clean,
+    preferences: cleanPreferences(preferences),
+    counts: {
+      watchlists: clean.watchlists.length,
+      watchedItems: clean.watchlists.reduce((n, w) => n + w.items.length, 0),
+      alerts: clean.alerts.length,
+      alertRules: clean.alertRules.length,
+      savedResearch: clean.savedResearch.length,
+    },
+  };
+}
+export function exportAlertRules(state, now = new Date().toISOString()) {
+  const clean = sanitizeState(state);
+  return {
+    kind: 'triad-alert-rules',
+    version: WORKSPACE_EXPORT_VERSION,
+    exportedAt: now,
+    note: 'TRIAD crowded threshold alert rules. Counts are tracked traders, not capital.',
+    alertPrefs: clean.alertPrefs,
+    alertRules: clean.alertRules,
+  };
+}
+// Accepts the export envelope or a bare state object. Returns null
+// for anything that is not recognisably a TRIAD workspace, so the UI
+// can refuse plainly instead of wiping the device with junk.
+export function importWorkspace(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  let payload = raw;
+  let preferences = {};
+  if (raw.kind !== undefined || raw.state !== undefined) {
+    if (raw.kind !== WORKSPACE_EXPORT_KIND) return null;
+    if (Number(raw.version) > WORKSPACE_EXPORT_VERSION) return null;
+    if (!raw.state || typeof raw.state !== 'object') return null;
+    payload = raw.state;
+    preferences = cleanPreferences(raw.preferences);
+  }
+  const recognisable = ['watchlists', 'alerts', 'alertRules', 'savedResearch', 'alertPrefs', 'settings']
+    .some((key) => payload[key] !== undefined);
+  if (!recognisable) return null;
+  const state = sanitizeState(payload);
+  return {
+    state,
+    preferences,
+    counts: {
+      watchlists: state.watchlists.length,
+      watchedItems: state.watchlists.reduce((n, w) => n + w.items.length, 0),
+      alerts: state.alerts.length,
+      alertRules: state.alertRules.length,
+      savedResearch: state.savedResearch.length,
+    },
   };
 }

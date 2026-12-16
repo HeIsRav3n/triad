@@ -1,5 +1,5 @@
-import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule } from './store.js?v=20261216g';
-import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216g';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216h';
+import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216h';
 
 const $ = (s) => document.querySelector(s);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -155,7 +155,7 @@ const btnIcon = (name) => icon(name, 'btnicon', 16);
 // versioned SVGs, decorative because the section title carries meaning.
 const SECTION_ICONS = new Set(['signalproof', 'crowdshift', 'thesisradar', 'guardian', 'intelligence', 'evidence', 'discover', 'watchlist', 'reports', 'cli']);
 const sectionIcon = (name, size = 44) => SECTION_ICONS.has(name)
-  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216g" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
+  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216h" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
   : icon(name, 'sectionIconFallback', size);
 const ROUTE_SECTION_ICON = { discover: 'discover', opportunities: 'discover', signalproof: 'signalproof', crowdshift: 'crowdshift', thesisradar: 'thesisradar', intelligence: 'intelligence', ai: 'guardian', evidence: 'evidence', reports: 'reports', watchlists: 'watchlist', saved: 'reports' };
 const navIcon = (route) => ROUTE_SECTION_ICON[route] ? sectionIcon(ROUTE_SECTION_ICON[route], 24) : icon(route);
@@ -443,12 +443,41 @@ function setMode(m, generatedAt = null, freshness = null) {
   paintModePill();
 }
 setInterval(paintModePill, 30000);
+let lastAlertCheckAt = null;
+function downloadJson(filename, payload) {
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+// Browser notifications only while TRIAD is open, only after the
+// person turns them on and the browser grants permission. No push
+// service, no background delivery is claimed.
+function notifyNewAlerts(previousIds) {
+  if (!state.settings?.browserNotifications) return;
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const fresh = state.alerts.filter((a) => !previousIds.has(a.id) && !a.read);
+  for (const alert of fresh.slice(0, 3)) {
+    try {
+      const note = new Notification(alert.title, { body: alert.detail, tag: alert.id });
+      note.onclick = () => { window.focus(); location.hash = alert.href || '#/alerts'; note.close(); };
+    } catch { /* notification blocked by the browser: history still stands */ }
+  }
+}
 async function getOverview(force = false) {
   const stale = overviewCache?.generatedAt && Date.now() - new Date(overviewCache.generatedAt).getTime() > 60000;
   if (!overviewCache || force || stale) {
+    const previousIds = new Set(state.alerts.map((a) => a.id));
     overviewCache = await api('/api/overview');
     state = deriveAlerts(state, overviewCache);
+    lastAlertCheckAt = new Date().toISOString();
     saveState();
+    notifyNewAlerts(previousIds);
   }
   return overviewCache;
 }
@@ -2118,6 +2147,27 @@ function traderEvidenceSection(layer) {
   </section>`;
 }
 
+// Related Calculated alternatives: measures worked out from records
+// already retrieved, each with basis, sample and period. They sit
+// beside Unavailable metrics and never borrow their names.
+function alternativesBlock(alt) {
+  if (!alt?.metrics?.length) return '';
+  const valueOf = (m) => {
+    if (m.display) return m.display;
+    if (m.value === null || m.value === undefined) return 'Not enough retrieved data';
+    return `${minusText(m.value)} ${m.unit || ''}`.trim();
+  };
+  return `<div class="metricCoverage alternativesBlock" aria-label="${esc(alt.title || 'Related measures')}">
+    <h3>${layerBadge('calculated')} ${esc(alt.title || 'Related measures')}</h3>
+    <p class="small muted">${esc(alt.disclaimer || '')}</p>
+    <div class="coverageGrid">${alt.metrics.map((m) => `
+      <div class="coverageItem altItem"><span>${esc(m.label)}</span><strong>${esc(valueOf(m))}</strong>
+      <p class="small muted">${esc(m.basis || '')}</p>
+      <p class="small muted">Sample: ${esc(m.sample || 'retrieved records')}.</p></div>`).join('')}</div>
+    <p class="small muted">Period: ${esc(alt.period || 'current read')}.</p>
+  </div>`;
+}
+
 // SignalProof metric coverage: name what the record carries and
 // what it does not. Profit factor, drawdown, holding period and
 // total return are unavailable in the retrieved record shape, so
@@ -2186,6 +2236,7 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
     </div>
     <p class="small muted">${esc(layer.recordMethodology || 'Trade views carry no performance. Only positions enter scored calls.')}</p>` : ''}
     ${metricCoverageBlock(layer, m)}
+    ${alternativesBlock(layer.alternatives)}
     <div class="profileLayerRow">${layerBadge('calculated')}<p>Skill score <strong>${scoreText(m.skillScore)}</strong><span aria-hidden="true">·</span>Confidence <strong>${confidenceText(m.confidence)}</strong>${m.label ? `<span aria-hidden="true">·</span>Label <strong>${esc(m.label)}</strong>` : ''}<span aria-hidden="true">·</span><a href="#/settings">Formula in Settings</a></p></div>
     ${layer.ranking?.basis ? `<p class="small muted">Ranking basis: ${esc(layer.ranking.basis)}.</p>` : ''}
     ${reasons.length ? `<p>${reasons.map(esc).join('. ')}.</p>` : ''}
@@ -2307,9 +2358,33 @@ async function viewCompare(params) {
   }));
 }
 
+function crowdingChangeBlock(trends) {
+  const change = trends?.crowdingChange;
+  if (!change) return '';
+  if (!change.sufficient) {
+    return `<article class="card denominatorNote"><h2>${layerBadge('calculated')} Crowding change from captured history</h2>
+      <p>${esc(change.note)}</p>
+      <p class="small muted">Captures save every 15 minutes in live mode, so this fills in from real history only.</p></article>`;
+  }
+  return `<article class="card denominatorNote"><h2>${layerBadge('calculated')} Crowding change from captured history</h2>
+    <p>${esc(change.note)}</p>
+    <div class="coverageGrid">
+      <div class="coverageItem"><span>Total crowded net</span><strong>${numFmt(change.earliest.totalAbsNet)} to ${numFmt(change.latest.totalAbsNet)} (${signed(change.changes.totalAbsNetChange)})</strong></div>
+      <div class="coverageItem"><span>Crowded rows</span><strong>${numFmt(change.earliest.rows)} to ${numFmt(change.latest.rows)} (${signed(change.changes.rowsChange)})</strong></div>
+      <div class="coverageItem"><span>Long crowded rows</span><strong>${numFmt(change.earliest.longRows)} to ${numFmt(change.latest.longRows)}</strong></div>
+      <div class="coverageItem"><span>Short crowded rows</span><strong>${numFmt(change.earliest.shortRows)} to ${numFmt(change.latest.shortRows)}</strong></div>
+    </div>
+    ${change.movers?.length ? `<p class="small">Biggest net moves: ${change.movers.map((m) => `${esc(m.ticker || m.name || 'Asset')} ${signed(m.netEarliest)} to ${signed(m.netLatest)}`).join(' · ')}.</p>` : ''}
+    <p class="small muted">Sample: ${change.bundlesWithCrowd} captured bundles since ${esc(humanTime(change.since) || 'first capture')}. Trader counts, not capital.</p>
+  </article>`;
+}
+
 async function viewCrowdShift() {
   loading('Reading positioning intelligence');
-  const ov = await getOverview();
+  const [ov, trends] = await Promise.all([
+    getOverview(),
+    api('/api/history-trends').catch(() => null),
+  ]);
   const views = Object.fromEntries((ov.positionViews || []).map((v) => [v.key, v]));
   const calcLine = (key) => {
     const v = views[key];
@@ -2328,6 +2403,8 @@ async function viewCrowdShift() {
     <p class="small muted">Supported periods: Trending and Early Opportunities measure seven day change. Crowd Fade, Smart Money vs Crowd, Specialist Ideas and Leaders' Book are current positioning snapshots at their calculation time, shown on each view. No other period is calculated or implied.</p>
   </article>
   <p class="small muted">Open an asset for the full second opinion.</p>
+  ${alternativesBlock(ov.positioningAlternatives)}
+  ${crowdingChangeBlock(trends)}
   ${crowdCategoriesBlock(ov)}
   ${block('Trending', 'Net trader change over seven days.', ov.trending, (r) => `${r.direction}, net change ${signed(r.delta)}, net now ${r.net ?? 'no data'}`, 'trending')}
   ${block('Specialist Ideas', 'Assets where proven specialists on that exact asset agree.', ov.specialists, (r) => `${r.direction}, ${r.specialistCount} specialists`, 'specialists')}
@@ -2338,11 +2415,42 @@ async function viewCrowdShift() {
   ${sourceLine(ov.generatedAt)}`;
 }
 
+function thesisTrendBlock(trends, single = false) {
+  const trend = trends?.thesisTrend;
+  if (!trend) return '';
+  if (!trend.sufficient) {
+    return `<article class="card denominatorNote"><h2>${layerBadge('calculated')} Thesis trend from captured history</h2>
+      <p>${esc(trend.note)}</p>
+      <p class="small muted">No trend is guessed from one read. Captures save every 15 minutes in live mode.</p></article>`;
+  }
+  const agg = trend.aggregate;
+  const own = trend.thesis;
+  return `<article class="card denominatorNote"><h2>${layerBadge('calculated')} Thesis trend from captured history</h2>
+    <p>${esc(trend.note)}</p>
+    ${single && own ? `<div class="coverageGrid">
+      <div class="coverageItem"><span>Appearances</span><strong>${numFmt(own.appearances)} of ${numFmt(trend.bundlesWithTheses)} bundles (${pct(own.appearanceSharePercent)})</strong></div>
+      <div class="coverageItem"><span>Backers, first to latest seen</span><strong>${own.backersEarliest ?? 'no data'} to ${own.backersLatest ?? 'no data'} (${signed(own.backerChange)})</strong></div>
+      <div class="coverageItem"><span>First seen in captures</span><strong>${esc(humanTime(own.firstSeenAt) || 'date unavailable')}</strong></div>
+      <div class="coverageItem"><span>Last seen in captures</span><strong>${esc(humanTime(own.lastSeenAt) || 'date unavailable')}</strong></div>
+    </div>` : single ? '<p class="small muted">This thesis has not appeared in captured bundles yet, so no trend is claimed for it.</p>' : `<div class="coverageGrid">
+      <div class="coverageItem"><span>Captured theses</span><strong>${numFmt(agg.earliest.count)} to ${numFmt(agg.latest.count)} (${signed(agg.countChange)})</strong></div>
+      <div class="coverageItem"><span>Total backers</span><strong>${numFmt(agg.earliest.backers)} to ${numFmt(agg.latest.backers)} (${signed(agg.backerChange)})</strong></div>
+      <div class="coverageItem"><span>Direction balance</span><strong>${pct(agg.earliest.directionBalance)} to ${pct(agg.latest.directionBalance)} (${signed(agg.directionBalanceChange)} points)</strong></div>
+      <div class="coverageItem"><span>Bundles with theses</span><strong>${numFmt(trend.bundlesWithTheses)} since ${esc(humanTime(trend.since) || 'first capture')}</strong></div>
+    </div>
+    ${trend.movers?.length ? `<p class="small">Biggest backer moves: ${trend.movers.map((m) => `${esc(m.title || 'Thesis')} ${signed(m.backerChange)} backers across ${m.appearances} appearances`).join(' · ')}.</p>` : ''}`}
+    <p class="small muted">${esc(agg.basis)}</p>
+  </article>`;
+}
+
 async function viewThesisRadar(params) {
   loading('Reading ranked theses');
   const side = params.get('side') || '';
   const q = params.get('q') || '';
-  const data = await api(`/api/theses?side=${encodeURIComponent(side)}&q=${encodeURIComponent(q)}`);
+  const [data, trends] = await Promise.all([
+    api(`/api/theses?side=${encodeURIComponent(side)}&q=${encodeURIComponent(q)}`),
+    api('/api/history-trends').catch(() => null),
+  ]);
   const bull = data.theses.filter((t) => t.side === 'long');
   const bear = data.theses.filter((t) => t.side === 'short');
   view().innerHTML = `
@@ -2352,6 +2460,7 @@ async function viewThesisRadar(params) {
     <p>Importance is a Centaur ranking score and backer count is popularity. Neither is correctness, and neither is a probability that the thesis pays. A crowded thesis can be wrong together. Judge each argument by its must be true line, its wrong if line, and the receipts of the traders backing it.</p>
     <p class="small muted">Lifecycle: a thesis is voiced, gathers backers and support, is challenged by opposing theses, and can merge into a surviving thesis or close. The detail page shows the current status, generation and support recency from the record.</p>
   </article>
+  ${thesisTrendBlock(trends)}
   <form class="checkform" id="thesisForm">
     <input id="thesisQ" aria-label="Search thesis text" placeholder="Search thesis text" value="${esc(q)}">
     <select id="thesisSide" aria-label="Thesis side">
@@ -2374,6 +2483,7 @@ async function viewThesis(id) {
   loading('Reading thesis detail');
   const data = await api(`/api/thesis?id=${encodeURIComponent(id)}`);
   const t = data.thesis;
+  const trends = await api(`/api/history-trends?thesisId=${encodeURIComponent(t.id ?? id)}`).catch(() => null);
   const backerItems = Array.isArray(data.backers) ? data.backers : (data.backers?.items || t.backers || []);
   const backerTotal = Array.isArray(data.backers) ? data.backers.length : (data.backers?.total ?? t.backerCount ?? backerItems.length);
   const backerReturned = Array.isArray(data.backers) ? data.backers.length : (data.backers?.returned ?? backerItems.length);
@@ -2413,6 +2523,7 @@ async function viewThesis(id) {
         return traderCard(rich, { weight: b.weight, note: note || null });
       }).join('') || emptyPlain('users', 'No backers returned.')}</div></section>
   </div>
+  ${thesisTrendBlock(trends, true)}
   ${thesisMonitorBlock(data)}
   ${data.contextNote ? `<section class="section"><article class="card"><h2>${layerBadge('interpretation')} Context check</h2>
     <p>${esc(data.contextNote.text)}</p>
@@ -2769,7 +2880,7 @@ async function viewIntelligence(params) {
 // card: an A frame, two eyes, one watchful core. One mark everywhere,
 // recoloured by theme tokens only.
 const guardianMark = (cls = 'guardianFace', size = 64) =>
-  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216g" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
+  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216h" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
 
 function guardianSuggestionGroups(examples) {
   const asset = examples?.asset?.name || examples?.asset?.ticker || null;
@@ -3312,7 +3423,11 @@ async function viewAlerts() {
       <p class="dnavalue">Polling on refresh</p>
       <p class="small muted">Alerts check your watched assets when you open or refresh this page, and on the refresh timer in Settings while this tab is visible.</p>
       <div class="actions"><button class="btn small" type="button" id="radarCheck">${btnIcon('refresh')}<span>Check now</span></button></div>
-      <p class="small muted" id="radarStatus">${ov ? `Updated ${relTime(ov.generatedAt)} · ${mode === 'live' ? 'live data' : mode === 'sample' ? 'sample data' : 'data status loading'}.` : 'Snapshot read failed. History below is the last derived state on this device.'}</p></article>
+      <p class="small muted" id="radarStatus">${ov ? `Updated ${relTime(ov.generatedAt)} · ${mode === 'live' ? 'live data' : mode === 'sample' ? 'sample data' : 'data status loading'}.` : 'Snapshot read failed. History below is the last derived state on this device.'}</p>
+      <p class="small">Polling status: checks every ${state.settings.pollSeconds} seconds while this tab is visible${lastAlertCheckAt ? `, last check ${relTime(lastAlertCheckAt)}` : ''}${pollDueAt ? `, next check about ${relTime(new Date(pollDueAt).toISOString()).replace(' ago', '') === 'just now' ? 'now' : `in ${Math.max(1, Math.round((pollDueAt - Date.now()) / 1000))} seconds`}` : ''}. Hidden tabs pause.</p>
+      <p class="small muted">Browser notifications: ${!('Notification' in window) ? 'not supported in this browser.' : Notification.permission === 'granted' ? (state.settings.browserNotifications ? 'on while TRIAD is open.' : 'permission granted, currently off.') : Notification.permission === 'denied' ? 'blocked in browser settings.' : 'not asked yet.'} They only fire while TRIAD is open. No push delivery is claimed.</p>
+      <div class="actions"><button class="btn ghost small" type="button" id="notifyToggle" ${!('Notification' in window) || Notification.permission === 'denied' ? 'disabled' : ''}>${btnIcon('alerts')}<span>${state.settings.browserNotifications && Notification.permission === 'granted' ? 'Turn notifications off' : 'Turn notifications on'}</span></button>
+      <button class="btn ghost small" type="button" id="exportRules">${btnIcon('copy')}<span>Export alert rules</span></button></div></article>
     <article class="card productcard"><h3>${layerBadge('verified')} Live updates</h3>
       <p class="dnavalue">${hooks?.configured ? 'Connected' : 'Checked on refresh'}</p>
       <p class="small muted">${hooks?.configured
@@ -3387,6 +3502,25 @@ async function viewAlerts() {
     if (fresh) { state = deriveAlerts(state, fresh); saveState(); }
     toast(fresh ? 'Radar checked against fresh records.' : 'Radar check failed. History unchanged.');
     render({ preserveScroll: true });
+  });
+  $('#exportRules')?.addEventListener('click', () => {
+    downloadJson('triad-alert-rules.json', exportAlertRules(state));
+    toast('Alert rules exported as JSON.');
+  });
+  $('#notifyToggle')?.addEventListener('click', async () => {
+    if (!('Notification' in window)) { toast('Browser notifications are not supported here.'); return; }
+    if (state.settings.browserNotifications && Notification.permission === 'granted') {
+      state.settings.browserNotifications = false;
+      saveState(); render({ preserveScroll: true }); toast('Browser notifications off.');
+      return;
+    }
+    const permission = Notification.permission === 'granted'
+      ? 'granted' : await Notification.requestPermission().catch(() => 'denied');
+    state.settings.browserNotifications = permission === 'granted';
+    saveState(); render({ preserveScroll: true });
+    toast(permission === 'granted'
+      ? 'Browser notifications on while TRIAD is open.'
+      : 'Notification permission was not granted. Alert history still works.');
   });
 }
 
@@ -3631,6 +3765,16 @@ async function viewSettings() {
       <p>Guest research is on. No account is needed to read verdicts, receipts, theses or evidence.</p>
       <p class="small muted">Watchlists and preferences save on this device. Access keys stay on the server and never reach your browser.</p>
     </article>
+    <article class="card howCard"><h2>Move your workspace</h2>
+      <p>Account sync is not live yet, so export one JSON file and import it on another device. It carries watchlists, alerts and rules, saved research and preferences.</p>
+      <p class="small muted">Import is checked before anything changes. A damaged file is refused and your current workspace stays put. Importing replaces the workspace on this device.</p>
+      <div class="actions">
+        <button class="btn small" type="button" id="exportWorkspace">${btnIcon('copy')}<span>Export workspace JSON</span></button>
+        <label class="btn ghost small" for="importWorkspaceFile"><span>Import workspace JSON</span></label>
+        <input id="importWorkspaceFile" type="file" accept="application/json,.json" hidden>
+      </div>
+      <p class="small muted" id="workspaceStatus" role="status"></p>
+    </article>
   </div></section>
   ${cliSection('settings', ov?.examples)}`;
   document.querySelectorAll('[data-theme-choice]').forEach((button) => {
@@ -3649,6 +3793,46 @@ async function viewSettings() {
     saveState();
     scheduleAlertPoll();
     $('#settingsStatus').textContent = 'Settings saved on this device.';
+  });
+  $('#exportWorkspace')?.addEventListener('click', () => {
+    let motion = null;
+    let howHidden = null;
+    try {
+      motion = localStorage.getItem('triadMotion');
+      howHidden = localStorage.getItem('triadHowHidden') === '1';
+    } catch { /* private mode */ }
+    downloadJson('triad-workspace.json', exportWorkspace(state, {
+      theme: currentTheme(), motion, howHidden,
+    }));
+    $('#workspaceStatus').textContent = 'Workspace exported. Keep the file somewhere safe.';
+  });
+  $('#importWorkspaceFile')?.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const status = $('#workspaceStatus');
+    if (file.size > 2_000_000) {
+      status.textContent = 'That file is too large to be a TRIAD workspace. Nothing changed.';
+      return;
+    }
+    let parsed = null;
+    try { parsed = JSON.parse(await file.text()); } catch { parsed = null; }
+    const imported = importWorkspace(parsed);
+    if (!imported) {
+      status.textContent = 'That file is not a valid TRIAD workspace export. Nothing changed.';
+      return;
+    }
+    state = imported.state;
+    saveState();
+    if (imported.preferences.theme) applyTheme(imported.preferences.theme);
+    try {
+      if (imported.preferences.motion) localStorage.setItem('triadMotion', imported.preferences.motion);
+      if (imported.preferences.howHidden === true) localStorage.setItem('triadHowHidden', '1');
+      if (imported.preferences.howHidden === false) localStorage.removeItem('triadHowHidden');
+    } catch { /* private mode */ }
+    scheduleAlertPoll();
+    toast('Workspace imported.');
+    render({ preserveScroll: true });
   });
 }
 
@@ -3805,6 +3989,6 @@ introGate.then(() => setTimeout(() => {
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js?v=20261216g', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=20261216h', { updateViaCache: 'none' }).catch(() => {});
   });
 }

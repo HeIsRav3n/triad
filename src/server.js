@@ -31,6 +31,7 @@ import {
   RECORD_METHODOLOGY, RECORD_TYPES, normalizePosition, normalizeTradeView,
   normalizeTradingEvent, summarizeRecords,
 } from './records.js';
+import { traderAlternatives, positioningAlternatives, thesisTrend, crowdingChange } from './alternatives.js';
 
 // Snapshot collector: history starts at first live capture. Scheduled
 // capture is live only; sample bundles come from explicit token
@@ -598,6 +599,20 @@ async function traderLayerPayload(traderQuery) {
     positions: (positions || []).map((position) => normalizePosition(position)),
   });
   const tickerOf = (assetId) => publicAsset(assets.get(assetId)) || { ticker: null, name: null };
+  const focusRows = assetFocus.map((f) => ({
+    assetId: f.assetId ?? null,
+    assetTicker: tickerOf(f.assetId).ticker,
+    assetSlug: tickerOf(f.assetId).slug || null,
+    assetName: tickerOf(f.assetId).name,
+    positionsCount: f.positionsCount ?? null,
+    sharePercentage: f.sharePercentage ?? null,
+  }));
+  const shapedPositions = (positions || []).map((p) => ({
+    ...shapePositionRow(p, assets),
+    assetTicker: tickerOf(p.assetId).ticker,
+    assetSlug: tickerOf(p.assetId).slug || null,
+    assetName: tickerOf(p.assetId).name,
+  }));
   return {
     trader: publicTrader(trader),
     richTrader,
@@ -622,22 +637,15 @@ async function traderLayerPayload(traderQuery) {
       linkedAccounts: publicLinkedAccounts(trader),
     },
     dnaInputs: {
-      assetFocus: assetFocus.map((f) => ({
-        assetId: f.assetId ?? null,
-        assetTicker: tickerOf(f.assetId).ticker,
-        assetSlug: tickerOf(f.assetId).slug || null,
-        assetName: tickerOf(f.assetId).name,
-        positionsCount: f.positionsCount ?? null,
-        sharePercentage: f.sharePercentage ?? null,
-      })),
-      positions: (positions || []).map((p) => ({
-        ...shapePositionRow(p, assets),
-        assetTicker: tickerOf(p.assetId).ticker,
-        assetSlug: tickerOf(p.assetId).slug || null,
-        assetName: tickerOf(p.assetId).name,
-      })),
+      assetFocus: focusRows,
+      positions: shapedPositions,
       positionsRetrieved: (positions || []).length,
     },
+    // Related Calculated measures for the metrics the record does
+    // not carry. Never labelled as those metrics themselves.
+    alternatives: traderAlternatives({
+      assessment, positions: shapedPositions, assetFocus: focusRows,
+    }),
     assessment,
     ranking,
     rankingsError: rankingsResult.error,
@@ -1151,6 +1159,9 @@ async function overviewPayload() {
       thesesShown: theses ? theses.length : 0,
     },
     crowded: board.crowded,
+    positioningAlternatives: positioningAlternatives({
+      crowded: board.crowded, disagreement, specialists, leaders,
+    }),
     early: board.early,
     trending,
     specialists,
@@ -1784,6 +1795,22 @@ export function createAppServer(options = {}) {
             return sendJson(res, 400, { success: false, error: { code: 'BAD_MODE', message: 'History only shows the current data mode. Modes are never mixed.' } });
           }
           return sendJson(res, 200, { success: true, data: { mode: mode(), compare: snapshotCollector.compareAsset(asset, { mode: modeFilter }) } });
+        }
+        if (path === '/api/history-trends') {
+          await snapshotCollector.ensureLoaded();
+          const modeFilter = url.searchParams.get('mode') || mode();
+          if (modeFilter !== mode()) {
+            return sendJson(res, 400, { success: false, error: { code: 'BAD_MODE', message: 'History only shows the current data mode. Modes are never mixed.' } });
+          }
+          const thesisId = cappedParam(url, 'thesisId').trim().slice(0, 64) || null;
+          const bundles = (snapshotCollector._index || []).filter((b) => b.mode === mode());
+          return sendJson(res, 200, { success: true, data: {
+            mode: mode(),
+            generatedAt: new Date().toISOString(),
+            thesisTrend: thesisTrend(bundles, { thesisId }),
+            crowdingChange: crowdingChange(bundles),
+            note: 'Calculated from captured snapshot bundles only, earliest against latest, one mode at a time. History starts at the first capture and is never backdated.',
+          } });
         }
         if (path.startsWith('/api/snapshots/')) {
           await snapshotCollector.ensureLoaded();
