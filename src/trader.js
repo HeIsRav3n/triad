@@ -30,7 +30,7 @@
 //
 // How the trader layer moves the combined verdict (applyTraderLayer):
 //   Proven +10. Mixed 0. Unproven -8 and final score capped at 24.
-//   Antiskilled pattern -20 and final score capped at 24.
+//   Antiskilled pattern −20 and final score capped at 24.
 // The cap means a weak or unproven source can never carry a FOLLOW on
 // its own, however good the trade layer looks. The trade score itself is
 // unchanged and always shown next to the adjustment.
@@ -74,8 +74,8 @@ export function assessTrader(stats) {
 
   const reasons = [];
   if (label === 'Unproven') reasons.push(`only ${n} scored public calls, too few to judge skill`);
-  if (winRate !== null) reasons.push(`win rate ${round1(winRate)} percent across ${n} scored calls at 30 days`);
-  if (median !== null) reasons.push(`median 30 day return ${round1(median)} percent`);
+  if (winRate !== null) reasons.push(`win rate ${String(round1(winRate)).replace(/^-/, '−')} percent across ${n} scored calls at 30 days`);
+  if (median !== null) reasons.push(`median 30 day return ${String(round1(median)).replace(/^-/, '−')} percent`);
   if (label === 'Antiskilled pattern') reasons.push('the record looks worse than chance, so copying needs a strong reason');
   if (label === 'Proven') reasons.push('skill survives the small sample penalty');
 
@@ -118,10 +118,10 @@ export function assessTrader(stats) {
 //     is scored 30D positions. It is the main gate: skill is multiplied
 //     by it, so a thin hot streak cannot borrow certainty it has not got.
 //   sample points    = 35 * sampleConfidence
-//   skill points     = 45 * confidence-weighted skill share
+//   skill points     = 45 * confidence weighted skill share
 //                      * sampleConfidence
-//   label points     = Proven +15, Mixed +5, Unproven -15,
-//                      Antiskilled pattern -20. The antiskilled penalty is
+//   label points     = Proven +15, Mixed +5, Unproven −15,
+//                      Antiskilled pattern −20. The antiskilled penalty is
 //                      deliberate: a large sample proving a bad record is
 //                      strong evidence against copying, not a reason to
 //                      rank the trader as a discovery leader.
@@ -200,7 +200,7 @@ export function evidenceStrength(assessment, trader, rank = null) {
       audience: round1(audiencePoints),
       rank: round1(rankPoints),
     },
-    basis: '35 sample confidence + 45 confidence-weighted skill + label points (Proven 15, Mixed 5, Unproven -15, Antiskilled pattern -20) + up to 5 log audience + up to 10 Centaur rank, capped at 35 under 10 scored calls and 55 under 20',
+    basis: '35 sample confidence + 45 confidence weighted skill + label points (Proven 15, Mixed 5, Unproven −15, Antiskilled pattern −20) + up to 5 log audience + up to 10 Centaur rank, capped at 35 under 10 scored calls and 55 under 20',
   };
 }
 

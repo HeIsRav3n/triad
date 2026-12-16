@@ -1,3 +1,6 @@
+const plainNum = (v) => String(v ?? 'no data').replace(/^-/, '−');
+const signedNum = (v) => `${Number(v) > 0 ? '+' : ''}${plainNum(v)}`;
+const COMPONENT_LABELS = { smartMoney: 'Smart money', crowding: 'Crowding cost', specialists: 'Specialists', leaders: 'Leaders confluence', momentum: 'Momentum and timing', theses: 'Thesis balance' };
 // TRIAD Intelligence report builder. Pure function over payloads the
 // server already retrieved, so every factual line traces to a record.
 // Sections separate Centaur records, calculated metrics and reading.
@@ -20,21 +23,21 @@ export function buildReport({ type = 'combined', mode = 'sample', verdict = null
 
   if (v) {
     push('Verdict', 'calculated', [
-      `${v.verdict} with score ${v.score} of 100. Crowd direction ${v.crowdDirection || 'unclear'}. Coverage ${v.coverage} of ${v.coverageTotal} signals.`,
+      `${v.verdict} with score ${plainNum(v.score)} of 100. Crowd direction ${v.crowdDirection || 'unclear'}. Coverage ${v.coverage} of ${v.coverageTotal} signals.`,
       `Reason: ${v.reason}.`,
       verdict.layers?.trade,
       verdict.layers?.thesis,
     ]);
     push('Score components', 'calculated', (v.components || []).map((c) =>
-      `${c.key}: ${c.present ? `${c.value > 0 ? '+' : ''}${c.value}` : 'no data, scored zero'} of weight ${c.weight}.`));
+      `${COMPONENT_LABELS[c.key] || c.key}: ${c.present ? signedNum(c.value) : 'no data, scored zero'} of weight ${plainNum(c.weight)}.`));
   }
   if (verdict?.positioning) {
     const p = verdict.positioning;
     push('Positioning records', 'record', [
-      `Tracked positioning reads ${p.label}: ${p.longCount} long and ${p.shortCount} short, ${p.longPercentage} percent long.`,
+      `Tracked positioning reads ${p.label}: ${plainNum(p.longCount)} long and ${plainNum(p.shortCount)} short, ${plainNum(p.longPercentage)} percent long.`,
       verdict.topTraders?.long?.length ? `Top long traders: ${verdict.topTraders.long.map((t) => t.name).join(', ')}.` : null,
       verdict.topTraders?.short?.length ? `Top short traders: ${verdict.topTraders.short.map((t) => t.name).join(', ')}.` : null,
-      verdict.specialists?.length ? `Asset specialists: ${verdict.specialists.map((s) => `${s.trader.name} at ${s.winRatePercent} percent win rate over ${s.evaluatedCount} evaluated calls`).join('; ')}.` : null,
+      verdict.specialists?.length ? `Asset specialists: ${verdict.specialists.map((s) => `${s.trader.name} at ${plainNum(s.winRatePercent)} percent win rate over ${plainNum(s.evaluatedCount)} evaluated calls`).join('; ')}.` : null,
     ]);
   }
   const allTheses = [...(verdict?.thesesFor || []), ...(verdict?.thesesAgainst || []), ...theses];
@@ -42,18 +45,18 @@ export function buildReport({ type = 'combined', mode = 'sample', verdict = null
   const uniqueTheses = allTheses.filter((t) => !seen.has(t.id) && seen.add(t.id));
   if (uniqueTheses.length) {
     push('Thesis records', 'record', uniqueTheses.slice(0, 6).map((t) =>
-      `${t.side === 'long' ? 'Bullish' : t.side === 'short' ? 'Bearish' : 'Mixed'}: ${t.title}. Importance ${t.importance}, ${t.backerCount} backers. Wrong if: ${t.wrongIf || 'not stated'}`));
+      `${t.side === 'long' ? 'Bullish' : t.side === 'short' ? 'Bearish' : 'Mixed'}: ${t.title}. Importance ${plainNum(t.importance)}, ${plainNum(t.backerCount)} backers. Wrong if: ${t.wrongIf || 'not stated'}`));
   }
   if (trader && !trader.notFound) {
     const a = trader.assessment;
     push('Trader records', 'record', [
-      ...a.windows.map((w) => `${w.window}: win rate ${w.winRatePercentage ?? 'no data'} percent, median return ${w.medianReturnPercentage ?? 'no data'} percent, scored calls ${w.scoredPositionsCount ?? 'no data'}.`),
-      trader.bestCalls?.length ? `Best tracked call: ${trader.bestCalls[0].asset?.ticker || ''} ${trader.bestCalls[0].direction} at ${trader.bestCalls[0].return30d} percent over 30 days.` : null,
-      trader.worstCalls?.length ? `Worst tracked call: ${trader.worstCalls[0].asset?.ticker || ''} ${trader.worstCalls[0].direction} at ${trader.worstCalls[0].return30d} percent over 30 days.` : null,
+      ...a.windows.map((w) => `${w.window}: win rate ${plainNum(w.winRatePercentage)} percent, median return ${plainNum(w.medianReturnPercentage)} percent, scored calls ${plainNum(w.scoredPositionsCount)}.`),
+      trader.bestCalls?.length ? `Best tracked call: ${trader.bestCalls[0].asset?.ticker || ''} ${trader.bestCalls[0].direction} at ${plainNum(trader.bestCalls[0].return30d)} percent over 30 days.` : null,
+      trader.worstCalls?.length ? `Worst tracked call: ${trader.worstCalls[0].asset?.ticker || ''} ${trader.worstCalls[0].direction} at ${plainNum(trader.worstCalls[0].return30d)} percent over 30 days.` : null,
       trader.note,
     ]);
     push('Trader assessment', 'calculated', [
-      `${trader.trader.name} reads ${a.label}, skill score ${a.skillScore}, confidence ${Math.round((a.confidence || 0) * 100)} percent, on ${a.sampleSize} scored public calls. Label and skill are TRIAD calculations from the records above, formula in Settings.`,
+      `${trader.trader.name} reads ${a.label}, skill score ${plainNum(a.skillScore)}, confidence ${plainNum(Math.round((a.confidence || 0) * 100))} percent, on ${plainNum(a.sampleSize)} scored public calls. Label and skill are TRIAD calculations from the records above, formula in Settings.`,
     ]);
   }
   push('Reading', 'interpretation', [

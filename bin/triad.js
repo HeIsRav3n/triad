@@ -238,7 +238,7 @@ const signed = (v, digits = 0) => {
   if (n === null) return null;
   let text = n.toFixed(digits);
   if (parseFloat(text) === 0) text = (0).toFixed(digits);
-  return n > 0 && parseFloat(text) !== 0 ? `+${text}` : text;
+  return n > 0 && parseFloat(text) !== 0 ? `+${text}` : text.replace(/^-/, '\u2212');
 };
 const pct = (v) => {
   const n = num(v);
@@ -248,8 +248,9 @@ const plainPct = (v) => {
   const n = num(v);
   if (n === null) return null;
   const text = n.toFixed(1);
-  return `${parseFloat(text) === 0 ? '0.0' : text}%`;
+  return `${parseFloat(text) === 0 ? '0.0' : text.replace(/^-/, '\u2212')}%`;
 };
+const plainNum = (v) => (num(v) === null ? 'unknown' : String(v).replace(/^-/, '\u2212'));
 const cap = (word) => (word ? word.charAt(0).toUpperCase() + word.slice(1) : word);
 
 function modeLine(mode) {
@@ -321,7 +322,7 @@ function componentDetail(key, detail) {
   } else if (key === 'theses') {
     if (detail.thesesCounted != null) parts.push(`${detail.thesesCounted} theses counted`);
     if (detail.longImportance != null && detail.shortImportance != null) {
-      parts.push(`long weight ${detail.longImportance}, short weight ${detail.shortImportance}`);
+      parts.push(`long weight ${plainNum(detail.longImportance)}, short weight ${plainNum(detail.shortImportance)}`);
     }
   }
   return parts.length ? parts.join(', ') : null;
@@ -341,10 +342,10 @@ function capExplanation(verdict, assessment) {
   const label = (assessment.label || 'weak').toLowerCase();
   const article = /^[aeiou]/.test(label) ? 'an' : 'a';
   if (verdict?.capped) {
-    return `Trader cap applied: the score is held at ${verdict.score} because ${article} ${label} source `
-      + `cannot carry a follow on its own. The trade layer alone scored ${verdict.baseScore}.`;
+    return `Trader cap applied: the score is held at ${plainNum(verdict.score)} because ${article} ${label} source `
+      + `cannot carry a follow on its own. The trade layer alone scored ${plainNum(verdict.baseScore)}.`;
   }
-  return `Trader cap: ${article} ${label} source caps the score at ${capValue}, so it can never carry `
+  return `Trader cap: ${article} ${label} source caps the score at ${plainNum(capValue)}, so it can never carry `
     + 'a follow on its own. The cap did not bind here.';
 }
 
@@ -359,9 +360,9 @@ export function formatCheck(data, { useColor = false } = {}) {
     : verdict.crowdDirection ? ` (crowd ${verdict.crowdDirection})` : '';
   lines.push(`${ticker}${name}: ${colourVerdict(verdict.verdict || 'NO EDGE', useColor)}${direction}`);
 
-  const scoreBits = [`Score ${verdict.score ?? 'unknown'} of 100`];
+  const scoreBits = [`Score ${verdict.score === null || verdict.score === undefined ? 'unknown' : plainNum(verdict.score)} of 100`];
   if (num(verdict.baseScore) !== null && num(verdict.traderAdjustment)) {
-    scoreBits.push(`trade layer ${verdict.baseScore}, trader adjustment ${signed(verdict.traderAdjustment)}`);
+    scoreBits.push(`trade layer ${plainNum(verdict.baseScore)}, trader adjustment ${signed(verdict.traderAdjustment)}`);
   }
   lines.push(scoreBits.join(' (') + (scoreBits.length > 1 ? ')' : ''));
   if (verdict.reason) lines.push(`Why: ${cap(verdict.reason)}.`);
@@ -398,7 +399,7 @@ export function formatCheck(data, { useColor = false } = {}) {
     lines.push(
       '',
       `Trader: ${traderNameLine(layer.trader)} reads ${a.label || 'unrated'} `
-      + `(skill score ${a.skillScore ?? 'unknown'}, ${a.sampleSize ?? 0} scored public calls).`,
+      + `(skill score ${plainNum(a.skillScore)}, ${a.sampleSize ?? 0} scored public calls).`,
     );
     const capLine = capExplanation(verdict, a);
     if (capLine) lines.push(capLine);
@@ -425,7 +426,7 @@ export function formatRows(data, rows, { title, useColor = false } = {}) {
       if (pct(row.openReturnPercent)) bits.push(`open return ${pct(row.openReturnPercent)}`);
       else if (pct(row.movementPercent)) bits.push(`movement ${pct(row.movementPercent)}`);
       bits.push(colourVerdict(row.verdict || 'NO EDGE', useColor));
-      if (num(row.score) !== null) bits.push(`quick score ${row.score}`);
+      if (num(row.score) !== null) bits.push(`quick score ${plainNum(row.score)}`);
       if (num(row.coverage) !== null) bits.push(`${row.coverage} of 6 signals`);
       lines.push(`  ${ticker}  ${bits.join(' · ')}`);
     }
@@ -469,7 +470,7 @@ export function formatTheses(data, { limit = 10 } = {}) {
 function assessmentLines(assessment) {
   const a = assessment || {};
   const lines = [
-    `Reads ${a.label || 'unrated'}: skill score ${a.skillScore ?? 'unknown'} `
+    `Reads ${a.label || 'unrated'}: skill score ${plainNum(a.skillScore)} `
     + `from ${a.sampleSize ?? 0} scored public calls.`,
   ];
   for (const reason of a.reasons || []) lines.push(`  ${cap(reason)}.`);
@@ -536,12 +537,12 @@ export function formatCompare(data, requested = []) {
     );
     const [top, next] = ranked;
     if (top.assessment?.skillScore === next.assessment?.skillScore) {
-      lines.push('', `Level on skill score at ${top.assessment.skillScore}. Sample size breaks the tie in judgement, not in arithmetic.`);
+      lines.push('', `Level on skill score at ${plainNum(top.assessment.skillScore)}. Sample size breaks the tie in judgement, not in arithmetic.`);
     } else {
       lines.push(
         '',
         `Higher skill score: ${top.trader?.name || 'first trader'} `
-        + `(${top.assessment?.skillScore} against ${next.assessment?.skillScore}, `
+        + `(${plainNum(top.assessment?.skillScore)} against ${plainNum(next.assessment?.skillScore)}, `
         + `on ${top.assessment?.sampleSize ?? 0} against ${next.assessment?.sampleSize ?? 0} scored calls).`,
       );
     }

@@ -10,7 +10,7 @@ import {
 
 const isDdl = (text) => /^\s*create (unique index|index|table)/i.test(text);
 
-test('auto-schema DDL is idempotent and non-destructive', () => {
+test('automatic schema DDL is idempotent and non-destructive', () => {
   for (const statement of [...SNAPSHOT_SCHEMA_STATEMENTS, ...ACCOUNT_SCHEMA_STATEMENTS]) {
     assert.match(statement, /create (table|unique index|index) if not exists/i, statement);
     assert.doesNotMatch(statement, /\b(drop|alter|truncate|delete)\b/i, statement);
@@ -100,7 +100,7 @@ test('schema failure is honest, secret safe, blocks insert, and retries next cal
   await assert.rejects(
     () => storage.saveSnapshot({ snapshotKey: 'k', payload: {}, mode: 'live', asOf: '2026-12-16T07:00:00Z' }),
     (err) => {
-      assert.match(err.message, /auto-schema \(snapshots\) failed \(42501\)/);
+      assert.match(err.message, /automatic schema \(snapshots\) failed \(42501\)/);
       assert.ok(!err.message.includes('secretpass'));
       assert.equal(err.code, '42501');
       return true;

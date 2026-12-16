@@ -71,7 +71,7 @@ export const webhookStatus = () => ({
   configured: webhookConfigured(),
   receiverPath: '/api/webhooks/centaur',
   registration: 'Operator step in Centaur Settings, Webhooks, or the API with webhooks.manage scope. TRIAD does not register endpoints itself.',
-  signing: 'Centaur-Signature HMAC SHA256 over timestamp and raw body, 300 second tolerance, dedupe on envelope id.',
+  signing: 'Centaur signature HMAC SHA256 over timestamp and raw body, 300 second tolerance, dedupe on envelope id.',
   eventTypes: [
     'trade_event.created', 'trade_event.deleted', 'trade_event.price_finalized',
     'trade_view.created', 'thesis.created', 'thesis.ended',

@@ -2,10 +2,17 @@ import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatc
 import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js';
 
 const $ = (s) => document.querySelector(s);
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const pct = (v) => (v === null || v === undefined ? 'no data' : `${Number(v).toFixed(1)}%`);
-const signed = (v) => (v === null || v === undefined ? 'no data' : v > 0 ? `+${v}` : `${v}`);
-const numFmt = (v) => (v === null || v === undefined ? 'no data' : Number(v).toLocaleString('en-US'));
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const displayText = (v) => String(v ?? '')
+  .replace(/\b(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?\b/g,
+    (_, year, month, day, hour, minute) => `${Number(day)} ${MONTHS[Number(month) - 1] || ''} ${year}${hour ? `, ${hour}:${minute}` : ''}`.trim())
+  .replace(/(^|[\s(:>])-(?=\d)/g, '$1\u2212')
+  .replace(/\s*[\u2013\u2014]\s*/g, ', ');
+const esc = (v) => displayText(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const minusText = (v) => String(v).replace(/^-/, '\u2212');
+const pct = (v) => (v === null || v === undefined ? 'no data' : `${minusText(Number(v).toFixed(1))}%`);
+const signed = (v) => (v === null || v === undefined ? 'no data' : v > 0 ? `+${v}` : minusText(v));
+const numFmt = (v) => (v === null || v === undefined ? 'no data' : minusText(Number(v).toLocaleString('en-US')));
 const confPct = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? 'no data' : `${Math.round(Number(v) * 100)}%`);
 const relTime = (iso) => {
   if (!iso) return '';
@@ -134,7 +141,7 @@ const ICONS = {
   users:'<circle cx="9.5" cy="8.5" r="3.3"/><path d="M3.8 19.5c.7-3.1 2.8-4.7 5.7-4.7s5 1.6 5.7 4.7"/><path d="M15.8 5.6a3.3 3.3 0 0 1 0 5.9"/><path d="M17.2 15c1.9.5 3 2 3.4 4.5"/>',
   trendingUp:'<path d="M4 16.5l5-5.5 3.5 3L19 7.5"/><path d="M14.5 7.5H19V12"/>',
   trendingDown:'<path d="M4 7.5l5 5.5 3.5-3L19 16.5"/><path d="M14.5 16.5H19V12"/>',
-  dot:'<circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/>',
+  dot:'<circle cx="12" cy="12" r="9" fill="currentColor" stroke="none"/>',
 };
 // Decorative by default: the visible label or the control aria-label
 // carries the meaning, so every icon is aria-hidden and unfocusable.
@@ -341,7 +348,7 @@ async function api(path, options) {
 function setMode(m, generatedAt = null) {
   mode = m;
   const pill = $('#modePill');
-  pill.innerHTML = `${icon('dot', 'modepilldot', 10)}<span class="modepilllabel">${m === 'live' ? 'Live data' : 'Sample data'}</span>`;
+  pill.innerHTML = `${icon('dot', 'modepilldot', 8)}<span class="modepilllabel">${m === 'live' ? 'Live data' : 'Sample data'}</span>`;
   pill.className = `modepill ${m}`;
   $('#sampleBanner').hidden = m === 'live';
   const generated = generatedAt ? new Date(generatedAt).getTime() : NaN;
@@ -430,7 +437,7 @@ $('#globalSearch').addEventListener('input', (e) => {
       let idx = 0;
       const link = (href, inner) => `<a id="search-opt-${idx++}" role="option" aria-selected="false" href="${href}">${inner}</a>`;
       if (data.assets.length) parts.push(`<h4>Assets</h4>` + data.assets.map((r) =>
-        link(assetHref(r.asset), `${icon('assets', 'searchresulticon', 16)}<strong>${esc(r.asset.ticker)}</strong> ${esc(r.asset.name)} <span class="muted">${esc(r.verdict)}, score ${r.score}</span>`)).join(''));
+        link(assetHref(r.asset), `${icon('assets', 'searchresulticon', 16)}<strong>${esc(r.asset.ticker)}</strong> ${esc(r.asset.name)} <span class="muted">${esc(r.verdict)}, score ${minusText(r.score)}</span>`)).join(''));
       if (data.traders.length) parts.push(`<h4>Traders</h4>` + data.traders.map((r) => {
         const m = richMetrics(r);
         return link(esc(traderHref(r) || '#/discover'), `<span class="searchTrader">${traderAvatar(r, 34)}<span class="searchTraderText"><strong>${esc(traderNameOf(r))}</strong><small>${esc([traderMetaText(r, { compactAudience: true }), m.label, m.skillScore !== null ? `skill ${scoreText(m.skillScore)}` : null].filter(Boolean).join(' · '))}</small></span></span>`);
@@ -653,8 +660,8 @@ function assetRow(r, note = '') {
   const a = r.asset;
   return `<a class="row" href="${assetHref(a)}">
     <span class="main"><span class="ticker">${esc(a.ticker)}</span> <span class="muted">${esc(a.name)} · ${esc(a.assetClass || '')}</span>
-    <div class="meta">${esc(note || `${r.direction || ''} positioning, net ${r.net ?? 'no data'}, coverage ${r.coverage} of 6`)}</div></span>
-    <span class="right">${verdictPill(r.verdict)}<span class="score">${r.score}</span></span></a>`;
+    <div class="meta">${esc(note || `${r.direction || ''} positioning, net ${r.net === null || r.net === undefined ? 'no data' : minusText(r.net)}, coverage ${r.coverage} of 6`)}</div></span>
+    <span class="right">${verdictPill(r.verdict)}<span class="score">${minusText(r.score)}</span></span></a>`;
 }
 // ---- Live trader identity and rich trader rows ----------------------
 // Backend rows arrive in a few closely related shapes: a rich row
@@ -669,21 +676,21 @@ const firstVal = (...vals) => vals.find((v) => v !== null && v !== undefined && 
 const numOrNull = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
 const compactNum = (v) => {
   const n = numOrNull(v);
-  return n === null ? null : new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+  return n === null ? null : minusText(new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n));
 };
 const signedPct = (v) => {
   const n = numOrNull(v);
-  return n === null ? 'no data' : `${n > 0 ? '+' : ''}${n.toFixed(1)}%`;
+  return n === null ? 'no data' : `${n > 0 ? '+' : ''}${minusText(n.toFixed(1))}%`;
 };
 const scoreText = (v) => {
   const n = numOrNull(v);
   if (n === null) return 'no data';
-  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+  return minusText(Number.isInteger(n) ? String(n) : n.toFixed(1));
 };
 const confidenceText = (v) => {
   const n = numOrNull(v);
   if (n === null) return 'no data';
-  return `${Math.round(n <= 1 ? n * 100 : n)}%`;
+  return `${minusText(Math.round(n <= 1 ? n * 100 : n))}%`;
 };
 const evidenceScoreText = (v) => {
   const n = numOrNull(v);
@@ -948,7 +955,7 @@ function portfolioCard(item) {
     const direction = p.direction || p.side || '';
     const ret = firstVal(p.openReturnPercent, p.returnPercent, p.returnPercentage);
     const opened = p.openedAt || p.openAt || p.openTime;
-    return `<li><span><strong>${esc(ticker)}</strong>${direction ? ` <span class="pill ${direction === 'long' ? 'follow' : direction === 'short' ? 'fade' : 'noedge'}">${esc(direction)}</span>` : ''}${opened ? `<small>Opened ${esc(humanTime(opened) || String(opened).slice(0, 10))}</small>` : ''}</span>${ret !== null && ret !== undefined ? `<strong class="${Number(ret) >= 0 ? 'pos' : 'neg'}">${esc(signedPct(ret))}</strong>` : ''}</li>`;
+    return `<li><span><strong>${esc(ticker)}</strong>${direction ? ` <span class="pill ${direction === 'long' ? 'follow' : direction === 'short' ? 'fade' : 'noedge'}">${esc(direction)}</span>` : ''}${opened ? `<small>Opened ${esc(humanTime(opened) || 'date unavailable')}</small>` : ''}</span>${ret !== null && ret !== undefined ? `<strong class="${Number(ret) >= 0 ? 'pos' : 'neg'}">${esc(signedPct(ret))}</strong>` : ''}</li>`;
   };
   return `<article class="card portfolioCard">
     <div class="traderCardHead">${traderIdentity(trader, { size: 52 })}
@@ -970,7 +977,7 @@ function thesisCard(t, opts = {}) {
     <p class="tag">${layerBadge('verified')} ${esc(t.assetTicker || '')} · ${t.side === 'long' ? 'Bullish' : t.side === 'short' ? 'Bearish' : 'Mixed'} · ${esc(t.category || '')}</p>
     <h3>${esc(t.title)}</h3>
     <p class="muted">${esc(t.statement || '')}</p>
-    <p class="small">Importance ${t.importance ?? 'no data'} · ${t.backerCount ?? backers.length} backers${options.weight !== null && options.weight !== undefined ? ` · backing weight ${Number(options.weight).toFixed(2)}` : ''}${t.lastSupportAt ? ` · last support ${esc(relTime(t.lastSupportAt))}` : ''}</p>
+    <p class="small">Importance ${t.importance === null || t.importance === undefined ? 'no data' : scoreText(t.importance)} · ${t.backerCount ?? backers.length} backers${options.weight !== null && options.weight !== undefined ? ` · backing weight ${minusText(Number(options.weight).toFixed(2))}` : ''}${t.lastSupportAt ? ` · last support ${esc(relTime(t.lastSupportAt))}` : ''}</p>
     ${backers.length ? `<div class="backerBlock"><p class="small muted">Backed by</p><div class="chips backerChips">${backers.map((b) => traderChip(b)).join('')}</div></div>` : ''}
     <p class="small"><strong>Must be true:</strong> ${esc(t.mustBeTrue || 'not stated')}<br><strong>Wrong if:</strong> ${esc(t.wrongIf || 'not stated')}</p>
     <div class="actions"><a class="btn ghost small" href="#/thesis/${esc(t.id)}"><span>Open thesis</span>${btnIcon('arrowRight')}</a>${t.asset ? `<a class="btn ghost small" href="${assetHref(t.asset)}"><span>Open ${esc(assetLabel(t.asset))}</span>${btnIcon('arrowRight')}</a>` : ''}${watchBtn('thesis', String(t.id), t.title)}</div>
@@ -980,8 +987,8 @@ function positioningBar(p) {
   const longPct = numOrNull(p?.longPercentage);
   const shortPct = numOrNull(p?.shortPercentage);
   if (!p || longPct === null || shortPct === null) return emptyPlain('crowdshift', 'No positioning summary right now.');
-  return `<div class="bar" role="img" aria-label="${longPct} percent long"><span class="long" style="width:${longPct}%"></span><span class="short" style="width:${shortPct}%"></span></div>
-  <p class="small"><span class="pos">${p.longCount ?? 'no data'} long (${pct(longPct)})</span> · <span class="neg">${p.shortCount ?? 'no data'} short (${pct(shortPct)})</span></p>`;
+  return `<div class="bar" role="img" aria-label="${minusText(longPct)} percent long"><span class="long" style="width:${longPct}%"></span><span class="short" style="width:${shortPct}%"></span></div>
+  <p class="small"><span class="pos">${p.longCount === null || p.longCount === undefined ? 'no data' : minusText(p.longCount)} long (${pct(longPct)})</span> · <span class="neg">${p.shortCount === null || p.shortCount === undefined ? 'no data' : minusText(p.shortCount)} short (${pct(shortPct)})</span></p>`;
 }
 // Three distinct layers, labelled everywhere they appear. Verified
 // source data is Centaur records. Calculated metrics are TRIAD formula
@@ -990,7 +997,7 @@ const LAYER_LABELS = { verified: 'Verified', calculated: 'Calculated', interpret
 const LAYER_ICONS = { verified: 'signalproof', calculated: 'crowdshift', interpretation: 'ai', method: 'info' };
 const layerBadge = (kind) => `<span class="layerbadge ${kind}">${icon(LAYER_ICONS[kind] || 'info', 'layerbadgeicon', 12)}<span>${LAYER_LABELS[kind] || kind}</span></span>`;
 const layerLegend = () => `<p class="layerlegend">${layerBadge('verified')} records ${layerBadge('calculated')} scores ${layerBadge('interpretation')} reading, not fact. <a href="#/settings">How it works</a></p>`;
-const sourceLine = (generatedAt) => `<p class="small muted sourceline">${icon('dot', 'sourcedot', 9)}<span>${mode === 'live' ? 'Live data' : mode === 'sample' ? 'Sample data' : 'Data status loading'}${generatedAt ? ` · updated ${esc(relTime(generatedAt))}` : ''}</span></p>`;
+const sourceLine = (generatedAt) => `<p class="small muted sourceline">${icon('dot', 'sourcedot', 8)}<span>${mode === 'live' ? 'Live data' : mode === 'sample' ? 'Sample data' : 'Data status loading'}${generatedAt ? ` · updated ${esc(relTime(generatedAt))}` : ''}</span></p>`;
 const COMP_LABELS = { smartMoney: 'Smart money', crowding: 'Crowding cost', specialists: 'Specialists', leaders: 'Leaders confluence', momentum: 'Momentum and timing', theses: 'Thesis balance' };
 
 // ---- Product features (src/product.js, served at /product.js) ----
@@ -1089,7 +1096,7 @@ function crowdCategoriesBlock(ov) {
         <span class="main"><span class="ticker">${esc(e.ticker)}</span> <span class="muted">${esc(e.name)}${e.assetClass ? ` · ${esc(e.assetClass)}` : ''}</span>
         <div class="meta">${e.reasons.map(esc).join(' · ')}</div>
         <div class="meta">Views: ${esc(e.views.join(', '))}</div></span>
-        ${e.verdict ? `<span class="right">${verdictPill(e.verdict)}<span class="score">${e.score}</span></span>` : ''}</a>`).join('')}</div>`
+        ${e.verdict ? `<span class="right">${verdictPill(e.verdict)}<span class="score">${minusText(e.score)}</span></span>` : ''}</a>`).join('')}</div>`
         : emptyBlock('assets', 'No assets meet this category right now.')}
     </article>`;
   };
@@ -1274,7 +1281,7 @@ function verdictPanel(data) {
   return `<section class="card" id="verdictCard">
     <p class="tag">Second opinion · ${esc(a.name)} (${esc(a.ticker)}) · ${data.mode === 'live' ? 'live data' : 'sample data'}</p>
     ${layerLegend()}
-    <div class="verdictbig ${verdictClass(v.verdict)}">${esc(v.verdict)} <span style="font-size:.45em;color:var(--muted)">score ${v.score}</span></div>
+    <div class="verdictbig ${verdictClass(v.verdict)}">${esc(v.verdict)} <span style="font-size:.45em;color:var(--muted)">score ${minusText(v.score)}</span></div>
     <div class="gauge"><span class="needle" style="left:${needle}%"></span></div>
     <div class="gaugelabels"><span>Fade the crowd</span><span>No edge</span><span>Follow the crowd</span></div>
     <p>${esc(v.reason)}. Crowd direction ${esc(v.crowdDirection || 'unclear')}. Based on ${v.coverage} of ${v.coverageTotal} signals.${v.traderAdjustment ? ` ${v.capped ? 'Capped, so a weak source cannot carry a follow.' : ''}` : ''}</p>
@@ -1315,7 +1322,7 @@ function bindVerdictActions() {
   const copy = $('#copyShareBtn');
   if (copy) copy.addEventListener('click', async () => {
     const d = currentVerdict;
-    const text = `${d.asset.ticker} second opinion: ${d.verdict.verdict} at score ${d.verdict.score}. Trader, crowd and thesis checked on Centaur data with TRIAD.`;
+    const text = `${d.asset.ticker} second opinion: ${d.verdict.verdict} at score ${minusText(d.verdict.score)}. Trader, crowd and thesis checked on Centaur data with TRIAD.`;
     try { await navigator.clipboard.writeText(text); $('#shareStatus').textContent = 'Share text copied.'; }
     catch { $('#shareStatus').textContent = text; }
   });
@@ -1353,7 +1360,7 @@ function downloadCard() {
   ctx.fillStyle = d.verdict.verdict === 'FOLLOW' ? '#20C997' : d.verdict.verdict === 'FADE' ? '#FF5C70' : '#A7B2C6';
   ctx.fillText(`${d.asset.ticker} ${d.verdict.verdict}`, 90, 370);
   ctx.font = '400 34px sans-serif'; ctx.fillStyle = '#F4F7FC';
-  ctx.fillText(`Score ${d.verdict.score} · coverage ${d.verdict.coverage} of ${d.verdict.coverageTotal} signals`, 90, 440);
+  ctx.fillText(`Score ${minusText(d.verdict.score)} · coverage ${d.verdict.coverage} of ${d.verdict.coverageTotal} signals`, 90, 440);
   ctx.font = '400 28px sans-serif'; ctx.fillStyle = '#A7B2C6';
   const trader = d.traderLayer && !d.traderLayer.notFound ? `Source: ${d.traderLayer.trader.name}, ${d.traderLayer.assessment.label}. ` : '';
   ctx.fillText(`${trader}Powered by Centaur data.`, 90, 500);
@@ -1577,7 +1584,7 @@ async function viewDiscover(params) {
   const lastShown = Math.min(total, ((currentPage - 1) * pageSize) + traders.length);
   view().innerHTML = `
   <p class="kicker">SignalProof</p><h1>Discover traders</h1>
-  <p class="lede">Real tracked traders, ranked by evidence first. Tracked public calls are scored with a small sample penalty, so the loudest account is rarely the best record.</p>
+  <p class="lede">Real tracked traders, ordered by evidence first. Card numbers show skill rank. Tracked public calls are scored with a small sample penalty, so the loudest account is rarely the best record.</p>
   <form class="checkform discoverFilters" id="discoverForm">
     <label class="filterField filterField--search"><span>Search</span><input id="discoverQ" aria-label="Search traders by name or handle" placeholder="Name or handle" value="${esc(q)}"></label>
     <label class="filterField"><span>Platform</span><select id="discoverPlatform" aria-label="Filter by platform">
@@ -1642,8 +1649,8 @@ function recentPositionsSection(layer) {
     return `<tr>
       <td>${ticker !== 'Asset' ? `<a href="${p.asset ? assetHref(p.asset) : `#/asset/${esc(ticker)}`}"><strong>${esc(ticker)}</strong></a>` : '<strong>Asset</strong>'}${p.asset?.name && p.asset.name !== ticker ? `<div class="small muted">${esc(p.asset.name)}</div>` : ''}</td>
       <td>${direction ? `<span class="pill ${direction === 'long' ? 'follow' : direction === 'short' ? 'fade' : 'noedge'}">${esc(direction)}</span>` : 'no data'}</td>
-      <td>${opened ? esc(humanTime(opened) || String(opened).slice(0, 10)) : 'no data'}</td>
-      <td>${closed ? esc(humanTime(closed) || String(closed).slice(0, 10)) : 'Open'}</td>
+      <td>${opened ? esc(humanTime(opened) || 'date unavailable') : 'no data'}</td>
+      <td>${closed ? esc(humanTime(closed) || 'date unavailable') : 'Open'}</td>
       <td class="${ret === null || ret === undefined ? '' : Number(ret) >= 0 ? 'pos' : 'neg'}">${esc(signedPct(ret))}</td>
       <td>${sourceUrl ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer">Source</a>` : '<span class="muted">No link</span>'}</td>
     </tr>`;
@@ -1724,7 +1731,7 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
   const callRows = (calls) => (calls || []).length ? `<div class="tablewrap"><table><thead><tr><th>Asset</th><th>Side</th><th>1 day</th><th>7 day</th><th>30 day</th><th>Opened</th></tr></thead><tbody>
     ${calls.map((c) => {
       const ticker = c.asset?.ticker || c.assetTicker || c.ticker || 'Asset';
-      return `<tr><td><a href="${c.asset ? assetHref(c.asset) : `#/asset/${esc(ticker)}`}">${esc(ticker)}</a>${c.asset?.name ? `<div class="small muted">${esc(c.asset.name)}</div>` : ''}</td><td>${esc(c.direction || c.side || '')}</td><td>${pct(c.return1d)}</td><td>${pct(c.return7d)}</td><td class="${c.return30d >= 0 ? 'pos' : 'neg'}">${pct(c.return30d)}</td><td>${esc(String(c.openAt || c.openedAt || '').slice(0, 10))}</td></tr>`;
+      return `<tr><td><a href="${c.asset ? assetHref(c.asset) : `#/asset/${esc(ticker)}`}">${esc(ticker)}</a>${c.asset?.name ? `<div class="small muted">${esc(c.asset.name)}</div>` : ''}</td><td>${esc(c.direction || c.side || '')}</td><td>${pct(c.return1d)}</td><td>${pct(c.return7d)}</td><td class="${c.return30d >= 0 ? 'pos' : 'neg'}">${pct(c.return30d)}</td><td>${esc(humanTime(c.openAt || c.openedAt) || 'date unavailable')}</td></tr>`;
     }).join('')}
     </tbody></table></div>` : emptyPlain('signalproof', 'No scored calls in the tracked positions.');
   const profileMetric = (label, value, cls = '') => `<div class="traderMetric"><span>${label}</span><strong class="${cls}">${esc(value)}</strong></div>`;
@@ -1754,7 +1761,7 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
     <p>${layerBadge('verified')} <span class="small muted">Windows and calls below are Centaur records as retrieved.</span></p>
     ${bias ? `<p class="small">Direction bias ${esc(biasText(bias) || '')}.</p>${typeof bias === 'object' && bias.longCount !== undefined && bias.shortCount !== undefined ? positioningBar({ longCount: bias.longCount, shortCount: bias.shortCount, longPercentage: bias.longPercentage ?? (bias.longCount + bias.shortCount ? (bias.longCount / (bias.longCount + bias.shortCount)) * 100 : 0), shortPercentage: bias.shortPercentage ?? (bias.longCount + bias.shortCount ? (bias.shortCount / (bias.longCount + bias.shortCount)) * 100 : 0) }) : ''}` : ''}
     ${windows.length ? `<div class="tablewrap"><table><thead><tr><th>Window</th><th>Win rate</th><th>Median return</th><th>Average return</th><th>Sharpe</th><th>Scored calls</th></tr></thead><tbody>
-    ${windows.map((w) => `<tr><td>${esc(w.window || w.label || '')}</td><td>${pct(firstVal(w.winRatePercentage, w.winRatePercent))}</td><td>${pct(firstVal(w.medianReturnPercentage, w.medianReturnPercent))}</td><td>${pct(firstVal(w.averageReturnPercentage, w.averageReturnPercent))}</td><td>${firstVal(w.sharpeRatio, w.sharpe) ?? 'no data'}</td><td>${firstVal(w.scoredPositionsCount, w.sampleSize, w.evaluatedCount) ?? 'no data'}</td></tr>`).join('')}
+    ${windows.map((w) => `<tr><td>${esc(w.window || w.label || '')}</td><td>${pct(firstVal(w.winRatePercentage, w.winRatePercent))}</td><td>${pct(firstVal(w.medianReturnPercentage, w.medianReturnPercent))}</td><td>${pct(firstVal(w.averageReturnPercentage, w.averageReturnPercent))}</td><td>${scoreText(firstVal(w.sharpeRatio, w.sharpe))}</td><td>${firstVal(w.scoredPositionsCount, w.sampleSize, w.evaluatedCount) ?? 'no data'}</td></tr>`).join('')}
     </tbody></table></div>` : ''}
     <div class="grid grid2" style="margin-top:16px">
       <div><h3>Best tracked calls</h3>${callRows(layer.bestCalls)}</div>
@@ -1952,8 +1959,8 @@ async function viewThesis(id) {
         const note = [
           b.reasonsTotal !== null && b.reasonsTotal !== undefined ? `${numFmt(b.reasonsTotal)} reasons` : null,
           b.holding ? `holding ${b.holding}` : null,
-          b.firstVoicedAt ? `first voiced ${humanTime(b.firstVoicedAt) || String(b.firstVoicedAt).slice(0, 10)}` : null,
-          b.lastSupportAt ? `last support ${humanTime(b.lastSupportAt) || String(b.lastSupportAt).slice(0, 10)}` : null,
+          b.firstVoicedAt ? `first voiced ${humanTime(b.firstVoicedAt) || 'date unavailable'}` : null,
+          b.lastSupportAt ? `last support ${humanTime(b.lastSupportAt) || 'date unavailable'}` : null,
           b.counts && typeof b.counts === 'object' ? Object.entries(b.counts).filter(([, v]) => v !== null && v !== undefined).map(([k, v]) => `${humanEventType(k)} ${v}`).join(' · ') : null,
         ].filter(Boolean).join(' · ');
         return traderCard(rich, { weight: b.weight, note: note || null });
@@ -1962,7 +1969,7 @@ async function viewThesis(id) {
   ${thesisMonitorBlock(data)}
   ${data.contextNote ? `<section class="section"><article class="card"><h2>${layerBadge('interpretation')} Context check</h2>
     <p>${esc(data.contextNote.text)}</p>
-    <p class="small muted">Checked ${esc((data.contextNote.checkedAt || '').slice(0, 10))}. Interpretation sits beside the thesis, never inside it. Citations below are the verified sources it rests on.</p>
+    <p class="small muted">Checked ${esc(humanTime(data.contextNote.checkedAt) || 'date unavailable')}. Interpretation sits beside the thesis, never inside it. Citations below are the verified sources it rests on.</p>
     ${(data.contextNote.citations || []).map((c) => {
       const url = safeHttps(c.url);
       return `<p class="small">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.title)}</a>` : esc(c.title)}${c.publishedOn ? ` · ${esc(c.publishedOn)}` : ''}</p>`;
@@ -2057,8 +2064,8 @@ function replayRows(bundle, key) {
   }
   return `<div class="rows">${rows.slice(0, 12).map((r) => `<div class="row">
     <span class="main"><a href="#/asset/${esc(assetOf(r.assetId)?.slug || tickerOf(r.assetId))}"><span class="ticker">${esc(tickerOf(r.assetId))}</span></a>${assetOf(r.assetId)?.name ? ` <span class="muted">${esc(assetOf(r.assetId).name)}</span>` : ''}
-    <div class="meta">${esc(r.direction || '')} positioning${r.smart && r.crowd ? ` · smart ${esc(r.smart.direction || '')} net ${r.smart.net ?? 'no data'} · crowd ${esc(r.crowd.direction || '')} net ${r.crowd.net ?? 'no data'} · gap ${r.gap ?? 'no data'}` : ''}${r.fadeDirection ? ` · fade ${esc(r.fadeDirection)}` : ''}${Array.isArray(r.specialists) ? ` · ${r.specialists.length} specialists` : ''}</div></span>
-    <span class="right"><span class="score">net ${r.net ?? r.netCount ?? r.netNow ?? 'no data'}</span><span class="small muted">${r.traderCount ?? 'no data'} traders${r.delta !== undefined && r.delta !== null ? ` · change ${signed(r.delta)}` : ''}${r.movementPercent !== undefined && r.movementPercent !== null ? ` · movement ${pct(r.movementPercent)}` : ''}</span></span>
+    <div class="meta">${esc(r.direction || '')} positioning${r.smart && r.crowd ? ` · smart ${esc(r.smart.direction || '')} net ${r.smart.net === null || r.smart.net === undefined ? 'no data' : minusText(r.smart.net)} · crowd ${esc(r.crowd.direction || '')} net ${r.crowd.net === null || r.crowd.net === undefined ? 'no data' : minusText(r.crowd.net)} · gap ${r.gap === null || r.gap === undefined ? 'no data' : minusText(r.gap)}` : ''}${r.fadeDirection ? ` · fade ${esc(r.fadeDirection)}` : ''}${Array.isArray(r.specialists) ? ` · ${r.specialists.length} specialists` : ''}</div></span>
+    <span class="right"><span class="score">net ${minusText(r.net ?? r.netCount ?? r.netNow ?? 'no data')}</span><span class="small muted">${r.traderCount ?? 'no data'} traders${r.delta !== undefined && r.delta !== null ? ` · change ${signed(r.delta)}` : ''}${r.movementPercent !== undefined && r.movementPercent !== null ? ` · movement ${pct(r.movementPercent)}` : ''}</span></span>
   </div>`).join('') || emptyBlock('replay', 'Nothing captured here.')}</div>
   ${rows.length > 12 ? `<p class="small muted">Showing the top 12. </p>` : ''}`;
 }
@@ -2072,14 +2079,14 @@ function compareHtml(compare) {
   const changeRows = SNAPSHOT_VIEW_LABELS.map(([key, label]) => {
     const c = compare.changes.views[key];
     return `<div class="row"><span class="main"><strong>${label}</strong>
-      <div class="meta">${c.presentEarliest ? `${esc(c.directionEarliest || '')} net ${c.netEarliest ?? 'no data'}` : 'absent'} → ${c.presentLatest ? `${esc(c.directionLatest || '')} net ${c.netLatest ?? 'no data'}` : 'absent'}${c.directionChanged ? ' · direction changed' : ''}</div></span>
+      <div class="meta">${c.presentEarliest ? `${esc(c.directionEarliest || '')} net ${c.netEarliest === null || c.netEarliest === undefined ? 'no data' : minusText(c.netEarliest)}` : 'absent'} → ${c.presentLatest ? `${esc(c.directionLatest || '')} net ${c.netLatest === null || c.netLatest === undefined ? 'no data' : minusText(c.netLatest)}` : 'absent'}${c.directionChanged ? ' · direction changed' : ''}</div></span>
       <span class="right"><span class="score">net change ${c.netChange === null ? 'no data' : signed(c.netChange)}</span></span></div>`;
   }).join('');
   const mp = compare.changes.marketPositioning;
   return `<article class="card"><h3>${layerBadge('calculated')} Earliest against latest, ${esc(compare.asset)}</h3>
     <p class="small muted">${esc(fmtTime(compare.earliest.capturedAt))} → ${esc(fmtTime(compare.latest.capturedAt))} · ${compare.bundlesWithAsset} of ${compare.snapshotCount} captures include ${esc(compare.asset)}.</p>
     <div class="rows">${changeRows}</div>
-    <p class="small">Market positioning ${esc(mp.labelEarliest || 'no data')} ${mp.longPercentageEarliest ?? 'no data'}% long → ${esc(mp.labelLatest || 'no data')} ${mp.longPercentageLatest ?? 'no data'}% long${mp.longPercentageChange === null ? '' : `, change ${signed(mp.longPercentageChange)} points`}. Theses ${compare.changes.theses.countEarliest ?? 'no data'} → ${compare.changes.theses.countLatest ?? 'no data'}.</p>
+    <p class="small">Market positioning ${esc(mp.labelEarliest || 'no data')} ${mp.longPercentageEarliest === null || mp.longPercentageEarliest === undefined ? 'no data' : minusText(mp.longPercentageEarliest)}% long → ${esc(mp.labelLatest || 'no data')} ${mp.longPercentageLatest === null || mp.longPercentageLatest === undefined ? 'no data' : minusText(mp.longPercentageLatest)}% long${mp.longPercentageChange === null ? '' : `, change ${signed(mp.longPercentageChange)} points`}. Theses ${compare.changes.theses.countEarliest ?? 'no data'} → ${compare.changes.theses.countLatest ?? 'no data'}.</p>
     <p class="small muted">Change describes positioning, not a recommendation.</p></article>`;
 }
 
@@ -2161,7 +2168,7 @@ async function viewAssets(params) {
     <div class="row" style="border:0;padding:0;background:none">
       <span class="main"><a href="${assetHref(r.asset)}"><span class="ticker">${esc(r.asset.ticker)}</span></a>
       <div class="meta">${esc(r.asset.name)} · ${esc(r.asset.assetClass || '')}</div></span>
-      <span class="right">${verdictPill(r.verdict)}<span class="score">${r.score}</span></span></div>
+      <span class="right">${verdictPill(r.verdict)}<span class="score">${minusText(r.score)}</span></span></div>
     ${positioningBar(r.positioning)}
     <p class="small muted">Coverage ${r.coverage} of 6 signals · crowd ${esc(r.crowdDirection || 'unclear')}</p>
     <div class="actions"><a class="btn ghost small" href="${assetHref(r.asset)}"><span>Open asset</span>${btnIcon('arrowRight')}</a>${watchBtn('asset', assetRefOf(r.asset), assetLabel(r.asset))}</div>
@@ -2231,10 +2238,10 @@ async function viewAsset(ticker, params) {
 function reportHtml(report) {
   const kindLayer = { record: 'verified', calculated: 'calculated', interpretation: 'interpretation', method: 'method' };
   return `<article class="card report">
-    <p class="tag">${esc(report.type)} report · ${report.mode === 'live' ? 'live data' : 'sample data'} · generated ${esc(report.generatedAt.slice(0, 19).replace('T', ' '))}</p>
+    <p class="tag">${esc(report.type)} report · ${report.mode === 'live' ? 'live data' : 'sample data'} · generated ${esc(humanTime(report.generatedAt) || 'date unavailable')}</p>
     <h2 style="font-size:30px">${esc(report.title)}</h2>
     ${layerLegend()}
-    ${report.verdict ? `<p>${layerBadge('calculated')} ${verdictPill(report.verdict.word)} score ${report.verdict.score} · coverage ${report.verdict.coverage} of ${report.verdict.coverageTotal}</p>` : ''}
+    ${report.verdict ? `<p>${layerBadge('calculated')} ${verdictPill(report.verdict.word)} score ${minusText(report.verdict.score)} · coverage ${report.verdict.coverage} of ${report.verdict.coverageTotal}</p>` : ''}
     ${report.sections.map((s) => `<section><p>${layerBadge(kindLayer[s.kind] || 'method')}</p><h3>${esc(s.heading)}</h3>${s.lines.map((l) => `<p>${esc(l)}</p>`).join('')}</section>`).join('')}
     <section><p>${layerBadge('method')}</p><h3>How this was calculated</h3><p>${esc(report.methodology)}</p><p class="small muted">Full formula and limits in <a href="#/settings">Settings</a>.</p></section>
   </article>`;
@@ -2386,7 +2393,7 @@ function guardianAnswerHtml(data) {
     </div>
     <p class="guardianAnswer">${esc(data.answer)}</p>
     ${data.clientAction?.type === 'watch_add' ? `<p class="guardianWatchNote">${icon('check', 'btnicon', 15)}<span><strong>${esc(data.clientAction.label)}</strong> is on your main watchlist. <a href="#/watchlists">Open watchlists</a></span></p>` : ''}
-    ${data.injectionDetected ? '<p class="small error">Instruction-like text in source material was isolated and ignored.</p>' : ''}
+    ${data.injectionDetected ? '<p class="small error">Instruction like text in source material was isolated and ignored.</p>' : ''}
     ${data.steps?.length ? `<details class="guardianDetails">
       <summary><span>What the Guardian checked</span><span class="guardianDetailsCount">${checkedCount} of ${data.steps.length}</span>${icon('chevronDown', 'btnicon guardianDetailsChevron', 15)}</summary>
       <ol class="guardianSteps" aria-label="What the Guardian checked">${data.steps.map((step, i) => `<li class="guardianStep is-${esc(step.status)}" style="animation-delay:${i * 70}ms">${stepIcon(step.status)}<span><strong>${esc(step.label)}</strong><span class="muted"> · ${esc(step.detail)}</span></span></li>`).join('')}</ol>
@@ -2678,7 +2685,7 @@ async function viewAlerts() {
   const unread = state.alerts.filter((a) => !a.read && (!mode || a.mode === mode)).length;
   const watchedAssets = state.watchlists.flatMap((w) => w.items.filter((i) => i.kind === 'asset'));
   const historyRow = (a) => `<a class="row" href="${esc(a.href)}">
-      <span class="main"><strong>${esc(a.title)}</strong><div class="meta">${esc(a.detail)} · derived ${esc(a.at.slice(0, 16).replace('T', ' '))}</div></span>
+      <span class="main"><strong>${esc(a.title)}</strong><div class="meta">${esc(a.detail)} · derived ${esc(humanTime(a.at) || 'date unavailable')}</div></span>
       <span class="right"><span class="pill noedge">${icon('alerts', 'pillicon', 13)}<span>${esc(a.kind)}</span></span><span class="pill ${a.read ? 'noedge' : 'fade'}">${icon(a.read ? 'check' : 'dot', 'pillicon', 13)}<span>${a.read ? 'read' : 'new'}</span></span></span></a>`;
   view().innerHTML = `
   <p class="kicker">Intelligence Radar · Alerts</p><h1>Signals worth a look.</h1>
@@ -2938,7 +2945,7 @@ if (legacy.get('q') && !location.hash) {
 saveState();
 api('/api/health').then((h) => { setMode(h.mode); saveState(); }).catch(() => {
   const pill = $('#modePill');
-  pill.innerHTML = `${icon('alert', 'modepilldot', 14)}<span class="modepilllabel">Records unavailable</span>`;
+  pill.innerHTML = `${icon('alert', 'modepillalert', 16)}<span class="modepilllabel">Records unavailable</span>`;
   pill.className = 'modepill';
 });
 render();

@@ -51,10 +51,10 @@ const cleanName = (value, fallback = 'unnamed record') =>
 const cleanTicker = (value) =>
   String(value || '').replace(/[^A-Za-z0-9.\-]/g, '').slice(0, 16) || 'asset';
 const numText = (value, fallback = 'no data') =>
-  (typeof value === 'number' && Number.isFinite(value) ? String(value) : fallback);
+  (typeof value === 'number' && Number.isFinite(value) ? String(value).replace(/^-/, '\u2212') : fallback);
 const signedText = (value) =>
   (typeof value === 'number' && Number.isFinite(value)
-    ? (value > 0 ? `+${value}` : String(value)) : 'no data');
+    ? (value > 0 ? `+${value}` : String(value).replace(/^-/, '\u2212')) : 'no data');
 
 function extractAsset(question) {
   // Exact slug from a retrieved record, like equities-bb. Identity,

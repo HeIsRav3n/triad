@@ -1,3 +1,4 @@
+const plainNum = (v) => String(v ?? 'no data').replace(/^-/, '−');
 // Pure watchlist and alert logic. Imported by the browser app and unit
 // tested from Node. Persistence lives in the app layer (localStorage now,
 // Neon Postgres schema provided for account sync later).
@@ -62,21 +63,21 @@ export function deriveAlerts(state, overview, now = new Date().toISOString()) {
   for (const row of overview?.crowded || []) {
     const ticker = row.asset?.ticker;
     if (prefs.crowded && watchedAssets.has(ticker)) {
-      push(`crowded:${ticker}:${row.direction}`, 'crowded', `${ticker} positioning is crowded ${row.direction}`, `Net ${row.net}. Verdict ${row.verdict} at ${row.score}.`, `#/asset/${ticker}`);
+      push(`crowded:${ticker}:${row.direction}`, 'crowded', `${ticker} positioning is crowded ${row.direction}`, `Net ${plainNum(row.net)}. Verdict ${row.verdict} at ${plainNum(row.score)}.`, `#/asset/${ticker}`);
     }
     if (prefs.verdict && watchedAssets.has(ticker) && row.verdict === 'FADE') {
-      push(`fade:${ticker}`, 'verdict', `${ticker} verdict reads FADE`, `Score ${row.score}. The crowd side looks fragile.`, `#/asset/${ticker}`);
+      push(`fade:${ticker}`, 'verdict', `${ticker} verdict reads FADE`, `Score ${plainNum(row.score)}. The crowd side looks fragile.`, `#/asset/${ticker}`);
     }
   }
   for (const row of overview?.disagreement || []) {
     const ticker = row.asset?.ticker;
     if (prefs.disagreement && watchedAssets.has(ticker)) {
-      push(`disagree:${ticker}`, 'disagreement', `Smart money disagrees with the crowd on ${ticker}`, `Smart ${row.smartDirection}, crowd ${row.crowdDirection}, gap ${row.gap}.`, `#/asset/${ticker}`);
+      push(`disagree:${ticker}`, 'disagreement', `Smart money disagrees with the crowd on ${ticker}`, `Smart ${row.smartDirection}, crowd ${row.crowdDirection}, gap ${plainNum(row.gap)}.`, `#/asset/${ticker}`);
     }
   }
   for (const t of overview?.thesisDevelopments || []) {
     if (prefs.thesis && t.assetTicker && watchedAssets.has(t.assetTicker)) {
-      push(`thesis:${t.id}`, 'thesis', `Thesis on ${t.assetTicker}: ${t.title}`, `${t.side} side, importance ${t.importance}, ${t.backerCount} backers.`, '#/thesisradar');
+      push(`thesis:${t.id}`, 'thesis', `Thesis on ${t.assetTicker}: ${t.title}`, `${t.side} side, importance ${plainNum(t.importance)}, ${plainNum(t.backerCount)} backers.`, '#/thesisradar');
     }
   }
   const retained = overview?.mode ? state.alerts.filter((a) => a.mode === overview.mode) : state.alerts;

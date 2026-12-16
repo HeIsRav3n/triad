@@ -204,11 +204,11 @@ test('check prints verdict, score, coverage, evidence and the trader cap', async
   assert.equal(err, '');
   assert.equal(calls[0], 'https://triad-0sho.onrender.com/api/verdict?q=BTC&trader=loudlarry');
   assert.match(out, /BTC Bitcoin: NO EDGE \(crowd long\)/);
-  assert.match(out, /Score 24 of 100 \(trade layer 64, trader adjustment -20\)/);
+  assert.match(out, /Score 24 of 100 \(trade layer 64, trader adjustment −20\)/);
   assert.match(out, /Coverage: 5 of 6 signals had data \(strong\)\. Missing signals score zero\./);
   assert.match(out, /Positioning: 61 tracked traders long, 19 short\./);
   assert.match(out, /Smart money alignment: \+18\.0 \(smart money net long 32\.0%, crowd net long 55\.0%\)/);
-  assert.match(out, /Crowding cost: -10\.0 \(8 traders net long, open return \+12\.4%\)/);
+  assert.match(out, /Crowding cost: −10\.0 \(8 traders net long, open return \+12\.4%\)/);
   assert.match(out, /Leaders confluence: no data, scores zero/);
   assert.match(out, /Thesis balance: \+2\.0 \(7 theses counted, long weight 42, short weight 18\)/);
   assert.match(out, /Trader: Loud Larry @loudlarry on x reads Antiskilled pattern/);
@@ -248,7 +248,7 @@ test('crowded reads the board and trending reads the overview', async () => {
   assert.equal(crowded.code, 0);
   assert.match(crowded.calls[0], /\/api\/board$/);
   assert.match(crowded.out, /Most crowded trades right now/);
-  assert.match(crowded.out, /BTC {2}crowd long · 18 traders · net \+12 · open return \+9\.5% · FADE · quick score -40 · 4 of 6 signals/);
+  assert.match(crowded.out, /BTC {2}crowd long · 18 traders · net \+12 · open return \+9\.5% · FADE · quick score −40 · 4 of 6 signals/);
   assert.match(crowded.out, /quick scores from positioning signals only/);
 
   const trending = await runCli(['trending'], {
@@ -309,7 +309,7 @@ test('trader prints label, windows, ranking and best and worst calls', async () 
   assert.match(out, /30D: win rate 62\.0%, median return \+3\.1%, 84 scored calls/);
   assert.match(out, /Effect on a verdict: \+10\./);
   assert.match(out, /Best tracked calls:\n {2}BTC · long · 30 day return \+42\.5%/);
-  assert.match(out, /Worst tracked calls:\n {2}ETH · long · 30 day return -18\.2%/);
+  assert.match(out, /Worst tracked calls:\n {2}ETH · long · 30 day return −18\.2%/);
   assert.match(out, /Not a full brokerage record\./);
 });
 
@@ -327,8 +327,8 @@ test('compare puts traders side by side and names the higher skill score', async
   );
   assert.equal(code, 0);
   assert.match(calls[0], /\/api\/compare\?traders=adasharp%2Cloudlarry$/);
-  assert.match(out, /Higher skill score: Ada Sharp \(62 against -48, on 84 against 120 scored calls\)\./);
-  assert.match(out, /Effect on a verdict: -20 and caps the score at 24\./);
+  assert.match(out, /Higher skill score: Ada Sharp \(62 against −48, on 84 against 120 scored calls\)\./);
+  assert.match(out, /Effect on a verdict: −20 and caps the score at 24\./);
 
   const partial = await runCli(['compare', 'adasharp', 'ghost'], {
     '/api/compare': ok({ mode: 'live', traders: [data.traders[0]] }),

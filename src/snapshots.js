@@ -132,7 +132,7 @@ export function buildSnapshotBundle({
 
   const notes = [];
   if (mode === 'sample') notes.push('Demo bundle from sample fixtures in documented Centaur shapes. Not live history, never mixed with live bundles.');
-  if (missingViews.length) notes.push(`Incomplete bundle: ${missingViews.join(', ')} unavailable in this read, named not hidden.`);
+  if (missingViews.length) notes.push(`Incomplete bundle: ${missingViews.map((key) => SNAPSHOT_VIEWS.find(([k]) => k === key)?.[1] || key).join(', ')} unavailable in this read, named not hidden.`);
   if (thesisRows === null) notes.push('Ranked theses unavailable in this read.');
   if (statRows === null) notes.push('Asset stats unavailable in this read.');
   // Upstream reads are capped (asset stats 50 ids, asset metadata

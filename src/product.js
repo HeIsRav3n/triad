@@ -19,6 +19,9 @@ const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const round1 = (v) => Math.round(v * 10) / 10;
 const round2 = (v) => Math.round(v * 100) / 100;
 const DAY_MS = 86_400_000;
+const plainNum = (v) => String(v ?? 'no data').replace(/^-/, '−');
+const signedNum = (v) => `${Number(v) > 0 ? '+' : ''}${plainNum(v)}`;
+const plainDate = (v) => { const t = v ? Date.parse(v) : NaN; return Number.isFinite(t) ? new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(t)) : 'date unavailable'; };
 const parseTime = (v) => {
   const t = v ? Date.parse(v) : NaN;
   return Number.isFinite(t) ? t : null;
@@ -267,7 +270,7 @@ export function traderDna(input = {}) {
       || concentration.hhi >= rules.concentratedHhi
       ? 'Concentrated'
       : concentration.hhi <= rules.diversifiedHhi ? 'Diversified' : 'Moderate';
-    concentration.note = 'Position-count concentration only. Records carry no position sizes, so capital exposure is not calculable.';
+    concentration.note = 'Position count concentration only. Records carry no position sizes, so capital exposure is not calculable.';
   } else {
     insufficient.push('Exposure concentration: no asset focus shares and fewer than 3 retrieved positions.');
   }
@@ -326,7 +329,7 @@ export function traderDna(input = {}) {
       scoredSampleSize: num(input.sampleSize),
       note: 'DNA describes tracked public calls in the retrieved records, not a full brokerage record.',
     },
-    methodology: 'Preferred assets and direction come from Centaur trader stats when present, otherwise from retrieved position counts with the basis stated. Frequency is retrieved positions per 30 days over the observed open-time span. Concentration is a Herfindahl index over position-count shares. Consistency compares win rates and median signs across scored windows. Duration uses close timestamps only.',
+    methodology: 'Preferred assets and direction come from Centaur trader stats when present, otherwise from retrieved position counts with the basis stated. Frequency is retrieved positions per 30 days over the observed open time span. Concentration is a Herfindahl index over position count shares. Consistency compares win rates and median signs across scored windows. Duration uses close timestamps only.',
     insufficient,
   };
 }
@@ -406,19 +409,19 @@ export function crowdShiftCategories(overview = {}) {
       if (!row || num(row.net) === null || !row.direction) continue;
       if (Math.abs(row.net) >= rules.strongNetMagnitude) {
         const key = row.direction === 'long' ? 'strongBullish' : row.direction === 'short' ? 'strongBearish' : null;
-        if (key) entry.reasons[key].push(`${view} view: ${row.direction} net ${row.net}, at or above the ${rules.strongNetMagnitude} threshold`);
+        if (key) entry.reasons[key].push(`${view} view: ${row.direction} net ${plainNum(row.net)}, at or above the ${rules.strongNetMagnitude} threshold`);
       }
     }
     const dis = entry.rows.disagreement;
     if (dis && ((dis.smartDirection && dis.crowdDirection && dis.smartDirection !== dis.crowdDirection)
       || (num(dis.gap) !== null && dis.gap >= rules.disagreementGap))) {
-      entry.reasons.disagreements.push(`smart money ${dis.smartDirection || 'unclear'} against crowd ${dis.crowdDirection || 'unclear'}, gap ${dis.gap ?? 'no data'}`);
+      entry.reasons.disagreements.push(`smart money ${dis.smartDirection || 'unclear'} against crowd ${dis.crowdDirection || 'unclear'}, gap ${plainNum(dis.gap)}`);
     }
     const crowdedRow = entry.rows.crowded;
     if (crowdedRow) {
-      entry.reasons.crowded.push(`Crowd Fade view: crowded ${crowdedRow.direction || 'unclear'}, net ${crowdedRow.net ?? 'no data'}, open return ${crowdedRow.openReturnPercent ?? 'no data'} percent`);
+      entry.reasons.crowded.push(`Crowd Fade view: crowded ${crowdedRow.direction || 'unclear'}, net ${plainNum(crowdedRow.net)}, open return ${plainNum(crowdedRow.openReturnPercent)} percent`);
       if (crowdedRow.verdict === 'FADE') {
-        entry.reasons.potentialFades.push(`quick verdict reads FADE at score ${crowdedRow.score}`);
+        entry.reasons.potentialFades.push(`quick verdict reads FADE at score ${plainNum(crowdedRow.score)}`);
       }
       if (dis && dis.smartDirection && crowdedRow.direction && dis.smartDirection !== crowdedRow.direction) {
         entry.reasons.potentialFades.push(`smart money ${dis.smartDirection} stands opposite the crowded ${crowdedRow.direction} side`);
@@ -426,16 +429,16 @@ export function crowdShiftCategories(overview = {}) {
       if (num(crowdedRow.openReturnPercent) !== null && num(crowdedRow.net) !== null
         && crowdedRow.openReturnPercent >= rules.fadeOpenReturnPercent
         && Math.abs(crowdedRow.net) >= rules.strongNetMagnitude) {
-        entry.reasons.potentialFades.push(`open return ${crowdedRow.openReturnPercent} percent on net ${crowdedRow.net}, late and crowded by the stated thresholds`);
+        entry.reasons.potentialFades.push(`open return ${plainNum(crowdedRow.openReturnPercent)} percent on net ${plainNum(crowdedRow.net)}, late and crowded by the stated thresholds`);
       }
     }
     const trendingRow = entry.rows.trending;
     if (trendingRow && num(trendingRow.delta) !== null && Math.abs(trendingRow.delta) >= rules.significantNetDelta) {
-      entry.reasons.significantChanges.push(`net change ${trendingRow.delta > 0 ? '+' : ''}${trendingRow.delta} over seven days, at or above the ${rules.significantNetDelta} threshold`);
+      entry.reasons.significantChanges.push(`net change ${signedNum(trendingRow.delta)} over seven days, at or above the ${rules.significantNetDelta} threshold`);
     }
     const earlyRow = entry.rows.early;
     if (earlyRow && num(earlyRow.movementPercent) !== null && Math.abs(earlyRow.movementPercent) >= rules.significantMovementPercent) {
-      entry.reasons.significantChanges.push(`early movement ${earlyRow.movementPercent} percent with ${earlyRow.traderCount ?? 'no data'} traders`);
+      entry.reasons.significantChanges.push(`early movement ${plainNum(earlyRow.movementPercent)} percent with ${plainNum(earlyRow.traderCount)} traders`);
     }
     for (const key of Object.keys(categories)) {
       if (entry.reasons[key].length) {
@@ -480,12 +483,12 @@ export function crowdShiftCategories(overview = {}) {
 //   now: ISO string (injectable for tests)
 // }
 // Checks, each naming the records it rests on:
-//   1. Positioning vs narrative: one-sided positioning while the
-//      importance-weighted thesis narrative leans the other way.
+//   1. Positioning vs narrative: one sided positioning while the
+//      importance weighted thesis narrative leans the other way.
 //   2. Smart money vs crowd directions differ.
 //   3. Specialists stand opposite the crowd direction.
 //   4. Conflicting theses: both sides carry a material share of
-//      importance-weighted narrative.
+//      importance weighted narrative.
 //   5. Backers reducing: only when a record carries backerDelta or
 //      previousBackerCount. Current counts alone cannot show a
 //      reduction, so that check reads insufficient, never guessed.
@@ -528,7 +531,7 @@ export function evidenceConflicts(input = {}) {
 
   // 1. Positioning vs narrative
   if (positioning && narrativeShare && crowdDirection) {
-    checksRun.push('Positioning against importance-weighted thesis narrative');
+    checksRun.push('Positioning against importance weighted thesis narrative');
     const opposite = crowdDirection === 'long' ? 'short' : 'long';
     if (oneSided && narrativeShare[opposite] >= rules.narrativeDominancePercent) {
       conflicts.push({
@@ -543,7 +546,7 @@ export function evidenceConflicts(input = {}) {
       });
     }
   } else {
-    insufficient.push('Positioning vs narrative: needs positioning percentages and at least one importance-ranked thesis.');
+    insufficient.push('Positioning vs narrative: needs positioning percentages and at least one importance ranked thesis.');
   }
 
   // 2. Smart money vs crowd
@@ -556,9 +559,9 @@ export function evidenceConflicts(input = {}) {
         severity: 'high',
         title: `Smart money ${smart.smart.direction}, crowd ${smart.crowd.direction}`,
         records: [
-          `Smart money: ${smart.smart.longs ?? 'no data'} long, ${smart.smart.shorts ?? 'no data'} short, net ${smart.smart.net ?? 'no data'}`,
-          `Crowd: ${smart.crowd.longs ?? 'no data'} long, ${smart.crowd.shorts ?? 'no data'} short, net ${smart.crowd.net ?? 'no data'}`,
-          `Gap ${smart.gap ?? 'no data'} in the Smart Money vs Crowd view`,
+          `Smart money: ${plainNum(smart.smart.longs)} long, ${plainNum(smart.smart.shorts)} short, net ${plainNum(smart.smart.net)}`,
+          `Crowd: ${plainNum(smart.crowd.longs)} long, ${plainNum(smart.crowd.shorts)} short, net ${plainNum(smart.crowd.net)}`,
+          `Gap ${plainNum(smart.gap)} in the Smart Money vs Crowd view`,
         ],
       });
     }
@@ -605,7 +608,7 @@ export function evidenceConflicts(input = {}) {
       });
     }
   } else {
-    insufficient.push('Conflicting theses: no importance-ranked theses returned for this asset.');
+    insufficient.push('Conflicting theses: no importance ranked theses returned for this asset.');
   }
 
   // 5. Backers reducing, only where the record carries history
@@ -621,8 +624,8 @@ export function evidenceConflicts(input = {}) {
           severity: 'medium',
           title: `Backers reducing on "${t.title}"`,
           records: [
-            `Backer change ${delta} in the record, now ${t.backerCount ?? 'no data'} backers`,
-            `Thesis side ${t.side || 'unclear'}, importance ${t.importance ?? 'no data'}`,
+            `Backer change ${plainNum(delta)} in the record, now ${plainNum(t.backerCount)} backers`,
+            `Thesis side ${t.side || 'unclear'}, importance ${plainNum(t.importance)}`,
           ],
         });
       }
@@ -631,15 +634,15 @@ export function evidenceConflicts(input = {}) {
     insufficient.push('Backers reducing: retrieved records carry current backer counts only, no backer history, so a reduction cannot be shown or ruled out.');
   }
 
-  // 6. Stale narrative under one-sided positioning
+  // 6. Stale narrative under one sided positioning
   if (strongest && parseTime(strongest.lastSupportAt) !== null && oneSided) {
-    checksRun.push('Strongest thesis support recency under one-sided positioning');
+    checksRun.push('Strongest thesis support recency under one sided positioning');
     const ageDays = (now - parseTime(strongest.lastSupportAt)) / DAY_MS;
     if (ageDays > rules.staleSupportDays) {
       conflicts.push({
         kind: 'stale_narrative',
         severity: 'low',
-        title: 'One-sided positioning rests on a stale strongest thesis',
+        title: 'One sided positioning rests on a stale strongest thesis',
         records: [
           `Strongest thesis "${strongest.title}" last supported ${round1(ageDays)} days ago`,
           `Positioning ${longPct} percent long, one sided by the ${rules.oneSidedPositioningPercent} percent threshold`,
@@ -740,7 +743,7 @@ export function buildIntelligenceGraph(input = {}) {
       id,
       kind: 'thesis',
       label: thesis.title || `Thesis ${thesis.id}`,
-      sublabel: `${thesis.side === 'long' ? 'Bullish' : thesis.side === 'short' ? 'Bearish' : 'Mixed'} · importance ${thesis.importance ?? 'no data'} · ${thesis.backerCount ?? 'no data'} backers`,
+      sublabel: `${thesis.side === 'long' ? 'Bullish' : thesis.side === 'short' ? 'Bearish' : 'Mixed'} · importance ${plainNum(thesis.importance)} · ${plainNum(thesis.backerCount)} backers`,
       href: `#/thesis/${thesis.id}`,
     });
     addEdge(id, `asset:${ticker}`, 'argues about', `Ranked thesis on ${ticker}, side ${thesis.side || 'unclear'}`);
@@ -760,7 +763,7 @@ export function buildIntelligenceGraph(input = {}) {
     evidenceItems.push({
       id: `evidence:feed:${group.id}`,
       label: group.trader?.name ? `Post by ${group.trader.name}` : 'Source post',
-      sublabel: `${group.platform || 'source'} · ${String(group.writtenAt || '').slice(0, 10)}`,
+      sublabel: `${group.platform || 'source'} · ${plainDate(group.writtenAt)}`,
       trader: group.trader,
       assetTicker: group.events?.[0]?.asset?.ticker || group.events?.[0]?.asset?.symbol || null,
       assetSymbol: group.events?.[0]?.asset?.symbol || null,
@@ -776,7 +779,7 @@ export function buildIntelligenceGraph(input = {}) {
     evidenceItems.push({
       id: `evidence:event:${event.id}`,
       label: `${event.type || 'event'} ${event.direction || ''}`.trim(),
-      sublabel: `${event.trader?.name || 'Tracked trader'} · ${String(event.timeOfEvent || '').slice(0, 10)}`,
+      sublabel: `${event.trader?.name || 'Tracked trader'} · ${plainDate(event.timeOfEvent)}`,
       trader: event.trader,
       assetTicker: event.asset?.ticker || event.asset?.symbol || null,
       assetSymbol: event.asset?.symbol || null,
@@ -815,7 +818,7 @@ export function buildIntelligenceGraph(input = {}) {
     insufficient: nodeList.length <= 1
       ? ['No trader, thesis or evidence relationships for this asset in the retrieved records.']
       : [],
-    methodology: 'Edges exist only where a record evidences the relationship: top trader and specialist lists, thesis backers, thesis asset, evidence author and classified event asset. Co-occurrence never creates an edge.',
+    methodology: 'Edges exist only where a record evidences the relationship: top trader and specialist lists, thesis backers, thesis asset, evidence author and classified event asset. Co occurrence never creates an edge.',
   };
 }
 

@@ -151,7 +151,7 @@ export function validateTicker(input) {
   if (!value) return fail('Pass a ticker or asset name.');
   if (value.length > 20) return fail('Ticker is too long.');
   if (!/^[A-Z0-9][A-Z0-9.\-/^=]*$/.test(value)) {
-    return fail('Ticker may only contain letters, digits and . - / ^ = characters.');
+    return fail('Ticker may only contain letters, digits, dot, hyphen, slash, caret and equals characters.');
   }
   return pass(value);
 }
@@ -164,7 +164,7 @@ export function validateHandle(input) {
   if (!value) return fail('Pass a tracked trader name or handle.');
   if (value.length > 64) return fail('Handle is too long.');
   if (!/^[A-Za-z0-9][A-Za-z0-9._\- ]*$/.test(value)) {
-    return fail('Handle may only contain letters, digits, spaces and . _ - characters.');
+    return fail('Handle may only contain letters, digits, spaces, dot, underscore and hyphen characters.');
   }
   return pass(value);
 }
@@ -177,7 +177,7 @@ export function validateId(input, { maxLength = 128 } = {}) {
   if (!value) return fail('Id is required.');
   if (value.length > maxLength) return fail('Id is too long.');
   if (value.includes('..') || !/^[A-Za-z0-9][A-Za-z0-9._:\-]*$/.test(value)) {
-    return fail('Id may only contain letters, digits and . _ : - characters.');
+    return fail('Id may only contain letters, digits, dot, underscore, colon and hyphen characters.');
   }
   return pass(value);
 }

@@ -538,7 +538,7 @@ async function traderLayerPayload(traderQuery) {
     worstCalls: calls.worst.map(shapeCall),
     recentPositions,
     thesesBacked,
-    thesesBackedBasis: 'top theses whose latestSupport names this trader; not every thesis the trader has ever backed',
+    thesesBackedBasis: 'top theses whose latest support names this trader; not every thesis the trader has ever backed',
     evidenceFeed,
     evidenceMessages,
     evidenceEvents,
@@ -636,11 +636,11 @@ async function verdictPayload(query, traderQuery) {
     traderLayer,
     layers: {
       trader: traderLayer && !traderLayer.notFound
-        ? `${traderLayer.trader.name} reads ${traderLayer.assessment.label} on ${traderLayer.assessment.sampleSize} scored public calls. Adjustment ${verdict.traderAdjustment >= 0 ? '+' : ''}${verdict.traderAdjustment}${verdict.capped ? ', capped so a weak source cannot carry a follow' : ''}.`
+        ? `${traderLayer.trader.name} reads ${traderLayer.assessment.label} on ${traderLayer.assessment.sampleSize} scored public calls. Adjustment ${verdict.traderAdjustment > 0 ? '+' : ''}${String(verdict.traderAdjustment).replace(/^-/, '−')}${verdict.capped ? ', capped so a weak source cannot carry a follow' : ''}.`
         : traderLayer?.notFound
           ? `No tracked trader matched "${traderLayer.query}". Trade and thesis layers only.`
           : 'No trader named. Add one to check the source behind the call.',
-      trade: `Trade layer score ${verdict.baseScore} from ${verdict.coverage} of ${verdict.coverageTotal} Centaur signals. Crowd is ${verdict.crowdDirection || 'unclear'}.`,
+      trade: `Trade layer score ${String(verdict.baseScore).replace(/^-/, '−')} from ${verdict.coverage} of ${verdict.coverageTotal} Centaur signals. Crowd is ${verdict.crowdDirection || 'unclear'}.`,
       thesis: theses && theses.length
         ? `${theses.length} ranked theses weighed, strongest arguments shown with backers and wrong if lines.`
         : 'No ranked theses available on this asset right now.',
@@ -1385,7 +1385,7 @@ function discoverOptionsFrom(url) {
     const raw = url.searchParams.get(name);
     if (raw === null || raw === '') continue;
     if (!/^\d{1,6}$/.test(raw.trim())) {
-      return { error: `${name} must be a whole number.` };
+      return { error: `${{ minSample: 'Minimum sample', page: 'Page', pageSize: 'Page size' }[name] || 'Value'} must be a whole number.` };
     }
     options[name] = Number(raw);
   }
@@ -1490,7 +1490,7 @@ export function createAppServer(options = {}) {
           }
           if (!isAdminRequest(req.headers, process.env)) {
             recordAudit({ action: 'admin.snapshots.capture', actor: 'anonymous', outcome: 'denied' });
-            return sendJson(res, 401, { success: false, error: { code: 'ADMIN_UNAUTHORIZED', message: 'Manual snapshot capture requires the operator token. Set TRIAD_ADMIN_TOKEN on the server and send it as x-triad-admin-token.' } });
+            return sendJson(res, 401, { success: false, error: { code: 'ADMIN_UNAUTHORIZED', message: 'Manual snapshot capture requires the operator token. Set TRIAD_ADMIN_TOKEN on the server and send it in the operator token header.' } });
           }
           // Drain any small body so the connection stays clean. The
           // cap is cumulative: chunked encoding must not bypass it.
@@ -1560,7 +1560,7 @@ export function createAppServer(options = {}) {
         if (path === '/api/admin/status') {
           if (!isAdminRequest(req.headers, process.env)) {
             recordAudit({ action: 'admin.status', actor: 'anonymous', outcome: 'denied' });
-            return sendJson(res, 401, { success: false, error: { code: 'ADMIN_UNAUTHORIZED', message: 'Admin status requires the operator token. Set TRIAD_ADMIN_TOKEN on the server and send it as x-triad-admin-token.' } });
+            return sendJson(res, 401, { success: false, error: { code: 'ADMIN_UNAUTHORIZED', message: 'Admin status requires the operator token. Set TRIAD_ADMIN_TOKEN on the server and send it in the operator token header.' } });
           }
           const ov = await overviewPayload();
           const quality = {
@@ -1717,7 +1717,7 @@ export function createAppServer(options = {}) {
               circuitBreaker: circuitBreakerState(),
               freshnessThresholds: FRESHNESS_THRESHOLDS,
               methodologyVersion: METHODOLOGY_VERSION,
-              aiSafety: 'Claims carry supporting record ids, contradictory evidence, retrieval time, period and validation status. Source text is untrusted and isolated. Eval dataset: test/fixtures/ai-eval.json, run node scripts/ai-eval.js.',
+              aiSafety: 'Claims carry supporting record ids, contradictory evidence, retrieval time, period and validation status. Source text is untrusted and isolated. Eval dataset is included in the repository.',
               snapshots: 'Collector captures timestamped bundles of the six views plus theses and asset stats, hash deduped, modes never mixed. Scheduled capture is live only every SNAPSHOT_INTERVAL_MS (default 15 minutes), first capture shortly after boot. Sample bundles need explicit token protected manual capture and stay labelled demo. Storage priority is Postgres via DATABASE_URL (Neon primary, durable when set with its driver installed), then legacy Supabase REST, then local JSONL with an ephemeral filesystem warning. Boot reload merges reachable stores. History accumulates from first live capture; backtesting still needs horizon outcomes and a named price source.',
               snapshotStatus: await snapshotCollector.ensureLoaded(),
               weights: WEIGHTS,

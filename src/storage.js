@@ -143,7 +143,7 @@ export function createStorage({ query = null, env = process.env } = {}) {
         // Honest failure, secret safe: code/name only, never the raw
         // driver message, which can carry connection details.
         const code = err?.code || err?.name || 'error';
-        const wrapped = new Error(`storage auto-schema (${group}) failed (${code}). Tables were not created; check DATABASE_URL permissions. Connection details withheld.`);
+        const wrapped = new Error(`storage automatic schema (${group}) failed (${code}). Tables were not created; check DATABASE_URL permissions. Connection details withheld.`);
         wrapped.code = err?.code || 'AUTO_SCHEMA_FAILED';
         throw wrapped;
       }));

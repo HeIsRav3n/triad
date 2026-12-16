@@ -130,7 +130,7 @@ export function createAvatarProxy({
         .split(';')[0].trim().toLowerCase();
       const expected = IMAGE_TYPES.get(declaredType);
       if (!expected) {
-        throw Object.assign(new Error('Avatar source returned a non-image response.'), { status: 502, code: 'AVATAR_TYPE' });
+        throw Object.assign(new Error('Avatar source returned a non image response.'), { status: 502, code: 'AVATAR_TYPE' });
       }
       const bytes = await readBounded(response, maxBytes);
       const sniffed = sniffImageType(bytes);

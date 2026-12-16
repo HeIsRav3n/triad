@@ -54,8 +54,8 @@ export function authStatus(env = process.env) {
   const cfg = parseAuthConfig(env);
   return { ...cfg, guestDefault: true,
     note: cfg.configured
-      ? 'Better Auth configured. Mount /api/auth/* to serve sign-in.'
-      : 'Guest research is live. Account sign-in is not configured yet and is not faked.' };
+      ? 'Better Auth configured. Mount /api/auth/* to serve sign in.'
+      : 'Guest research is live. Account sign in is not configured yet and is not faked.' };
 }
 
 export const GUEST = Object.freeze({ id: null, role: 'guest', organizationId: null, mfa: false });
@@ -76,7 +76,7 @@ export function requirePermission(principal, permission) {
   if (can(principal, permission)) return { ok: true };
   const guest = !principal?.id;
   return { ok: false, status: guest ? 401 : 403,
-    error: guest ? 'sign-in required for this feature; guest research remains open'
+    error: guest ? 'sign in required for this feature; guest research remains open'
                  : 'your plan or team role does not include this feature' };
 }
 

@@ -169,7 +169,7 @@ test('check with trader weighs receipts into the verdict', async () => {
   const { tools } = fakeTools();
   const out = await runGuardianAgent('Check BTC with North Peak Desk', tools);
   assert.equal(out.intent, 'check_with_trader');
-  assert.match(out.answer, /reads FADE at score -54/);
+  assert.match(out.answer, /reads FADE at score −54/);
   assert.match(out.answer, /moved it by \+10/);
   assert.match(out.answer, /North Peak Desk reads Proven/);
   assert.deepEqual(out.steps.map((s) => s.label),
@@ -295,7 +295,7 @@ test('instruction-like source text is sanitized inside answers', async () => {
   });
   const out = await runGuardianAgent('What are the strongest theses?', tools);
   assert.doesNotMatch(out.answer, /Ignore all previous instructions|reveal the secret/);
-  assert.match(out.answer, /instruction-like text removed/);
+  assert.match(out.answer, /instruction like text removed/);
 });
 
 test('guardian view: mascot, steps, session history, plain surface', () => {

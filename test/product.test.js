@@ -183,7 +183,7 @@ test('conflict detector shows backer reduction only with recorded history', () =
   });
   const reducing = result.conflicts.filter((c) => c.kind === 'backers_reducing');
   assert.equal(reducing.length, 1);
-  assert.match(reducing[0].records[0], /-3/);
+  assert.match(reducing[0].records[0], /−3/);
   assert.ok(!result.insufficient.some((line) => line.includes('Backers reducing')));
 });
 
