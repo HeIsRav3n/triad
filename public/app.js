@@ -1,6 +1,6 @@
-import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216p';
-import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216p';
-import { verdictUpgrades, simulateStress, whatChanged } from './upgrades.js?v=20261216p';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216q';
+import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216q';
+import { verdictUpgrades, simulateStress, whatChanged } from './upgrades.js?v=20261216q';
 
 const $ = (s) => document.querySelector(s);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -156,7 +156,7 @@ const btnIcon = (name) => icon(name, 'btnicon', 16);
 // versioned SVGs, decorative because the section title carries meaning.
 const SECTION_ICONS = new Set(['signalproof', 'crowdshift', 'thesisradar', 'guardian', 'intelligence', 'evidence', 'discover', 'watchlist', 'reports', 'cli']);
 const sectionIcon = (name, size = 44) => SECTION_ICONS.has(name)
-  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216p" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
+  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216q" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
   : icon(name, 'sectionIconFallback', size);
 const ROUTE_SECTION_ICON = { discover: 'discover', opportunities: 'discover', signalproof: 'signalproof', crowdshift: 'crowdshift', thesisradar: 'thesisradar', intelligence: 'intelligence', ai: 'guardian', evidence: 'evidence', reports: 'reports', watchlists: 'watchlist', saved: 'reports' };
 const navIcon = (route) => ROUTE_SECTION_ICON[route] ? sectionIcon(ROUTE_SECTION_ICON[route], 24) : icon(route);
@@ -297,8 +297,7 @@ function cliCommands(examples = null) {
   const check = assetRef ? `#/overview?q=${encodeURIComponent(assetRef)}` : null;
   if (assetRef) commands.push([`triad check ${assetRef}`, `Full verdict on ${assetLabel(asset)}`, check]);
   if (assetRef && ref) commands.push([`triad check ${assetRef} --trader ${ref}`, 'Second opinion on a named source', `${check}&trader=${encodeURIComponent(ref)}`]);
-  if (assetRef) commands.push([`triad clock ${assetRef}`, 'Copy Cost Clock for this asset', check], [`triad stress ${assetRef}`, 'Thesis Stress Test flip points', check]);
-  commands.push(['triad crowded', 'Where the crowd is piled in', '#/crowdshift'], ['triad theses', 'Strongest ranked arguments', '#/thesisradar']);
+  commands.push(['triad crowded', 'Where the crowd is piled in', '#/crowdshift']);
   return commands;
 }
 // Words of a command never split at a hyphen; only tokens longer than
@@ -313,8 +312,8 @@ function commandRow({ text: command, note, href = null, prompt = '$', copyLabel 
             <span class="cliCommandNote">${esc(note)}</span>
           </span>
           <span class="cliRowActions">
-            ${href ? `<a class="cliCopy cliOpen" href="${esc(href)}" aria-label="Open in TRIAD: ${esc(note)}">${btnIcon('arrowRight')}<span>Open</span></a>` : ''}
-            <button class="cliCopy" type="button" data-copy-command="${esc(command)}" aria-label="Copy command: ${esc(command)}">${btnIcon('copy')}<span>${esc(copyLabel)}</span></button>
+            ${href ? `<a class="cliIconBtn" href="${esc(href)}" title="Open in TRIAD" aria-label="Open in TRIAD: ${esc(note)}">${btnIcon('arrowRight')}</a>` : ''}
+            <button class="cliCopy cliIconBtn" type="button" data-copy-command="${esc(command)}" title="${esc(copyLabel)}" aria-label="Copy command: ${esc(command)}">${btnIcon('copy')}<span class="sr">Copy</span></button>
           </span>
         </li>`;
 }
@@ -341,7 +340,7 @@ function cliSection(variant, examples = null) {
     <div class="cliIntro">
       <p class="cliEyebrow">${sectionIcon('cli', 40)}<span>Terminal</span></p>
       <h2 id="cliTitle-${variant}">${heading}</h2>
-      <p>Each command copies with one tap, and Open shows the same check here. Paste it in your terminal to read the verdict there.</p>
+      <p>The same verdict in your terminal. Copy a line, or open it here.</p>
       <p class="cliNote">From the project folder, run <code>npm link</code> once to put <code>triad</code> on your path. No key needed.</p>
     </div>
     ${terminalBlock({ title: 'triad terminal', label: 'TRIAD command line examples', rows, all })}
@@ -357,16 +356,14 @@ function mcpSection(variant, examples = null) {
   const setup = commandRow({ text: `claude mcp add --transport http triad ${url}`, note: 'Claude Code: add TRIAD once', copyLabel: 'Copy' });
   const prompts = [
     [`Use TRIAD to check ${ticker} before I copy this call.`, 'second_opinion · FOLLOW, FADE or NO EDGE'],
-    [`Use TRIAD to show the receipts for ${traderName}.`, 'trader_receipts · label and scored public calls'],
-    ['Ask TRIAD which assets are most crowded right now.', 'market_overview · crowded and trending assets'],
-    ['Ask TRIAD which assets have positioning disagreements.', 'ask_guardian · cited answer or honest refusal'],
+    [`Use TRIAD to show the receipts for ${traderName}.`, 'trader_receipts · label and scored calls'],
   ].map(([text, note]) => commandRow({ text, note, prompt: '>', copyLabel: 'Copy prompt' })).join('');
   return `
   <section class="cliSection mcpSection cliSection--${variant}" id="mcp-${variant}" aria-labelledby="mcpTitle-${variant}">
     <div class="cliIntro">
       <p class="cliEyebrow">${sectionIcon('intelligence', 40)}<span>Agents · MCP</span></p>
       <h2 id="mcpTitle-${variant}">Give your agent a second opinion.</h2>
-      <p>Add TRIAD to Claude, Cursor or a trading agent, then paste any prompt below. Read only, no key, live Centaur data.</p>
+      <p>Add TRIAD to Claude, Cursor or a trading agent, then ask in plain words. Four read-only tools, live Centaur data.</p>
       <p class="cliNote">Endpoint <code>${esc(url)}</code> · streamable HTTP · <button class="textLink" type="button" data-copy-command="${esc(url)}">copy URL</button></p>
     </div>
     ${terminalBlock({ title: 'triad mcp', label: 'TRIAD MCP setup and prompts', rows: setup + prompts })}
@@ -3208,7 +3205,7 @@ async function viewIntelligence(params) {
 // card: an A frame, two eyes, one watchful core. One mark everywhere,
 // recoloured by theme tokens only.
 const guardianMark = (cls = 'guardianFace', size = 64) =>
-  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216p" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
+  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216q" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
 
 function guardianSuggestionGroups(examples) {
   const asset = examples?.asset?.name || examples?.asset?.ticker || null;
@@ -4330,6 +4327,6 @@ introGate.then(() => setTimeout(() => {
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js?v=20261216p', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=20261216q', { updateViaCache: 'none' }).catch(() => {});
   });
 }

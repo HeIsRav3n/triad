@@ -46,7 +46,7 @@ try {
   const home = await get('/');
   check('shell serves', home.res.status === 200 && home.text.includes('TRIAD'));
   check('shell carries the promise', home.text.includes('Three intelligence engines. One clearer view of the market.'));
-  check('shell links versioned app', /app\.js\?v=20261216p/.test(home.text));
+  check('shell links versioned app', /app\.js\?v=20261216q/.test(home.text));
 
   const health = await get('/api/health');
   check('health ok with upstream status', health.body?.data?.ok === true && Boolean(health.body?.data?.upstream?.status));
@@ -85,7 +85,7 @@ try {
     && Array.isArray(agent.body.data.claims) && Array.isArray(agent.body.data.records));
   check('guardian carries period and generated time', Boolean(agent.body?.data?.period) && Boolean(agent.body?.data?.generatedAt));
 
-  for (const asset of ['/app.js?v=20261216p', '/store.js?v=20261216p', '/styles.css?v=20261216p', '/sw.js?v=20261216p', '/brand/logo-3d.svg', '/brand/logo-mono.svg', '/brand/favicon.svg']) {
+  for (const asset of ['/app.js?v=20261216q', '/store.js?v=20261216q', '/styles.css?v=20261216q', '/sw.js?v=20261216q', '/brand/logo-3d.svg', '/brand/logo-mono.svg', '/brand/favicon.svg']) {
     const res = await fetch(`${base}${asset}`);
     check(`asset ${asset.split('?')[0]} serves`, res.status === 200);
     await res.text();

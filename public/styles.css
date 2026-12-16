@@ -2396,3 +2396,8 @@ a.cliCopy.cliOpen{text-decoration:none;color:inherit}
 .cliTok--long{white-space:normal;overflow-wrap:anywhere}
 .thesisCard .actions{gap:8px;margin-top:2px}
 .thesisCard .actions .btn,.thesisCard .actions .chip{min-height:38px;padding:0 14px;font-size:13.5px}
+/* Compact command rows: one line, icon actions */
+.cliRow{padding:8px 10px;gap:10px;min-height:0}
+.cliRowActions{display:flex;gap:6px;flex:none}
+.cliIconBtn{width:34px;height:34px;min-height:34px;min-width:34px;padding:0;display:inline-grid;place-items:center;border-radius:10px}
+.cliIconBtn svg{width:16px;height:16px}
