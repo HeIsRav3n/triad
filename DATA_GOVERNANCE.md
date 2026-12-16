@@ -67,6 +67,14 @@ to sample silently; upstream failure is an honest typed error.
 - Trader labels describe tracked public calls, never a full
   brokerage record. Positioning is research, not financial advice,
   and says so in reports.
+- Record kinds never blend. Trade views are opinions with no opened
+  position and no performance, and never enter scored calls. Trading
+  events carry layman caution badges for assumed, added later and
+  made automatically flags; each flag halves evidence weight and
+  flagged events are excluded from confirmed counts. Only validated
+  positions carry state and 30 day return, and only positions enter
+  best and worst call calculations. Guardian citation ids include
+  the record type.
 
 ## Retention
 

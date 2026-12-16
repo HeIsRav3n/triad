@@ -12,6 +12,9 @@
 // probe after the cooldown. There is never a silent sample fallback in
 // live mode; errors stay honest and typed.
 import { SAMPLE_ASSETS, SAMPLE_TRADERS, SAMPLE_THESES, SAMPLE_STATS, SAMPLE_TRADER_STATS, SAMPLE_POSITIONS, SAMPLE_FEED, SAMPLE_EVENTS, SAMPLE_MESSAGES, sampleSignals } from './sample.js';
+import {
+  canonicalRecordType, normalizePosition, normalizeTradeView, normalizeTradingEvent,
+} from './records.js';
 
 // The API key is sent on every request, so the base must be HTTPS
 // (plain HTTP only for a local stub). A misconfigured base falls back
@@ -535,13 +538,26 @@ export async function getTraderStats(traderId) {
 
 export async function getTraderPositions(traderId, limit = 100) {
   const lim = Math.min(100, Math.max(1, Math.floor(Number(limit) || 100)));
-  if (mode() === 'sample') return (SAMPLE_POSITIONS[traderId] || []).slice(0, lim);
-  try {
-    const data = await liveGet(`/positions?traderIds=${traderId}&limit=${lim}`);
-    return data?.results || [];
-  } catch {
-    return [];
+  let rows;
+  if (mode() === 'sample') {
+    rows = (SAMPLE_POSITIONS[traderId] || []).slice(0, lim);
+  } else {
+    try {
+      const data = await liveGet(`/positions?traderIds=${traderId}&limit=${lim}`);
+      rows = data?.results || [];
+    } catch {
+      return [];
+    }
   }
+  // A trade view or trading event in a positions read is a type
+  // contradiction, never a position. Invalid positions are dropped
+  // here so performance math downstream only sees validated records.
+  return rows.flatMap((row) => {
+    const explicitType = canonicalRecordType(row);
+    if (explicitType && explicitType !== 'position') return [];
+    const normalized = normalizePosition(row, { traderId });
+    return normalized.valid ? [{ ...row, ...normalized }] : [];
+  });
 }
 
 // Positions for a handful of traders (overview recent calls). There is
@@ -698,16 +714,61 @@ const stripHtml = (text) => String(text || '')
   .replace(/[<>]/g, '')
   .replace(/\s+/g, ' ').trim();
 
+// Attach canonical record semantics at the client boundary. Feed
+// views are trade views, feed events and flat events are trading
+// events. The original source fields stay beside the typed fields so
+// server shaping can still resolve trader and asset identity.
+function normalizeEvidenceRecords(evidence) {
+  const feed = (evidence.feed || []).map((group) => {
+    const context = {
+      traderId: group.trader?.id ?? null,
+      writtenAt: group.writtenAt,
+      sourceMessageId: group.id,
+    };
+    return {
+      ...group,
+      events: (group.events || []).map((event) => ({
+        ...event,
+        ...normalizeTradingEvent(event, {
+          ...context,
+          assetId: event.assetId ?? event.asset?.id ?? null,
+          timeOfEvent: event.timeOfEvent || group.writtenAt,
+        }),
+        asset: event.asset || null,
+      })),
+      views: (group.views || []).map((view) => ({
+        ...view,
+        ...normalizeTradeView(view, {
+          ...context,
+          assetId: view.assetId ?? view.asset?.id ?? null,
+        }),
+        asset: view.asset || null,
+      })),
+    };
+  });
+  const events = (evidence.events || []).map((event) => ({
+    ...event,
+    ...normalizeTradingEvent(event),
+    asset: event.asset || null,
+    source: event.source || null,
+  }));
+  return { ...evidence, feed, events };
+}
+
 export async function getEvidence({ traderId = null, assetId = null, limit = 12 } = {}) {
   const lim = Math.min(25, Math.max(1, Number(limit) || 12));
   if (mode() === 'sample') {
     const match = (trader, asset) =>
       (!traderId || trader === traderId) && (!assetId || asset === assetId);
-    const feed = SAMPLE_FEED.filter((g) => match(g.trader.id, g.events[0]?.assetId)).slice(0, lim);
+    const feed = SAMPLE_FEED.filter((g) => (
+      (!traderId || g.trader.id === traderId)
+      && (!assetId || [...g.events, ...g.views].some((record) => record.assetId === assetId))
+    )).slice(0, lim);
     const events = SAMPLE_EVENTS.filter((e) => match(e.traderId, e.assetId)).slice(0, lim);
     const messages = SAMPLE_MESSAGES.filter((m) => !traderId || m.traderId === traderId)
-      .filter((m) => !assetId || events.some((e) => e.messageId === m.id)).slice(0, lim);
-    return { feed, events, messages, errors: {} };
+      .filter((m) => !assetId || events.some((e) => e.messageId === m.id)
+        || feed.some((g) => g.id === m.id)).slice(0, lim);
+    return normalizeEvidenceRecords({ feed, events, messages, errors: {} });
   }
   const scope = [
     traderId ? `traderIds=${traderId}` : '',
@@ -746,5 +807,5 @@ export async function getEvidence({ traderId = null, assetId = null, limit = 12 
     if (!preview) return message;
     return { ...message, source: { ...message.source, preview: { ...preview, text: stripHtml(preview.text) } } };
   });
-  return out;
+  return normalizeEvidenceRecords(out);
 }

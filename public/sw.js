@@ -2,8 +2,8 @@
 // stale code. Versioned asset URLs are immutable, so they are served
 // cache first and refreshed in the background. HTML and unversioned
 // code are network first. API responses are never cached here.
-const CACHE = 'triad-shell-v3';
-const VERSION = '20261216d';
+const CACHE = 'triad-shell-v4';
+const VERSION = '20261216e';
 const SHELL = [
   '/',
   '/index.html',

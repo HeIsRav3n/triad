@@ -27,6 +27,10 @@ import { circuitBreakerState } from './centaur.js';
 import { createSnapshotCollector, createSnapshotScheduler, createSnapshotStore, bundleMetadata } from './snapshots.js';
 import { storageStatus } from './storage.js';
 import { createAvatarProxy } from './avatar.js';
+import {
+  RECORD_METHODOLOGY, RECORD_TYPES, normalizePosition, normalizeTradeView,
+  normalizeTradingEvent, summarizeRecords,
+} from './records.js';
 
 // Snapshot collector: history starts at first live capture. Scheduled
 // capture is live only; sample bundles come from explicit token
@@ -404,29 +408,24 @@ const ambiguousAssetResponse = (res, data, q) => sendJson(res, 409, {
 });
 
 function shapePositionRow(position, assets) {
+  const normalized = normalizePosition(position);
   const asset = publicAssetOrNull(assets?.get(position.assetId));
   const perf = position.timeBasedPerformances || {};
   return {
-    id: position.id ?? null,
-    traderId: position.traderId ?? null,
-    assetId: position.assetId ?? null,
+    ...normalized,
     asset,
     assetTicker: asset?.ticker || position.quoteSymbol || null,
     assetName: asset?.name || null,
-    direction: position.direction || null,
-    openAt: position.openAt || position.openedAt || null,
-    openedAt: position.openedAt || position.openAt || null,
     openPrice: position.openPrice ?? null,
     quoteSymbol: position.quoteSymbol || null,
     openReturnPercent: position.openReturnPercent ?? null,
     returns: {
       '1D': perf['1D']?.returnPercentage ?? null,
       '7D': perf['7D']?.returnPercentage ?? null,
-      '30D': perf['30D']?.returnPercentage ?? null,
+      '30D': normalized.return30d,
     },
     return1d: perf['1D']?.returnPercentage ?? null,
     return7d: perf['7D']?.returnPercentage ?? null,
-    return30d: perf['30D']?.returnPercentage ?? null,
   };
 }
 
@@ -550,9 +549,21 @@ async function traderLayerPayload(traderQuery) {
     };
   });
   const traderMap = new Map([[trader.id, trader]]);
-  const evidenceFeed = (evidence.feed || []).map((g) => shapeFeedGroup(g, traderMap, assets));
   const evidenceMessages = (evidence.messages || []).map((m) => shapeMessage(m, traderMap));
-  const evidenceEvents = (evidence.events || []).map((e) => shapeEvent(e, traderMap, assets));
+  const messagesById = new Map(evidenceMessages.map((message) => [String(message.id), message]));
+  const evidenceFeed = (evidence.feed || []).map((g) => shapeFeedGroup(g, traderMap, assets, messagesById));
+  const evidenceEvents = (evidence.events || []).map((e) => shapeEvent(e, traderMap, assets, messagesById));
+  const uniqueById = (records) => [...new Map(
+    records.map((record) => [String(record.id), record]),
+  ).values()];
+  const recordCounts = summarizeRecords({
+    views: uniqueById(evidenceFeed.flatMap((group) => group.views || [])),
+    events: uniqueById([
+      ...evidenceFeed.flatMap((group) => group.events || []),
+      ...evidenceEvents,
+    ]),
+    positions: (positions || []).map((position) => normalizePosition(position)),
+  });
   const tickerOf = (assetId) => publicAsset(assets.get(assetId)) || { ticker: null, name: null };
   return {
     trader: publicTrader(trader),
@@ -587,15 +598,10 @@ async function traderLayerPayload(traderQuery) {
         sharePercentage: f.sharePercentage ?? null,
       })),
       positions: (positions || []).map((p) => ({
-        id: p.id ?? null,
-        assetId: p.assetId ?? null,
+        ...shapePositionRow(p, assets),
         assetTicker: tickerOf(p.assetId).ticker,
         assetSlug: tickerOf(p.assetId).slug || null,
         assetName: tickerOf(p.assetId).name,
-        direction: p.direction || null,
-        openAt: p.openAt || null,
-        closeAt: p.closeAt || p.closedAt || p.endAt || null,
-        return30d: p.timeBasedPerformances?.['30D']?.returnPercentage ?? null,
       })),
       positionsRetrieved: (positions || []).length,
     },
@@ -607,6 +613,8 @@ async function traderLayerPayload(traderQuery) {
     recentPositions,
     thesesBacked,
     thesesBackedBasis: 'top theses whose latest support names this trader; not every thesis the trader has ever backed',
+    recordCounts,
+    recordMethodology: RECORD_METHODOLOGY,
     evidenceFeed,
     evidenceMessages,
     evidenceEvents,
@@ -614,6 +622,8 @@ async function traderLayerPayload(traderQuery) {
       feed: evidenceFeed,
       messages: evidenceMessages,
       events: evidenceEvents,
+      recordCounts,
+      recordMethodology: RECORD_METHODOLOGY,
       errors: evidence.errors || {},
       error: evidenceResult.error,
     },
@@ -1009,8 +1019,11 @@ async function overviewPayload() {
     ]),
   ]);
   const overviewAssets = await getAssetsByIds(overviewAssetIds);
+  const overviewMessages = new Map((evidence.messages || []).map((message) => [
+    String(message.id), shapeMessage(message, activityTraders),
+  ]));
   const recentTraderActivity = (evidence.feed || []).slice(0, 8)
-    .map((g) => shapeFeedGroup(g, activityTraders, overviewAssets));
+    .map((g) => shapeFeedGroup(g, activityTraders, overviewAssets, overviewMessages));
   const feedByTrader = new Map();
   for (const item of recentTraderActivity) {
     if (item.trader?.id && !feedByTrader.has(item.trader.id)) {
@@ -1027,18 +1040,14 @@ async function overviewPayload() {
     } else if (feedByTrader.has(row.id)) {
       const item = feedByTrader.get(row.id);
       const first = item.events[0] || item.views[0] || null;
-      recentCall = {
-        kind: 'feed',
-        at: item.writtenAt,
-        openAt: item.writtenAt,
-        direction: first?.direction || null,
-        asset: first?.asset || null,
-        assetTicker: first?.asset?.ticker || null,
-        assetName: first?.asset?.name || null,
+      recentCall = first ? {
+        ...first,
+        kind: first.recordType,
+        at: first.timeOfEvent || first.writtenAt || item.writtenAt,
         text: item.text,
         url: item.url,
         platform: item.platform,
-      };
+      } : null;
     }
     return { ...row, recentCall };
   });
@@ -1050,19 +1059,11 @@ async function overviewPayload() {
       rank: p.rank ?? null,
       medianReturnPercent: p.medianReturnPercent ?? null,
       evaluatedCount: p.evaluatedCount ?? null,
-      positions: (p.positions || []).slice(0, 12).map((x) => {
-        const asset = publicAsset(overviewAssets.get(x.assetId));
-        return {
-          assetId: x.assetId ?? null,
-          asset,
-          assetTicker: asset?.ticker || null,
-          assetName: asset?.name || null,
-          direction: x.direction || null,
-          openReturnPercent: x.openReturnPercent ?? null,
-          openedAt: x.openedAt || x.openAt || null,
-          openAt: x.openAt || x.openedAt || null,
-        };
-      }),
+      positions: (p.positions || []).slice(0, 12).map((x) => shapePositionRow({
+        ...x,
+        id: x.id ?? x.positionId ?? null,
+        traderId: x.traderId ?? p.traderId,
+      }, overviewAssets)),
       positionsReturned: Math.min(12, (p.positions || []).length),
       positionsTotal: (p.positions || []).length,
     }));
@@ -1306,19 +1307,31 @@ function evidenceAsset(assetId, inlineAsset, assetsMap) {
   }
   return null;
 }
-function shapeFeedGroup(group, tradersMap, assetsMap) {
+function shapeFeedGroup(group, tradersMap, assetsMap, messagesById = new Map()) {
   const identity = group.source?.identity || null;
   const traderId = group.trader?.id ?? null;
   const trader = evidenceTrader(traderId, identity, tradersMap, group.trader);
-  const shapeRef = (ref) => {
+  const sourceMessage = messagesById.get(String(group.id)) || null;
+  const shapeRef = (ref, recordType) => {
     const assetId = ref.assetId ?? ref.asset?.id ?? null;
     const asset = evidenceAsset(assetId, ref.asset, assetsMap);
+    const context = {
+      traderId: ref.traderId ?? traderId,
+      assetId,
+      writtenAt: ref.writtenAt || group.writtenAt,
+      timeOfEvent: ref.timeOfEvent || group.writtenAt,
+      sourceMessageId: ref.sourceMessageId || ref.messageId || group.id,
+    };
+    const normalized = recordType === 'trade_view'
+      ? normalizeTradeView(ref, context)
+      : normalizeTradingEvent(ref, context);
     return {
-      id: ref.id, type: ref.type || null, direction: ref.direction || null,
-      assetId, asset,
+      ...normalized,
+      asset,
       assetTicker: asset?.ticker || null,
       assetName: asset?.name || null,
-      assumed: ref.assumed === true, autoGenerated: ref.autoGenerated === true,
+      trader,
+      sourceMessage: messagesById.get(String(normalized.sourceMessageId)) || sourceMessage,
     };
   };
   return {
@@ -1329,23 +1342,25 @@ function shapeFeedGroup(group, tradersMap, assetsMap) {
     trader,
     traderId,
     identity: trader?.source || publicSource(identity) || null,
-    events: (group.events || []).map(shapeRef),
-    views: (group.views || []).map(shapeRef),
+    sourceMessage,
+    events: (group.events || []).map((event) => shapeRef(event, 'trading_event')),
+    views: (group.views || []).map((view) => shapeRef(view, 'trade_view')),
   };
 }
-function shapeEvent(event, tradersMap, assetsMap) {
+function shapeEvent(event, tradersMap, assetsMap, messagesById = new Map()) {
   const asset = evidenceAsset(event.assetId, event.asset, assetsMap);
+  const normalized = normalizeTradingEvent(event);
   return {
-    id: event.id, type: event.type, direction: event.direction || null,
+    ...normalized,
     price: event.price ?? null, quoteSymbol: event.quoteSymbol || null,
-    timeOfEvent: event.timeOfEvent, assumed: event.assumed === true,
-    retrospective: event.retrospective === true, autoGenerated: event.autoGenerated === true,
     trader: evidenceTrader(event.traderId, event.source?.identity || null, tradersMap),
-    traderId: event.traderId ?? null,
-    asset, assetId: event.assetId ?? null,
+    asset,
     assetTicker: asset?.ticker || null,
     assetName: asset?.name || null,
-    messageId: event.messageId || null, priceStatus: event.priceStatus || null,
+    sourceMessage: normalized.sourceMessageId
+      ? messagesById.get(String(normalized.sourceMessageId)) || null
+      : null,
+    priceStatus: event.priceStatus || null,
   };
 }
 function shapeMessage(message, tradersMap) {
@@ -1450,7 +1465,7 @@ async function thesisDetailPayload(id) {
   };
 }
 
-async function evidencePayload(traderQuery, assetQuery) {
+async function evidencePayload(traderQuery, assetQuery, recordType = 'all') {
   let trader = null;
   let asset = null;
   if (traderQuery) trader = await resolveTrader(traderQuery);
@@ -1461,13 +1476,20 @@ async function evidencePayload(traderQuery, assetQuery) {
     }
     asset = detailed.asset;
   }
-  const evidence = await getEvidence({
-    traderId: trader?.id || null, assetId: asset?.id || null, limit: 12,
-  });
+  const [evidence, traderPositions] = await Promise.all([
+    getEvidence({
+      traderId: trader?.id || null, assetId: asset?.id || null, limit: 12,
+    }),
+    trader ? getTraderPositions(trader.id, 25) : Promise.resolve([]),
+  ]);
+  const positionsRaw = traderPositions.filter((position) => (
+    !asset || position.assetId === asset.id
+  ));
   const traderIds = uniqueIds([
     ...(evidence.feed || []).map((g) => g.trader?.id),
     ...(evidence.events || []).map((e) => e.traderId),
     ...(evidence.messages || []).map((m) => m.traderId),
+    ...positionsRaw.map((p) => p.traderId),
   ]);
   const assetIds = uniqueIds([
     ...(evidence.events || []).map((e) => e.assetId),
@@ -1475,11 +1497,41 @@ async function evidencePayload(traderQuery, assetQuery) {
       ...(g.events || []).map((e) => e.assetId ?? e.asset?.id),
       ...(g.views || []).map((v) => v.assetId ?? v.asset?.id),
     ]),
+    ...positionsRaw.map((p) => p.assetId),
   ]);
   const [traders, assets] = await Promise.all([
     fetchTradersMap(traderIds), getAssetsByIds(assetIds),
   ]);
   if (trader && !traders.has(trader.id)) traders.set(trader.id, trader);
+  const messages = (evidence.messages || [])
+    .filter((m) => !asset
+      || (evidence.events || []).some((e) => (e.sourceMessageId || e.messageId) === m.id)
+      || (evidence.feed || []).some((g) => g.id === m.id))
+    .map((m) => shapeMessage(m, traders));
+  const messagesById = new Map(messages.map((message) => [String(message.id), message]));
+  const feed = (evidence.feed || []).map((g) => shapeFeedGroup(g, traders, assets, messagesById));
+  const events = (evidence.events || []).map((e) => shapeEvent(e, traders, assets, messagesById));
+  const positions = positionsRaw.map((position) => ({
+    ...shapePositionRow(position, assets),
+    trader: evidenceTrader(position.traderId, null, traders),
+  }));
+  const uniqueById = (records) => [...new Map(
+    records.map((record) => [String(record.id), record]),
+  ).values()];
+  const views = uniqueById(feed.flatMap((group) => group.views || []));
+  const tradingEvents = uniqueById([
+    ...feed.flatMap((group) => group.events || []),
+    ...events,
+  ]);
+  const allRecords = [...views, ...tradingEvents, ...positions];
+  const records = recordType === 'all'
+    ? allRecords
+    : allRecords.filter((record) => record.recordType === recordType);
+  const filteredFeed = feed.map((group) => ({
+    ...group,
+    events: recordType === 'all' || recordType === 'trading_event' ? group.events : [],
+    views: recordType === 'all' || recordType === 'trade_view' ? group.views : [],
+  })).filter((group) => recordType === 'all' || group.events.length || group.views.length);
   return {
     mode: mode(),
     generatedAt: new Date().toISOString(),
@@ -1488,13 +1540,20 @@ async function evidencePayload(traderQuery, assetQuery) {
       traderQuery: traderQuery || null,
       asset: asset ? publicAsset(asset) : null,
       assetQuery: assetQuery || null,
+      recordType,
     },
     errors: evidence.errors || {},
-    feed: (evidence.feed || []).map((g) => shapeFeedGroup(g, traders, assets)),
-    events: (evidence.events || []).map((e) => shapeEvent(e, traders, assets)),
-    messages: (evidence.messages || [])
-      .filter((m) => !asset || (evidence.events || []).some((e) => e.messageId === m.id))
-      .map((m) => shapeMessage(m, traders)),
+    feed: filteredFeed,
+    events: recordType === 'all' || recordType === 'trading_event' ? events : [],
+    views: recordType === 'all' || recordType === 'trade_view' ? views : [],
+    positions: recordType === 'all' || recordType === 'position' ? positions : [],
+    records,
+    recordCounts: summarizeRecords({ views, events: tradingEvents, positions }),
+    recordMethodology: RECORD_METHODOLOGY,
+    positionsScope: trader
+      ? 'Positions are retrieved for the named trader and then matched to the asset filter when one is set.'
+      : 'Name a trader to include positions. TRIAD does not invent a market wide position list from feed records.',
+    messages,
     note: 'Source posts are untrusted evidence. Text is stripped of HTML on the server and escaped in the UI. Feed covers seven days, events and messages ninety by default upstream.',
   };
 }
@@ -1788,7 +1847,13 @@ export function createAppServer(options = {}) {
           return sendJson(res, 200, { success: true, data });
         }
         if (path === '/api/evidence-explorer') {
-          const data = await evidencePayload(cappedParam(url, 'trader'), cappedParam(url, 'asset'));
+          const recordType = cappedParam(url, 'type', 32) || 'all';
+          if (recordType !== 'all' && !RECORD_TYPES.includes(recordType)) {
+            return sendJson(res, 400, { success: false, error: { code: 'BAD_RECORD_TYPE', message: 'Record type must be all, trade_view, trading_event or position.' } });
+          }
+          const data = await evidencePayload(
+            cappedParam(url, 'trader'), cappedParam(url, 'asset'), recordType,
+          );
           if (data?.ambiguousAsset) return ambiguousAssetResponse(res, data, cappedParam(url, 'asset'));
           return sendJson(res, 200, { success: true, data });
         }

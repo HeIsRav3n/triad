@@ -17,6 +17,7 @@
 //   reported, not obeyed.
 import { buildProvenance } from './provenance.js';
 import { verdictMeaning } from './score.js';
+import { recordCitationId } from './records.js';
 
 const ASSET_WORDS = ['BTC', 'ETH', 'SOL', 'NVDA', 'TSLA', 'XAU', 'GOLD', 'HYPE', 'SPX', 'SPY', 'BITCOIN', 'ETHEREUM', 'SOLANA', 'NVIDIA', 'TESLA', 'HYPERLIQUID'];
 
@@ -100,6 +101,7 @@ const slugPart = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]
 export const assetRecordId = (asset) => `asset:${asset?.id ?? cleanTicker(asset?.ticker || asset?.symbol)}`;
 export const traderRecordId = (trader) => `trader:${trader?.id ?? slugPart(trader?.slug || trader?.name)}`;
 export const thesisRecordId = (thesis) => `thesis:${thesis?.id ?? slugPart(thesis?.title)}`;
+export const typedRecordId = (record) => recordCitationId(record);
 
 // Every record id the server actually retrieved for this question. Claims
 // and citations may only reference ids in this set.
@@ -110,7 +112,28 @@ export function collectRetrievedRecordIds(context = {}) {
     if (row?.asset) ids.add(assetRecordId(row.asset));
   }
   for (const t of context.traders || []) if (t?.trader) ids.add(traderRecordId(t.trader));
-  for (const t of context.compare || []) if (t?.trader) ids.add(traderRecordId(t.trader));
+  const addTyped = (record) => {
+    const id = typedRecordId(record);
+    if (id) ids.add(id);
+  };
+  const addLayerRecords = (layer) => {
+    for (const record of [
+      ...(layer?.bestCalls || []), ...(layer?.worstCalls || []),
+      ...(layer?.recentPositions || []), ...(layer?.evidenceEvents || []),
+      ...(layer?.evidence?.events || []), ...(layer?.evidence?.views || []),
+      ...(layer?.evidence?.positions || []), ...(layer?.evidence?.records || []),
+    ]) addTyped(record);
+    for (const group of layer?.evidenceFeed || layer?.evidence?.feed || []) {
+      for (const record of [...(group.events || []), ...(group.views || [])]) addTyped(record);
+    }
+  };
+  for (const t of context.compare || []) {
+    if (t?.trader) ids.add(traderRecordId(t.trader));
+    addLayerRecords(t);
+  }
+  addLayerRecords(context.trader);
+  addLayerRecords(context.verdict?.traderLayer);
+  for (const record of context.records || []) addTyped(record);
   const verdict = context.verdict;
   if (verdict) {
     if (verdict.asset) ids.add(assetRecordId(verdict.asset));
@@ -118,8 +141,17 @@ export function collectRetrievedRecordIds(context = {}) {
     for (const s of verdict.specialists || []) if (s?.trader) ids.add(traderRecordId(s.trader));
     for (const t of [...(verdict.topTraders?.long || []), ...(verdict.topTraders?.short || [])]) ids.add(traderRecordId(t));
   }
-  for (const m of context.evidence || context.messages || context.sourceMessages || []) {
-    if (m && typeof m === 'object' && m.id !== undefined) ids.add(`message:${m.id}`);
+  const evidenceContext = context.evidence || context.messages || context.sourceMessages || [];
+  if (Array.isArray(evidenceContext)) {
+    for (const m of evidenceContext) {
+      if (m && typeof m === 'object' && m.id !== undefined) ids.add(`message:${m.id}`);
+      addTyped(m);
+    }
+  } else if (evidenceContext && typeof evidenceContext === 'object') {
+    addLayerRecords({ evidence: evidenceContext });
+    for (const m of evidenceContext.messages || []) {
+      if (m?.id !== undefined) ids.add(`message:${m.id}`);
+    }
   }
   return [...ids];
 }
@@ -372,7 +404,13 @@ export function answerQuestion(question, context = {}) {
   if (intent === 'compare') {
     const rows = context.compare || [];
     if (rows.length < 2) return insufficient(mode, 'Name at least two tracked traders to compare, using names from Discover Traders.', ctx);
-    const claimText = rows.map((t) => `${cleanName(t.trader.name)} reads ${cleanName(t.assessment.label)}, skill score ${numText(t.assessment.skillScore)}, sample ${numText(t.assessment.sampleSize)} scored calls, 30 day win rate ${numText(t.assessment.windows[2].winRatePercentage)} percent`).join('. ') + '.';
+    const claimText = rows.map((t) => {
+      const counts = t.recordCounts;
+      const countText = counts
+        ? ` Retrieved records split into ${numText(counts.tradeViews)} trade views with no performance, ${numText(counts.tradingEvents)} trading events with ${numText(counts.confirmedTradingEvents)} confirmed, and ${numText(counts.positions)} positions`
+        : '';
+      return `${cleanName(t.trader.name)} reads ${cleanName(t.assessment.label)}, skill score ${numText(t.assessment.skillScore)}, sample ${numText(t.assessment.sampleSize)} scored calls, 30 day win rate ${numText(t.assessment.windows[2].winRatePercentage)} percent.${countText}`;
+    }).join(' ');
     return finish({
       period: '30D scored calls',
       answer: `${claimText} Audience size is shown in SignalProof and never counts toward skill.`,

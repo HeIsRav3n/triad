@@ -52,8 +52,10 @@ export function buildReport({ type = 'combined', mode = 'sample', verdict = null
     const a = trader.assessment;
     push('Trader records', 'record', [
       ...a.windows.map((w) => `${w.window}: win rate ${plainNum(w.winRatePercentage)} percent, median return ${plainNum(w.medianReturnPercentage)} percent, scored calls ${plainNum(w.scoredPositionsCount)}.`),
-      trader.bestCalls?.length ? `Best tracked call: ${trader.bestCalls[0].asset?.ticker || ''} ${trader.bestCalls[0].direction} at ${plainNum(trader.bestCalls[0].return30d)} percent over 30 days.` : null,
-      trader.worstCalls?.length ? `Worst tracked call: ${trader.worstCalls[0].asset?.ticker || ''} ${trader.worstCalls[0].direction} at ${plainNum(trader.worstCalls[0].return30d)} percent over 30 days.` : null,
+      trader.bestCalls?.length ? `Best tracked position: ${trader.bestCalls[0].asset?.ticker || ''} ${trader.bestCalls[0].direction} at ${plainNum(trader.bestCalls[0].return30d)} percent over 30 days.` : null,
+      trader.worstCalls?.length ? `Worst tracked position: ${trader.worstCalls[0].asset?.ticker || ''} ${trader.worstCalls[0].direction} at ${plainNum(trader.worstCalls[0].return30d)} percent over 30 days.` : null,
+      trader.recordCounts ? `Retrieved records split into ${plainNum(trader.recordCounts.tradeViews)} trade views with no performance, ${plainNum(trader.recordCounts.tradingEvents)} trading events with ${plainNum(trader.recordCounts.confirmedTradingEvents)} confirmed, and ${plainNum(trader.recordCounts.positions)} positions. Only positions enter performance.` : null,
+      trader.recordMethodology,
       trader.note,
     ]);
     push('Trader assessment', 'calculated', [

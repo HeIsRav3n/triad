@@ -207,7 +207,7 @@ test('trader receipts and proven list read the record, not the audience', async 
   const receipts = await runGuardianAgent('Show receipts for Basis Point', tools);
   assert.equal(receipts.intent, 'trader_receipts');
   assert.match(receipts.answer, /Antiskilled pattern/);
-  assert.match(receipts.answer, /Best tracked call: NVDA long/);
+  assert.match(receipts.answer, /Best tracked position: NVDA long/);
   assert.match(receipts.answer, /never a full brokerage record/);
   const proven = await runGuardianAgent('Which traders read proven?', tools);
   assert.match(proven.answer, /North Peak Desk, skill score 55/);

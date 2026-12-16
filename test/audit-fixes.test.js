@@ -110,7 +110,7 @@ test('trader: win rate clamped, denominators named, calls deduped with basis', (
   assert.ok(a.adjustedWinRate <= 100);
   assert.equal(a.positionsCount, 40);
   assert.equal(a.coverageRatio, 0.75);
-  const pos = (id, r) => ({ id, assetId: 1, direction: 'long', openAt: '2026-01-01', timeBasedPerformances: { '30D': { returnPercentage: r } } });
+  const pos = (id, r) => ({ id, traderId: 101, assetId: 1, direction: 'long', openAt: '2026-01-01', timeBasedPerformances: { '30D': { returnPercentage: r } } });
   const calls = bestWorstCalls([pos(1, 10), pos(1, 10), pos(2, -5)]);
   assert.equal(calls.scoredCount, 2);
   assert.match(calls.basis, /not realised/);

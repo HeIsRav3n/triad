@@ -95,8 +95,9 @@ const traderLayer = (name, handle, label, skillScore, sampleSize, adjustment, ca
     ],
   },
   ranking: { rank: 3, of: 50 },
-  bestCalls: [{ asset: { ticker: 'BTC' }, direction: 'long', return30d: 42.5 }],
-  worstCalls: [{ asset: { ticker: 'ETH' }, direction: 'long', return30d: -18.2 }],
+  recordCounts: { tradeViews: 2, tradingEvents: 3, confirmedTradingEvents: 2, positions: 9 },
+  bestCalls: [{ asset: { ticker: 'BTC' }, direction: 'long', state: 'closed', return30d: 42.5 }],
+  worstCalls: [{ asset: { ticker: 'ETH' }, direction: 'long', state: 'open', return30d: -18.2 }],
   note: 'Public calls tracked by Centaur. Not a full brokerage record.',
 });
 
@@ -308,8 +309,8 @@ test('trader prints label, windows, ranking and best and worst calls', async () 
   assert.match(out, /Reads Proven: skill score 62 from 84 scored public calls\./);
   assert.match(out, /30D: win rate 62\.0%, median return \+3\.1%, 84 scored calls/);
   assert.match(out, /Effect on a verdict: \+10\./);
-  assert.match(out, /Best tracked calls:\n {2}BTC · long · 30 day return \+42\.5%/);
-  assert.match(out, /Worst tracked calls:\n {2}ETH · long · 30 day return −18\.2%/);
+  assert.match(out, /Best tracked positions:\n {2}BTC · long · closed · 30 day return \+42\.5%/);
+  assert.match(out, /Worst tracked positions:\n {2}ETH · long · open · 30 day return −18\.2%/);
   assert.match(out, /Not a full brokerage record\./);
 });
 

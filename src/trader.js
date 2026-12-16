@@ -35,6 +35,8 @@
 // its own, however good the trade layer looks. The trade score itself is
 // unchanged and always shown next to the adjustment.
 
+import { canonicalRecordType, normalizePosition } from './records.js';
+
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const round1 = (v) => Math.round(v * 10) / 10;
@@ -255,22 +257,36 @@ export function applyTraderLayer(verdict, assessment) {
 // and the server attaches the trader profile link where one exists.
 export function bestWorstCalls(positions) {
   const seenIds = new Set();
-  const scored = (positions || [])
-    .filter((p) => {
-      if (p?.id === null || p?.id === undefined) return true;
+  const validPositions = (positions || []).flatMap((p) => {
+    const explicitType = canonicalRecordType(p);
+    if (explicitType && explicitType !== 'position') return [];
+    const normalized = normalizePosition(p);
+    return normalized.valid ? [{ raw: p, normalized }] : [];
+  });
+  const scored = validPositions
+    .filter(({ normalized: p }) => {
       if (seenIds.has(p.id)) return false;
       seenIds.add(p.id);
       return true;
     })
-    .map((p) => ({
-      id: p.id,
-      assetId: p.assetId,
-      direction: p.direction,
-      openAt: p.openAt,
-      closeAt: p.closeAt || p.closedAt || p.endAt || null,
-      return30d: num(p.timeBasedPerformances?.['30D']?.returnPercentage),
+    .map(({ raw: p, normalized }) => ({
+      type: 'position',
+      recordType: 'position',
+      recordLabel: 'Position',
+      id: normalized.id,
+      traderId: normalized.traderId,
+      assetId: normalized.assetId,
+      direction: normalized.direction,
+      state: normalized.state,
+      openedAt: normalized.openedAt,
+      openAt: normalized.openedAt,
+      closedAt: normalized.closedAt,
+      closeAt: normalized.closedAt,
+      return30d: normalized.return30d,
       return7d: num(p.timeBasedPerformances?.['7D']?.returnPercentage),
       return1d: num(p.timeBasedPerformances?.['1D']?.returnPercentage),
+      countsAsPosition: true,
+      countsAsPerformance: normalized.return30d !== null,
       sourceUrl: p.sourceUrl || null,
     }))
     .filter((p) => p.return30d !== null)
@@ -281,10 +297,10 @@ export function bestWorstCalls(positions) {
     // as both best and worst.
     worst: scored.slice(3).slice(-3).reverse(),
     scoredCount: scored.length,
-    retrievedCount: (positions || []).length,
+    retrievedCount: validPositions.length,
     // Fixed-window return from open, not a realised exit return: a
     // call still open, or closed before day 30, carries the same
     // 30 day mark. Best and worst are within retrieved positions.
-    basis: '30 day fixed window return from open among retrieved positions, not realised exit returns',
+    basis: '30 day fixed window return from open among retrieved positions only, not realised exit returns. Trade views and trading events never enter this calculation.',
   };
 }

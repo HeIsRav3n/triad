@@ -498,11 +498,17 @@ function assessmentLines(assessment) {
 }
 
 function callLine(call) {
-  const ticker = call.asset?.ticker || call.asset?.symbol || 'unknown asset';
+  const ticker = call.asset?.ticker || call.asset?.symbol || call.assetTicker || 'unknown asset';
   const bits = [ticker];
   if (call.direction) bits.push(call.direction);
+  if (call.state) bits.push(call.state);
   if (pct(call.return30d)) bits.push(`30 day return ${pct(call.return30d)}`);
   return `  ${bits.join(' · ')}`;
+}
+function recordCountsLine(layer) {
+  const counts = layer?.recordCounts;
+  if (!counts) return null;
+  return `Records: ${counts.tradeViews} trade views with no performance, ${counts.confirmedTradingEvents} confirmed trading events of ${counts.tradingEvents}, ${counts.positions} positions. Only positions enter performance.`;
 }
 
 export function formatTrader(data) {
@@ -518,11 +524,13 @@ export function formatTrader(data) {
     );
   }
   lines.push(...assessmentLines(layer.assessment));
+  const countsLine = recordCountsLine(layer);
+  if (countsLine) lines.push(countsLine);
   if (layer.bestCalls?.length) {
-    lines.push('', 'Best tracked calls:', ...layer.bestCalls.map(callLine));
+    lines.push('', 'Best tracked positions:', ...layer.bestCalls.map(callLine));
   }
   if (layer.worstCalls?.length) {
-    lines.push('', 'Worst tracked calls:', ...layer.worstCalls.map(callLine));
+    lines.push('', 'Worst tracked positions:', ...layer.worstCalls.map(callLine));
   }
   lines.push('', layer.note || 'Public calls tracked by Centaur. Not a full brokerage record.');
   const mode = modeLine(data?.mode);
@@ -536,6 +544,8 @@ export function formatCompare(data, requested = []) {
   for (const layer of layers) {
     lines.push('', traderNameLine(layer.trader));
     lines.push(...assessmentLines(layer.assessment).map((line) => `  ${line}`));
+    const countsLine = recordCountsLine(layer);
+    if (countsLine) lines.push(`  ${countsLine}`);
   }
   if (layers.length >= 2) {
     const ranked = [...layers].sort(

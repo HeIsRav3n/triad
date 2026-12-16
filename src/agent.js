@@ -22,7 +22,7 @@
 // browser applies it to the device watchlist; nothing is stored here.
 import {
   answerQuestion, composeValidatedAnswer, detectInstructionLike,
-  sanitizeUntrustedText, assetRecordId, traderRecordId, thesisRecordId,
+  sanitizeUntrustedText, assetRecordId, traderRecordId, thesisRecordId, typedRecordId,
 } from './ai.js';
 import { buildProvenance } from './provenance.js';
 import { verdictMeaning } from './score.js';
@@ -521,30 +521,71 @@ export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}
     const a = layer.assessment;
     const month = a.windows?.[2] || {};
     const mainClaim = `${cleanName(layer.trader.name)} reads ${cleanName(a.label)}, skill score ${numText(a.skillScore)} on ${numText(a.sampleSize)} scored public calls. Over 30 days the win rate is ${numText(month.winRatePercentage)} percent with a median return of ${numText(month.medianReturnPercentage)} percent.`;
+    const counts = layer.recordCounts || {};
+    const countsClaim = `Retrieved records split into ${numText(counts.tradeViews ?? 0)} trade views with no performance, ${numText(counts.tradingEvents ?? 0)} trading events with ${numText(counts.confirmedTradingEvents ?? 0)} confirmed, and ${numText(counts.positions ?? 0)} positions. Only positions enter the scored call record.`;
     const calls = [];
+    const typedCitations = [];
+    const typedIds = [];
+    const addTypedCitation = (record, label, detail) => {
+      const id = typedRecordId(record);
+      if (!id || typedIds.includes(id)) return null;
+      typedIds.push(id);
+      typedCitations.push(cite(
+        id, record.recordType, label, detail,
+        `#/evidence?trader=${encodeURIComponent(layer.trader.slug || layer.trader.name || '')}&type=${record.recordType}`,
+      ));
+      return id;
+    };
     if (layer.bestCalls?.length) {
       const best = layer.bestCalls[0];
-      calls.push(`Best tracked call: ${cleanTicker(best.asset?.ticker || 'asset')} ${cleanName(best.direction || '')} at ${numText(best.return30d)} percent over 30 days.`);
+      const text = `Best tracked position: ${cleanTicker(best.asset?.ticker || best.assetTicker || 'asset')} ${cleanName(best.direction || '')}, ${cleanName(best.state || 'state unavailable')}, at ${numText(best.return30d)} percent over 30 days.`;
+      const id = addTypedCitation(best, 'Best tracked position',
+        `${cleanTicker(best.asset?.ticker || best.assetTicker || 'asset')} ${cleanName(best.direction || '')}, ${cleanName(best.state || 'state unavailable')}, 30 day return ${numText(best.return30d)} percent`);
+      calls.push({ text, supportingRecordIds: [id || traderRecordId(layer.trader)] });
     }
     if (layer.worstCalls?.length) {
       const worst = layer.worstCalls[0];
-      calls.push(`Worst tracked call: ${cleanTicker(worst.asset?.ticker || 'asset')} ${cleanName(worst.direction || '')} at ${numText(worst.return30d)} percent over 30 days.`);
+      const text = `Worst tracked position: ${cleanTicker(worst.asset?.ticker || worst.assetTicker || 'asset')} ${cleanName(worst.direction || '')}, ${cleanName(worst.state || 'state unavailable')}, at ${numText(worst.return30d)} percent over 30 days.`;
+      const id = addTypedCitation(worst, 'Worst tracked position',
+        `${cleanTicker(worst.asset?.ticker || worst.assetTicker || 'asset')} ${cleanName(worst.direction || '')}, ${cleanName(worst.state || 'state unavailable')}, 30 day return ${numText(worst.return30d)} percent`);
+      calls.push({ text, supportingRecordIds: [id || traderRecordId(layer.trader)] });
+    }
+    const firstView = (layer.evidenceFeed || []).flatMap((group) => group.views || [])[0]
+      || layer.evidence?.views?.[0] || null;
+    if (firstView) {
+      addTypedCitation(firstView, 'Trade view example',
+        `${cleanTicker(firstView.assetTicker || firstView.asset?.ticker || 'asset')} ${cleanName(firstView.direction || '')}. No position opened. No performance.`);
+    }
+    const firstEvent = layer.evidenceEvents?.[0]
+      || (layer.evidenceFeed || []).flatMap((group) => group.events || [])[0]
+      || null;
+    if (firstEvent) {
+      const caution = (firstEvent.badges || []).map((badge) => badge.label).join(', ');
+      addTypedCitation(firstEvent, 'Trading event example',
+        `${cleanTicker(firstEvent.assetTicker || firstEvent.asset?.ticker || 'asset')} ${cleanName(firstEvent.direction || '')}${caution ? `. Caution: ${caution}. Evidence weight ${numText(firstEvent.evidenceWeight)}` : '. Confirmed event'}`);
     }
     const result = composeValidatedAnswer({
       mode,
-      answer: [mainClaim, ...calls, 'Public calls tracked by Centaur, never a full brokerage record.'].join(' '),
-      records: [cite(traderRecordId(layer.trader), 'trader', cleanName(layer.trader.name),
-        `${cleanName(a.label)}, skill ${numText(a.skillScore)}, sample ${numText(a.sampleSize)}`,
-        `#/trader/${encodeURIComponent(layer.trader.slug || layer.trader.name || '')}`)],
+      answer: [mainClaim, countsClaim, ...calls.map((call) => call.text), 'Public calls tracked by Centaur, never a full brokerage record.'].join(' '),
+      records: [
+        cite(traderRecordId(layer.trader), 'trader', cleanName(layer.trader.name),
+          `${cleanName(a.label)}, skill ${numText(a.skillScore)}, sample ${numText(a.sampleSize)}`,
+          `#/trader/${encodeURIComponent(layer.trader.slug || layer.trader.name || '')}`),
+        ...typedCitations,
+      ],
       claims: [
         { text: mainClaim, supportingRecordIds: [traderRecordId(layer.trader)] },
-        ...calls.map((text) => ({ text, supportingRecordIds: [traderRecordId(layer.trader)] })),
+        {
+          text: countsClaim,
+          supportingRecordIds: [traderRecordId(layer.trader), ...typedIds],
+        },
+        ...calls,
         {
           text: 'Public calls tracked by Centaur, never a full brokerage record.',
           supportingRecordIds: [traderRecordId(layer.trader)], kind: 'interpretation',
         },
       ],
-      retrievedRecordIds: [traderRecordId(layer.trader)],
+      retrievedRecordIds: [traderRecordId(layer.trader), ...typedIds],
       retrievedAt,
       period: 'tracked scored calls',
     });

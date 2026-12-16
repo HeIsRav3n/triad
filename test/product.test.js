@@ -239,7 +239,7 @@ test('intelligence graph edges only where records evidence them', () => {
   assert.ok(relations.includes('trader:103 specialist on asset:BTC'));
   assert.ok(relations.includes('trader:103 backs thesis:802'));
   assert.ok(relations.includes('thesis:802 argues about asset:BTC'));
-  assert.ok(relations.includes('trader:103 authored evidence:feed:m1'));
+  assert.ok(relations.includes('trader:103 authored evidence:trading_event:feed:m1:event:0'));
   // No invented trader to trader or thesis to evidence edges.
   assert.ok(graph.edges.every((e) => !e.from.startsWith('thesis:') || e.to.startsWith('asset:')));
   assert.equal(graph.counts.traders, 2);
