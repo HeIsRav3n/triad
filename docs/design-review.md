@@ -47,7 +47,8 @@ Assets in `public/brand/`:
   wordmark reveal, settles stationary, static under reduced motion
 
 The app intro plays the animated emblem once per session for about 1.7
-seconds, skippable by click or button, never under reduced motion.
+seconds and completes on its own, never under reduced motion. Escape is
+the quiet keyboard exit; there is no visible skip control.
 
 ## Design system
 

@@ -105,6 +105,14 @@ test('degraded overview reads no data, never zero, with a named banner', () => {
 test('intro and guide sequence, boot status, collapsed nav names', () => {
   assert.match(app, /const introGate = new Promise/);
   assert.match(app, /introGate\.then\(\(\) => setTimeout/);
+  assert.doesNotMatch(`${html}\n${app}\n${css}`, /introSkip|Skip intro/);
+  assert.match(html, /id="intro" hidden role="dialog" aria-modal="true" aria-label="TRIAD introduction" tabindex="-1"/);
+  assert.match(html, /logo-animated\.svg"[^>]*loading="eager" fetchpriority="high"/);
+  assert.match(app, /intro\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(app, /e\.key !== 'Escape'[\s\S]*?e\.stopPropagation\(\);[\s\S]*?close\(\);/);
+  assert.match(app, /document\.addEventListener\('keydown', onKeydown\);[\s\S]*?timer = setTimeout\(close, 1650\);/);
+  assert.doesNotMatch(app, /intro\.addEventListener\('click', close\)/);
+  assert.match(app, /const introOpen = !\$\('#intro'\)\.hidden[\s\S]*?const modalOpen = introOpen \|\| howOpen/);
   assert.match(html, /Reading records…/);
   assert.match(html, /role="status">Reading records/);
   assert.match(app, /data-label="\$\{label\}" aria-label="\$\{label\}"/);
@@ -200,9 +208,9 @@ test('search carries views and Calculated labels, guardian preset waits', () => 
 });
 
 test('version g on shell assets and service worker', () => {
-  assert.ok(html.includes('20261216j'));
+  assert.ok(html.includes('20261216k'));
   assert.ok(!html.includes('20261216f'));
-  assert.ok(app.includes('20261216j'));
-  assert.ok(read('public/sw.js').includes("VERSION = '20261216j'"));
-  assert.ok(read('public/sw.js').includes('triad-shell-v9'));
+  assert.ok(app.includes('20261216k'));
+  assert.ok(read('public/sw.js').includes("VERSION = '20261216k'"));
+  assert.ok(read('public/sw.js').includes('triad-shell-v10'));
 });

@@ -1,5 +1,5 @@
-import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216j';
-import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216j';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216k';
+import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216k';
 
 const $ = (s) => document.querySelector(s);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -155,7 +155,7 @@ const btnIcon = (name) => icon(name, 'btnicon', 16);
 // versioned SVGs, decorative because the section title carries meaning.
 const SECTION_ICONS = new Set(['signalproof', 'crowdshift', 'thesisradar', 'guardian', 'intelligence', 'evidence', 'discover', 'watchlist', 'reports', 'cli']);
 const sectionIcon = (name, size = 44) => SECTION_ICONS.has(name)
-  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216j" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
+  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216k" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
   : icon(name, 'sectionIconFallback', size);
 const ROUTE_SECTION_ICON = { discover: 'discover', opportunities: 'discover', signalproof: 'signalproof', crowdshift: 'crowdshift', thesisradar: 'thesisradar', intelligence: 'intelligence', ai: 'guardian', evidence: 'evidence', reports: 'reports', watchlists: 'watchlist', saved: 'reports' };
 const navIcon = (route) => ROUTE_SECTION_ICON[route] ? sectionIcon(ROUTE_SECTION_ICON[route], 24) : icon(route);
@@ -371,9 +371,10 @@ document.addEventListener('click', async (e) => {
     button.classList.remove('is-copied');
   }, 1800);
 });
-// Brand intro: once per session, short, skippable, static under
-// reduced motion. The guide waits for this gate so the two overlays
-// never fight for the screen or for focus.
+// Brand intro: once per session, short, plays through on its own and
+// stays static under reduced motion. Escape is the quiet keyboard exit;
+// there is no visible skip control. The guide waits for this gate so the
+// two overlays never fight for the screen or for focus.
 let settleIntro = () => {};
 const introGate = new Promise((resolve) => { settleIntro = resolve; });
 (() => {
@@ -385,20 +386,28 @@ const introGate = new Promise((resolve) => { settleIntro = resolve; });
   try { sessionStorage.setItem('triadIntroSeen', '1'); } catch { /* private mode */ }
   intro.hidden = false;
   setBackgroundInert(true);
-  $('#introSkip').focus();
+  intro.focus({ preventScroll: true });
   let closed = false;
+  let timer;
+  const onKeydown = (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+  };
   const close = () => {
     if (closed) return;
     closed = true;
+    clearTimeout(timer);
+    document.removeEventListener('keydown', onKeydown);
     intro.inert = true;
     intro.classList.add('leaving');
     setBackgroundInert(false);
     $('#view').focus({ preventScroll: true });
     setTimeout(() => { intro.hidden = true; intro.inert = false; settleIntro(); }, 450);
   };
-  $('#introSkip').addEventListener('click', close);
-  intro.addEventListener('click', close);
-  setTimeout(close, 1650);
+  document.addEventListener('keydown', onKeydown);
+  timer = setTimeout(close, 1650);
 })();
 // Avatar menu: data status and real destinations, no fake account.
 $('#avatarBtn').addEventListener('click', () => {
@@ -855,7 +864,8 @@ const isTypingTarget = (el) => el && (el.tagName === 'INPUT' || el.tagName === '
 
 document.addEventListener('keydown', (e) => {
   const howOpen = !$('#howModal').hidden;
-  const modalOpen = howOpen || !palette.hidden || !shortcutsPanel.hidden;
+  const introOpen = !$('#intro').hidden && !$('#intro').classList.contains('leaving');
+  const modalOpen = introOpen || howOpen || !palette.hidden || !shortcutsPanel.hidden;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
     if (!palette.hidden) closePalette();
@@ -2963,7 +2973,7 @@ async function viewIntelligence(params) {
 // card: an A frame, two eyes, one watchful core. One mark everywhere,
 // recoloured by theme tokens only.
 const guardianMark = (cls = 'guardianFace', size = 64) =>
-  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216j" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
+  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216k" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
 
 function guardianSuggestionGroups(examples) {
   const asset = examples?.asset?.name || examples?.asset?.ticker || null;
@@ -4080,6 +4090,6 @@ introGate.then(() => setTimeout(() => {
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js?v=20261216j', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=20261216k', { updateViaCache: 'none' }).catch(() => {});
   });
 }

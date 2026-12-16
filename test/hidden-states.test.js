@@ -105,7 +105,8 @@ test('state lifecycle traps found in audit stay fixed', () => {
 test('browser audit stacking and stale search states stay fixed', () => {
   assert.match(app, /function closeSearch\(\) \{\s*clearTimeout\(searchTimer\);\s*searchSeq \+= 1;/);
   assert.match(app, /if \(!palette\.hidden\) closePalette\(\);[\s\S]*else if \(!shortcutsPanel\.hidden\) closeShortcuts\(\);/);
-  assert.match(app, /const modalOpen = howOpen \|\| !palette\.hidden \|\| !shortcutsPanel\.hidden;/);
+  assert.match(app, /const introOpen = !\$\('#intro'\)\.hidden && !\$\('#intro'\)\.classList\.contains\('leaving'\);/);
+  assert.match(app, /const modalOpen = introOpen \|\| howOpen \|\| !palette\.hidden \|\| !shortcutsPanel\.hidden;/);
   assert.match(app, /querySelectorAll\('\.mainwrap,\.mobilenav,\.skiplink'\)[\s\S]*el\.inert = open && mobile/);
   assert.match(app, /focusout[\s\S]*closeSearch\(\)/);
 });

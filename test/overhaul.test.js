@@ -214,8 +214,8 @@ test('brand set, tokens, version and docs', () => {
   assert.ok(css.includes('#568cff'));
   assert.match(css, /\.breadcrumbs/);
   assert.match(css, /\.metricdef/);
-  assert.ok(read('public/sw.js').includes('triad-shell-v9'));
-  assert.ok(read('public/index.html').includes('20261216j'));
+  assert.ok(read('public/sw.js').includes('triad-shell-v10'));
+  assert.ok(read('public/index.html').includes('20261216k'));
   assert.ok(!read('public/app.js').includes('20261216e'));
   const audit = read('docs/overhaul-audit.md');
   assert.ok(audit.includes('https://docs.centaur.io'));
