@@ -1,6 +1,6 @@
-import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216r';
-import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216r';
-import { verdictUpgrades, simulateStress, whatChanged } from './upgrades.js?v=20261216r';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216s';
+import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216s';
+import { verdictUpgrades, simulateStress, whatChanged } from './upgrades.js?v=20261216s';
 
 const $ = (s) => document.querySelector(s);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -156,7 +156,7 @@ const btnIcon = (name) => icon(name, 'btnicon', 16);
 // versioned SVGs, decorative because the section title carries meaning.
 const SECTION_ICONS = new Set(['signalproof', 'crowdshift', 'thesisradar', 'guardian', 'intelligence', 'evidence', 'discover', 'watchlist', 'reports', 'cli']);
 const sectionIcon = (name, size = 44) => SECTION_ICONS.has(name)
-  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216r" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
+  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216s" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
   : icon(name, 'sectionIconFallback', size);
 const ROUTE_SECTION_ICON = { discover: 'discover', opportunities: 'discover', signalproof: 'signalproof', crowdshift: 'crowdshift', thesisradar: 'thesisradar', intelligence: 'intelligence', ai: 'guardian', evidence: 'evidence', reports: 'reports', watchlists: 'watchlist', saved: 'reports' };
 const navIcon = (route) => ROUTE_SECTION_ICON[route] ? sectionIcon(ROUTE_SECTION_ICON[route], 24) : icon(route);
@@ -1957,13 +1957,13 @@ function overviewDisagreementPanel(ov) {
     <div class="sectionhead"><div><h2 class="sectionTitle">${sectionIcon('crowdshift', 42)}<span>Disagreement Map</span></h2>
     <p>${layerBadge('calculated')} Where smart money and the crowd point opposite ways. Tension is the gap size, capped at 100.</p></div>
     <a href="#/crowdshift"><span>Open CrowdShift</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
-    ${rows.length ? `<div class="grid grid3">${rows.slice(0, 6).map((r) => `<article class="card upgradeCard">
-      <p class="tag">${esc(r.asset?.name || 'Asset')} (${esc(r.asset?.ticker || '')})</p>
-      <div class="upgradeHead"><strong class="upgradeValue">Tension ${r.tension ?? 'no data'}</strong>${r.verdict ? verdictPill(r.verdict) : ''}</div>
-      <div class="decayTrack tensionTrack"><span style="width:${r.tension || 0}%"></span></div>
-      <p class="small">Smart money ${esc(r.smartDirection || 'unclear')}, crowd ${esc(r.crowdDirection || 'unclear')}, gap ${r.gap === null ? 'no data' : minusText(r.gap)} points.</p>
-      <div class="actions"><a class="btn ghost small" href="${esc(assetHref(r.asset))}"><span>Open asset</span>${btnIcon('arrowRight')}</a></div>
-    </article>`).join('')}</div>` : emptyBlock('crowdshift', 'No smart against crowd disagreement rows returned right now.')}
+    ${rows.length ? `<div class="grid grid3">${rows.slice(0, 6).map((r) => `<a class="card tensionCard" href="${esc(assetHref(r.asset))}" aria-label="Open ${esc(r.asset?.name || 'asset')}: tension ${r.tension ?? 'no data'} of 100">
+      <div class="tensionTop"><span class="tensionAsset"><strong>${esc(r.asset?.ticker || r.asset?.name || 'Asset')}</strong><small>${esc(r.asset?.name || '')}</small></span>${r.verdict ? verdictPill(r.verdict) : ''}</div>
+      <div class="tensionScore"><strong>${r.tension ?? 'no data'}</strong><small>/100 tension</small></div>
+      <div class="decayTrack tensionTrack" aria-hidden="true"><span style="width:${Math.max(2, r.tension || 0)}%"></span></div>
+      <p class="tensionLine">Smart money <b>${esc(r.smartDirection || 'unclear')}</b> · crowd <b>${esc(r.crowdDirection || 'unclear')}</b> · gap ${r.gap === null ? 'no data' : minusText(r.gap)}</p>
+      <span class="tensionOpen">Open asset ${btnIcon('arrowRight')}</span>
+    </a>`).join('')}</div>` : emptyBlock('crowdshift', 'No smart against crowd disagreement rows returned right now.')}
   </section>`;
 }
 
@@ -3205,7 +3205,7 @@ async function viewIntelligence(params) {
 // card: an A frame, two eyes, one watchful core. One mark everywhere,
 // recoloured by theme tokens only.
 const guardianMark = (cls = 'guardianFace', size = 64) =>
-  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216r" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
+  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216s" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
 
 function guardianSuggestionGroups(examples) {
   const asset = examples?.asset?.name || examples?.asset?.ticker || null;
@@ -4327,6 +4327,6 @@ introGate.then(() => setTimeout(() => {
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js?v=20261216r', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=20261216s', { updateViaCache: 'none' }).catch(() => {});
   });
 }

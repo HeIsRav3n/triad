@@ -2295,11 +2295,11 @@ html[data-theme="light"] .btn.ai:hover,html[data-theme="light"] .guardianSend:ho
 .upgradeCard{display:flex;flex-direction:column;gap:10px;min-width:0}
 .upgradeHead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .upgradeValue{font-size:clamp(24px,3vw,34px);line-height:1.05;letter-spacing:-.02em}
-.decayTrack{height:12px;border-radius:999px;background:color-mix(in srgb,var(--muted) 22%,transparent);overflow:hidden;border:1px solid var(--border)}
-.decayTrack span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--neg),var(--warn),var(--pos))}
-.tensionTrack span{background:linear-gradient(90deg,var(--pos),var(--warn),var(--neg))}
+.decayTrack{height:12px;border-radius:999px;background:color-mix(in srgb,var(--muted) 22%,transparent);overflow:hidden;border:1px solid var(--line)}
+.decayTrack span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--neg),var(--warn,#9a6210),var(--pos))}
+.tensionTrack span{background:linear-gradient(90deg,var(--pos),var(--warn,#9a6210),var(--neg))}
 .voiceRows{display:grid;gap:8px}
-.voiceRow{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:14px;background:color-mix(in srgb,var(--surface) 72%,transparent)}
+.voiceRow{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--card) 72%,transparent)}
 .voiceRow .main{min-width:0}
 .compactRows .row{padding:8px 10px}
 .stressGrid{display:grid;gap:14px}
@@ -2407,3 +2407,23 @@ a.cliCopy.cliOpen{text-decoration:none;color:inherit}
 .avatarmenu #avatarStatus{margin:4px 10px 6px;font-size:12px}
 .avatarmenu a[role=menuitem],.avatarmenu button[role=menuitem]{display:flex;align-items:center;width:100%;min-height:40px;padding:0 10px;margin:0;border-radius:8px;background:none;border:0;color:var(--text);font:inherit;font-size:14px;text-align:left;text-decoration:none;box-shadow:none}
 .avatarmenu a[role=menuitem]:hover,.avatarmenu button[role=menuitem]:hover,.avatarmenu [role=menuitem]:focus-visible{background:var(--card)}
+/* Eyebrow tags are labels, not glass boxes */
+.tag{background:none!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;padding:0!important;border-radius:0}
+p.tag:has(.layerbadge){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+/* Disagreement map cards */
+.tensionCard{display:flex;flex-direction:column;gap:10px;padding:16px 18px;min-width:0;color:var(--text);text-decoration:none!important;transition:border-color var(--dur-fast),transform var(--dur-fast)}
+.tensionCard:hover{border-color:var(--ai);transform:translateY(-1px)}
+.tensionTop{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.tensionAsset{display:flex;flex-direction:column;min-width:0;gap:2px}
+.tensionAsset strong{font-size:17px;line-height:1.2}
+.tensionAsset small{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tensionTop .pill{flex:none}
+.tensionScore{display:flex;align-items:baseline;gap:6px}
+.tensionScore strong{font-size:28px;line-height:1;letter-spacing:-.02em}
+.tensionScore small{font-size:12px;color:var(--muted)}
+.tensionCard .decayTrack{height:6px;border:0}
+.tensionLine{margin:0;font-size:13px;line-height:1.45;color:var(--muted)}
+.tensionLine b{color:var(--text);font-weight:600}
+.tensionOpen{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--ai);margin-top:auto}
+.tensionOpen svg{width:14px;height:14px}
+.disagreementOverviewSection .grid3{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}
