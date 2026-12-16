@@ -344,9 +344,38 @@ $('#paletteInput').addEventListener('input', (e) => {
   box.innerHTML = views.map((v, i) => `<a href="${esc(v.href)}" class="${i === paletteSel ? 'sel' : ''}"><span>${esc(v.label)}</span><span class="kind">${v.kind}</span></a>`).join('');
   paletteTimer = setTimeout(() => renderPalette(value), 250);
 });
+// Keyboard shortcuts help: ? opens, Esc closes, focus returns.
+const shortcutsPanel = $('#shortcuts');
+let shortcutsOpener = null;
+function openShortcuts() {
+  shortcutsOpener = document.activeElement;
+  shortcutsPanel.hidden = false;
+  $('#shortcutsClose').focus();
+}
+function closeShortcuts() {
+  if (shortcutsPanel.hidden) return;
+  shortcutsPanel.hidden = true;
+  if (shortcutsOpener && document.contains(shortcutsOpener)) shortcutsOpener.focus();
+  shortcutsOpener = null;
+}
+$('#shortcutsBtn')?.addEventListener('click', () => {
+  $('#avatarMenu').hidden = true;
+  $('#avatarBtn').setAttribute('aria-expanded', 'false');
+  openShortcuts();
+});
+$('#shortcutsClose').addEventListener('click', closeShortcuts);
+shortcutsPanel.addEventListener('click', (e) => { if (e.target === shortcutsPanel) closeShortcuts(); });
+const isTypingTarget = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+
 document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette.hidden ? openPalette() : closePalette(); }
+  if (!isTypingTarget(document.activeElement) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key === '?') { e.preventDefault(); shortcutsPanel.hidden ? openShortcuts() : closeShortcuts(); }
+    else if (e.key === '/') { e.preventDefault(); $('#globalSearch').focus(); }
+    else if ((e.key === 'r' || e.key === 'R') && palette.hidden && shortcutsPanel.hidden) { $('#refreshBtn').click(); }
+  }
   if (e.key === 'Escape') {
+    closeShortcuts();
     closePalette();
     setNav(false);
     if (!$('#avatarMenu').hidden) {
@@ -355,6 +384,7 @@ document.addEventListener('keydown', (e) => {
       $('#avatarBtn').focus();
     }
   }
+  if (!shortcutsPanel.hidden && e.key === 'Tab') { e.preventDefault(); $('#shortcutsClose').focus(); }
   if (!palette.hidden && e.key === 'Tab') {
     // Keep focus inside the dialog: input, then results, then back.
     const focusables = [$('#paletteInput'), ...$('#paletteResults').querySelectorAll('a')];
@@ -1805,3 +1835,10 @@ api('/api/health').then((h) => setMode(h.mode)).catch(() => {
   pill.className = 'modepill';
 });
 render();
+
+// Installable shell. Registration failure never blocks the app.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}

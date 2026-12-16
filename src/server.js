@@ -2,6 +2,8 @@
 // Serves the single page app and a small JSON API that proxies Centaur
 // Position Intelligence with the key kept server side.
 import { createServer } from 'node:http';
+import { gzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,9 +45,44 @@ const defaultSnapshotScheduler = createSnapshotScheduler({
   circuitBreakerStateFn: circuitBreakerState,
 });
 
+
+// Static delivery: gzip for text, strong ETag revalidation, tiered
+// caching. HTML and the service worker always revalidate so a deploy
+// is picked up at once; brand assets cache a day; code five minutes
+// with stale while revalidate. API JSON stays no-store elsewhere.
+const COMPRESSIBLE = new Set(['.html', '.css', '.js', '.svg', '.webmanifest', '.json', '.txt', '.xml']);
+export function staticCacheControl(file) {
+  if (file === 'index.html' || file === 'sw.js' || file === 'manifest.webmanifest') return 'no-cache';
+  if (file.startsWith('brand/')) return 'public, max-age=86400, stale-while-revalidate=604800';
+  return 'public, max-age=300, stale-while-revalidate=86400';
+}
+function sendStatic(req, res, file, body) {
+  const ext = extname(file);
+  const etag = '"' + createHash('sha256').update(body).digest('hex').slice(0, 32) + '"';
+  const headers = {
+    'content-type': MIME[ext] || 'application/octet-stream',
+    'cache-control': staticCacheControl(file),
+    etag,
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+    vary: 'Accept-Encoding',
+  };
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers);
+    return res.end();
+  }
+  let payload = body;
+  if (COMPRESSIBLE.has(ext) && body.length > 512 && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+    payload = gzipSync(body, { level: 6 });
+    headers['content-encoding'] = 'gzip';
+  }
+  headers['content-length'] = payload.length;
+  res.writeHead(200, headers);
+  return res.end(req.method === 'HEAD' ? undefined : payload);
+}
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
 
 // Per IP rate limits. Behind a proxy every socket shares the proxy
 // address, so one bucket would throttle all visitors together and a
@@ -992,13 +1029,7 @@ export function createAppServer(options = {}) {
       // UI numbers and unit tests run identical code (src/product.js).
       if (path === '/product.js') {
         const body = await readFile(fileURLToPath(new URL('./product.js', import.meta.url)));
-        res.writeHead(200, {
-          'content-type': MIME['.js'],
-          'cache-control': 'public, max-age=300',
-          'x-content-type-options': 'nosniff',
-          'referrer-policy': 'no-referrer',
-        });
-        return res.end(body);
+        return sendStatic(req, res, 'product.js', body);
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.setHeader('allow', 'GET, HEAD');
@@ -1015,13 +1046,7 @@ export function createAppServer(options = {}) {
         res.writeHead(400); return res.end('Bad request');
       }
       const body = await readFile(fullPath);
-      res.writeHead(200, {
-        'content-type': MIME[extname(file)] || 'application/octet-stream',
-        'cache-control': file === 'index.html' ? 'no-cache' : 'public, max-age=300',
-        'x-content-type-options': 'nosniff',
-        'referrer-policy': 'no-referrer',
-      });
-      res.end(body);
+      return sendStatic(req, res, file, body);
     } catch (err) {
       if (err instanceof UpstreamError) {
         return sendJson(res, err.status, { success: false, error: { code: err.code, message: err.message } });

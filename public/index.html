@@ -7,10 +7,28 @@
 <meta name="description" content="TRIAD connects trader credibility, market positioning and trading theses in one evidence backed research platform, powered by Centaur. A second opinion before you copy.">
 <meta property="og:title" content="TRIAD. See the trader. Understand the market. Verify the thesis.">
 <meta property="og:description" content="SignalProof, CrowdShift and ThesisRadar in one platform. Trader receipts, smart money, crowding and theses in one verdict. Powered by Centaur.">
-<meta property="og:image" content="/brand/app-icon.svg">
+<link rel="canonical" href="https://triad-0sho.onrender.com/">
+<meta name="robots" content="index, follow">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TRIAD">
+<meta property="og:url" content="https://triad-0sho.onrender.com/">
+<meta property="og:image" content="https://triad-0sho.onrender.com/brand/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="TRIAD. See the trader. Understand the market. Verify the thesis.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TRIAD. See the trader. Understand the market. Verify the thesis.">
+<meta name="twitter:description" content="SignalProof, CrowdShift and ThesisRadar in one platform. A second opinion before you copy, powered by Centaur.">
+<meta name="twitter:image" content="https://triad-0sho.onrender.com/brand/og-image.png">
 <meta name="theme-color" content="#080B12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="TRIAD">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/brand/app-icon.svg">
+<link rel="icon" href="/brand/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -48,7 +66,7 @@
         <kbd class="searchKbd" aria-hidden="true">Ctrl K</kbd>
         <div id="searchResults" class="searchresults" role="listbox" aria-label="Search results" hidden></div>
       </div>
-      <button class="iconbtn paletteBtn" id="paletteBtn" type="button">Command <kbd>⌘K</kbd></button>
+      <button class="iconbtn paletteBtn" id="paletteBtn" type="button" aria-keyshortcuts="Control+K Meta+K">Command <kbd>⌘K</kbd></button>
       <span class="syncwrap"><span id="modePill" class="modepill">Loading</span><small id="syncTime" class="syncTime"></small></span>
       <a class="iconbtn" href="#/alerts" id="alertLink" aria-label="Intelligence Radar"><span class="topbtnlabel">Radar</span><svg aria-hidden="true" class="topbtnicon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 16v-5a6 6 0 0112 0v5l2 3H4z"/><path d="M10 21a2 2 0 004 0"/></svg> <span id="alertCount" class="badge" hidden>0</span></a>
       <button class="iconbtn" id="refreshBtn" type="button" aria-label="Refresh"><span class="topbtnlabel">Refresh</span><span aria-hidden="true" class="topbtnicon">↻</span></button>
@@ -58,6 +76,7 @@
           <p class="small muted" id="avatarStatus">Loading status</p>
           <a role="menuitem" href="#/settings">How TRIAD works</a>
           <a role="menuitem" href="#/watchlists">Watchlists</a>
+          <button role="menuitem" type="button" id="shortcutsBtn">Keyboard shortcuts</button>
         </div>
       </div>
     </header>
@@ -78,6 +97,19 @@
     <input id="paletteInput" placeholder="Go to a view, asset, trader or thesis" autocomplete="off" spellcheck="false">
     <div id="paletteResults" class="paletteResults"></div>
     <p class="small muted paletteHint">Arrow keys move. Enter opens. Escape closes.</p>
+  </div>
+</div>
+<div class="palette" id="shortcuts" hidden role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
+  <div class="paletteCard shortcutsCard">
+    <div class="shortcutsHead"><h2 id="shortcutsTitle">Keyboard shortcuts</h2><button class="iconbtn" id="shortcutsClose" type="button" aria-label="Close keyboard shortcuts">Close</button></div>
+    <dl class="shortcutList">
+      <div><dt><kbd>Ctrl</kbd> or <kbd>⌘</kbd> + <kbd>K</kbd></dt><dd>Open command palette</dd></div>
+      <div><dt><kbd>/</kbd></dt><dd>Search traders, assets and theses</dd></div>
+      <div><dt><kbd>?</kbd></dt><dd>Show these shortcuts</dd></div>
+      <div><dt><kbd>R</kbd></dt><dd>Refresh live data</dd></div>
+      <div><dt><kbd>↑</kbd> <kbd>↓</kbd> then <kbd>Enter</kbd></dt><dd>Move and open in palette or search</dd></div>
+      <div><dt><kbd>Esc</kbd></dt><dd>Close palette, menu or this panel</dd></div>
+    </dl>
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
