@@ -1,6 +1,6 @@
-import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216l';
-import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216l';
-import { verdictUpgrades, simulateStress, whatChanged } from './upgrades.js?v=20261216l';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216m';
+import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216m';
+import { verdictUpgrades, simulateStress, whatChanged } from './upgrades.js?v=20261216m';
 
 const $ = (s) => document.querySelector(s);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -156,7 +156,7 @@ const btnIcon = (name) => icon(name, 'btnicon', 16);
 // versioned SVGs, decorative because the section title carries meaning.
 const SECTION_ICONS = new Set(['signalproof', 'crowdshift', 'thesisradar', 'guardian', 'intelligence', 'evidence', 'discover', 'watchlist', 'reports', 'cli']);
 const sectionIcon = (name, size = 44) => SECTION_ICONS.has(name)
-  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216l" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
+  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216m" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
   : icon(name, 'sectionIconFallback', size);
 const ROUTE_SECTION_ICON = { discover: 'discover', opportunities: 'discover', signalproof: 'signalproof', crowdshift: 'crowdshift', thesisradar: 'thesisradar', intelligence: 'intelligence', ai: 'guardian', evidence: 'evidence', reports: 'reports', watchlists: 'watchlist', saved: 'reports' };
 const navIcon = (route) => ROUTE_SECTION_ICON[route] ? sectionIcon(ROUTE_SECTION_ICON[route], 24) : icon(route);
@@ -1960,7 +1960,8 @@ function verdictPanel(data) {
     ${sourceLine(data.provenance?.retrievedAt || data.generatedAt)}
     <div class="actions">
       <button class="btn small" type="button" id="shareCardBtn">${btnIcon('download')}<span>Download verdict card</span></button>
-      <button class="btn ghost small" type="button" id="copyShareBtn">${btnIcon('copy')}<span>Copy share text</span></button>
+      <button class="btn ghost small" type="button" id="copyShareBtn">${btnIcon('copy')}<span>Copy share text and link</span></button>
+      <button class="btn ghost small" type="button" id="copyBadgeBtn">${btnIcon('copy')}<span>Copy live badge</span></button>
       ${watchBtn('asset', assetRefOf(a), assetLabel(a), null, a)}
       <a class="btn ghost small" href="#/intelligence?q=${esc(assetRefOf(a))}"><span>Full intelligence report</span>${btnIcon('arrowRight')}</a>
     </div>
@@ -1987,10 +1988,19 @@ function bindVerdictActions() {
   bindStressTest(currentVerdict);
   const share = $('#shareCardBtn');
   if (share) share.addEventListener('click', downloadCard);
+  const badge = $('#copyBadgeBtn');
+  if (badge) badge.addEventListener('click', async () => {
+    const t = encodeURIComponent(currentVerdict.asset.ticker);
+    const md = `[![TRIAD ${currentVerdict.asset.ticker}](${location.origin}/badge/${t}.svg)](${location.origin}/v/${t})`;
+    try { await navigator.clipboard.writeText(md); $('#shareStatus').textContent = 'Live badge markdown copied. It updates from Centaur every five minutes.'; }
+    catch { $('#shareStatus').textContent = md; }
+  });
   const copy = $('#copyShareBtn');
   if (copy) copy.addEventListener('click', async () => {
     const d = currentVerdict;
-    const text = `${d.asset.ticker} second opinion: ${d.verdict.verdict} at score ${minusText(d.verdict.score)}. ${verdictMeaning(d.verdict.verdict)} Trader, crowd and thesis checked on Centaur data with TRIAD.`;
+    const traderName = d.traderLayer && !d.traderLayer.notFound ? d.traderLayer.trader?.name || '' : '';
+    const link = `${location.origin}/v/${encodeURIComponent(d.asset.ticker)}${traderName ? `?trader=${encodeURIComponent(traderName)}` : ''}`;
+    const text = `${d.asset.ticker} second opinion: ${d.verdict.verdict} at score ${minusText(d.verdict.score)}. ${verdictMeaning(d.verdict.verdict)} Trader, crowd and thesis checked on @centaur_io data with TRIAD. ${link}`;
     try { await navigator.clipboard.writeText(text); $('#shareStatus').textContent = 'Share text copied.'; }
     catch { $('#shareStatus').textContent = text; }
   });
@@ -3150,7 +3160,7 @@ async function viewIntelligence(params) {
 // card: an A frame, two eyes, one watchful core. One mark everywhere,
 // recoloured by theme tokens only.
 const guardianMark = (cls = 'guardianFace', size = 64) =>
-  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216l" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
+  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216m" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
 
 function guardianSuggestionGroups(examples) {
   const asset = examples?.asset?.name || examples?.asset?.ticker || null;
@@ -4270,6 +4280,6 @@ introGate.then(() => setTimeout(() => {
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js?v=20261216l', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=20261216m', { updateViaCache: 'none' }).catch(() => {});
   });
 }

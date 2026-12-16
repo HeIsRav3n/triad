@@ -64,6 +64,7 @@ Plus Trader DNA, identity attribution, CrowdShift categories, Evidence Conflict 
 3. Open **SignalProof** and compare a proven trader with the loud one. Sample size and audience are shown apart.
 4. Open **CrowdShift** for disagreement, trending and early rows. Open **ThesisRadar** for bull and bear arguments with wrong if lines.
 5. Open **Intelligence**, generate the BTC report, then ask **TRIAD AI** which assets have positioning disagreements. Records are cited under the answer.
+6. Share a verdict. **Copy share text and link** gives a `/v/<ticker>` link, for example https://triad-0sho.onrender.com/v/BTC. Posted on X it unfurls with the current verdict and score in the card title, then opens the live check. Add `?trader=<name>` to share the trader-adjusted verdict.
 
 Sample mode is labelled in the banner, the top bar pill, every verdict and the downloaded card. With `CENTAUR_API_KEY` set on the server, the same screens read live Centaur records and the pill reads Live Centaur data. Live mode never falls back to sample silently.
 
@@ -132,6 +133,44 @@ Flags and environment:
 - `--api-url <url>` talks to a different TRIAD server. `TRIAD_API_URL` sets the default address. With neither set, the CLI talks to the live deployment at https://triad-0sho.onrender.com. Requests time out after 15 seconds and say so, including the free server wake up case.
 - Verdict colours, FOLLOW green, FADE red and NO EDGE amber, appear only on a real terminal. `NO_COLOR` set to anything, or `--no-color`, turns them off. Pipes and files never get colour codes.
 - Exit codes: 0 success, 1 TRIAD could not answer or the asset or trader was not found, 2 the command was not understood. Human errors are plain sentences with a next step, never internal codes.
+
+## Use TRIAD from Claude or any agent (MCP)
+
+TRIAD is an MCP server too. Any Model Context Protocol client (Claude Code, Claude Desktop, Cursor, a Virtuals or Hummingbot agent) can ask for a second opinion before it copies a trade. The endpoint is stateless streamable HTTP, read only, no key needed:
+
+```bash
+claude mcp add --transport http triad https://triad-0sho.onrender.com/mcp
+```
+
+Then ask: *"Use TRIAD to check BTC before I copy this call."*
+
+| Tool | What it returns |
+| --- | --- |
+| `second_opinion` | `ticker`, optional `trader`. FOLLOW, FADE or NO EDGE with score, reason, coverage and the trader, trade and thesis layers. Structured JSON included. |
+| `trader_receipts` | `trader`. SignalProof label, scored public calls and horizon stats. |
+| `market_overview` | Crowded and trending assets with quick verdicts. |
+| `ask_guardian` | `question`. Answer only from retrieved Centaur records, with citations, or an honest refusal. |
+
+Raw call, no SDK:
+
+```bash
+curl -s https://triad-0sho.onrender.com/mcp -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"second_opinion","arguments":{"ticker":"BTC"}}}'
+```
+
+Verified with the official `@modelcontextprotocol/sdk` client. Code: [src/mcp.js](src/mcp.js).
+
+## Live verdict badges and share links
+
+Drop a live verdict into any README, doc or site. The badge re-reads Centaur every five minutes and links to the full check:
+
+```markdown
+[![TRIAD BTC](https://triad-0sho.onrender.com/badge/BTC.svg)](https://triad-0sho.onrender.com/v/BTC)
+```
+
+[![TRIAD BTC](https://triad-0sho.onrender.com/badge/BTC.svg)](https://triad-0sho.onrender.com/v/BTC) [![TRIAD ETH](https://triad-0sho.onrender.com/badge/ETH.svg)](https://triad-0sho.onrender.com/v/ETH)
+
+`/v/<ticker>?trader=<name>` links unfurl on X with the current verdict and score in the card, then open the live check.
 
 ## Capability matrix
 

@@ -33,6 +33,8 @@ import {
 } from './records.js';
 import { traderAlternatives, positioningAlternatives, thesisTrend, crowdingChange } from './alternatives.js';
 import { verdictUpgrades, disagreementRows } from './upgrades.js';
+import { handleMcpBody } from './mcp.js';
+import { verdictBadgeSvg } from './badge.js';
 
 // Snapshot collector: history starts at first live capture. Scheduled
 // capture is live only; sample bundles come from explicit token
@@ -680,6 +682,53 @@ async function tradersPayload(query, options = {}) {
     pageSize: 50, ...options,
   });
   return { ...discover, mode: mode(), traders: discover.traders };
+}
+
+// Share link: /v/<ticker>?trader=<name>. Answers with a tiny HTML page
+// whose Open Graph and X card text carry the current verdict, so a
+// posted link unfurls as "BTC: FADE, score -34" instead of a generic
+// card, then forwards people to the live check in the app. Text only;
+// if the check fails the page still forwards with a neutral card.
+const htmlEsc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export function shareLinkHtml({ query, trader = '', payload = null, origin = '' }) {
+  const v = payload?.verdict;
+  const a = payload?.asset;
+  const label = a ? `${a.name} (${a.ticker})` : String(query).toUpperCase();
+  const score = v ? String(v.score).replace(/^-/, '−') : '';
+  const title = v ? `${a.ticker}: ${v.verdict}, score ${score} · TRIAD second opinion` : `${label} · TRIAD second opinion`;
+  const desc = v
+    ? `${label} checked on ${payload.mode === 'live' ? 'live' : 'sample'} Centaur data. ${String(v.reason || '').replace(/^./, (c) => c.toUpperCase())}. Crowd ${v.crowdDirection || 'unclear'}, coverage ${v.coverage} of ${v.coverageTotal}.${trader ? ` Trader checked: ${trader}.` : ''} Trader, crowd and thesis before you copy.`
+    : 'Evaluate the trader, the positioning and the thesis before you copy a trade. Powered by Centaur.';
+  const target = `/#/overview?q=${encodeURIComponent(query)}${trader ? `&trader=${encodeURIComponent(trader)}` : ''}`;
+  const self = `${origin}/v/${encodeURIComponent(query)}${trader ? `?trader=${encodeURIComponent(trader)}` : ''}`;
+  const img = `${origin}/brand/og-image.png`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>${htmlEsc(title)}</title>
+<meta name="description" content="${htmlEsc(desc)}">
+<meta property="og:type" content="website"><meta property="og:site_name" content="TRIAD">
+<meta property="og:title" content="${htmlEsc(title)}"><meta property="og:description" content="${htmlEsc(desc)}">
+<meta property="og:url" content="${htmlEsc(self)}"><meta property="og:image" content="${htmlEsc(img)}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${htmlEsc(title)}">
+<meta name="twitter:description" content="${htmlEsc(desc)}"><meta name="twitter:image" content="${htmlEsc(img)}">
+<meta http-equiv="refresh" content="0;url=${htmlEsc(target)}">
+</head><body><p><a href="${htmlEsc(target)}">Open the ${htmlEsc(label)} second opinion on TRIAD</a></p>
+<script>location.replace(${JSON.stringify(target)})</script></body></html>`;
+}
+async function serveShareLink(req, res, url) {
+  let query = '';
+  try { query = decodeURIComponent(url.pathname.slice(3).replace(/\/$/, '')); } catch { query = ''; }
+  query = query.slice(0, 40);
+  const trader = (url.searchParams.get('trader') || '').slice(0, 60);
+  let payload = null;
+  try {
+    const p = query ? await verdictPayload(query, trader) : null;
+    if (p?.verdict && p.asset) payload = p;
+  } catch { payload = null; }
+  const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0];
+  const origin = `${proto}://${req.headers.host || 'localhost'}`;
+  const body = shareLinkHtml({ query: query || 'BTC', trader, payload, origin });
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' });
+  return res.end(req.method === 'HEAD' ? undefined : body);
 }
 
 async function verdictPayload(query, traderQuery) {
@@ -2049,6 +2098,45 @@ export function createAppServer(options = {}) {
       }
       if (path === '/upgrades.js') {
         return await serveStatic(req, res, 'upgrades.js', fileURLToPath(new URL('./upgrades.js', import.meta.url)));
+      }
+      if (path === '/mcp') {
+        const mcpCors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'content-type, mcp-protocol-version, mcp-session-id, accept', 'cache-control': 'no-store' };
+        if (req.method === 'OPTIONS') { res.writeHead(204, mcpCors); return res.end(); }
+        if (req.method !== 'POST') {
+          res.writeHead(405, { ...mcpCors, allow: 'POST, OPTIONS', 'content-type': 'application/json' });
+          return res.end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32000, message: 'TRIAD MCP is stateless streamable HTTP: POST JSON-RPC to /mcp.' } }));
+        }
+        if (rateLimited(clientIp(req), 60, 'mcp')) return tooMany(res);
+        const chunks = [];
+        let size = 0;
+        for await (const chunk of req) { size += chunk.length; if (bodyTooLarge(size)) { res.writeHead(413, mcpCors); return res.end(); } chunks.push(chunk); }
+        let body;
+        try { body = JSON.parse(Buffer.concat(chunks).toString() || 'null'); } catch {
+          res.writeHead(400, { ...mcpCors, 'content-type': 'application/json' });
+          return res.end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error.' } }));
+        }
+        const out = await handleMcpBody(body, {
+          checkAsset: (asset, trader) => verdictPayload(asset, trader || ''),
+          traderReceipts: (ref) => traderLayerPayload(ref),
+          overview: () => overviewPayload(),
+          ask: (q) => aiPayload(q),
+        });
+        if (out === null) { res.writeHead(202, mcpCors); return res.end(); }
+        res.writeHead(200, { ...mcpCors, 'content-type': 'application/json' });
+        return res.end(JSON.stringify(out));
+      }
+      if ((req.method === 'GET' || req.method === 'HEAD') && /^\/badge\/[^/]+\.svg$/.test(path)) {
+        if (rateLimited(clientIp(req))) return tooMany(res);
+        let query = '';
+        try { query = decodeURIComponent(path.slice(7, -4)).slice(0, 40); } catch { query = ''; }
+        let payload = null;
+        try { const p = query ? await verdictPayload(query, '') : null; if (p?.verdict && p.asset) payload = p; } catch { payload = null; }
+        res.writeHead(200, { 'content-type': 'image/svg+xml; charset=utf-8', 'cache-control': 'public, max-age=300', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': '*' });
+        return res.end(req.method === 'HEAD' ? undefined : verdictBadgeSvg({ query, payload }));
+      }
+      if ((req.method === 'GET' || req.method === 'HEAD') && /^\/v\/[^/]+\/?$/.test(path)) {
+        if (rateLimited(clientIp(req))) return tooMany(res);
+        return await serveShareLink(req, res, url);
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.setHeader('allow', 'GET, HEAD');

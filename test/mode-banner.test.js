@@ -72,5 +72,5 @@ test('unknown modes never claim sample and hidden banner cannot render', () => {
   // override the hidden attribute again.
   assert.match(css, /\.samplebanner\[hidden\]\{display:none!important\}/);
   assert.match(html, /id="sampleBanner"[^>]*hidden/);
-  assert.match(html, /20261216l/);
+  assert.match(html, /20261216m/);
 });
