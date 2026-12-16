@@ -1,5 +1,5 @@
-import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216h';
-import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216h';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216i';
+import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216i';
 
 const $ = (s) => document.querySelector(s);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -155,7 +155,7 @@ const btnIcon = (name) => icon(name, 'btnicon', 16);
 // versioned SVGs, decorative because the section title carries meaning.
 const SECTION_ICONS = new Set(['signalproof', 'crowdshift', 'thesisradar', 'guardian', 'intelligence', 'evidence', 'discover', 'watchlist', 'reports', 'cli']);
 const sectionIcon = (name, size = 44) => SECTION_ICONS.has(name)
-  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216h" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
+  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216i" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
   : icon(name, 'sectionIconFallback', size);
 const ROUTE_SECTION_ICON = { discover: 'discover', opportunities: 'discover', signalproof: 'signalproof', crowdshift: 'crowdshift', thesisradar: 'thesisradar', intelligence: 'intelligence', ai: 'guardian', evidence: 'evidence', reports: 'reports', watchlists: 'watchlist', saved: 'reports' };
 const navIcon = (route) => ROUTE_SECTION_ICON[route] ? sectionIcon(ROUTE_SECTION_ICON[route], 24) : icon(route);
@@ -414,18 +414,36 @@ let lastFreshness = null;
 // payload carries it, else the payload time: live to 5 minutes,
 // delayed to 60, stale beyond. Partial reads say partial. The
 // pill repaints on a timer so age never freezes on screen.
+// Single source of truth for mode display: the pill and the banner
+// are painted together from the same confirmed mode, freshness and
+// age, so they can never disagree. Loading and fresh live show no
+// banner. Sample shows only on confirmed sample mode. Delayed,
+// stale and partial live reads say exactly that.
 function paintModePill() {
-  if (!mode) return;
+  const banner = $('#sampleBanner');
+  const bannerText = $('#modeBannerText');
+  if (!mode) { banner.hidden = true; return; }
   const pill = $('#modePill');
   let label = 'Sample data';
   let cls = 'sample';
-  if (mode === 'live') {
+  let bannerMessage = null;
+  if (mode === 'sample') {
+    bannerMessage = 'Sample data is on show. Numbers are examples, clearly labelled.';
+  } else if (mode === 'live') {
     const ageMs = lastSyncAt ? Date.now() - lastSyncAt : 0;
-    if (ageMs > 60 * 60000) { label = 'Stale data'; cls = 'stale'; }
-    else if (ageMs > 5 * 60000) { label = 'Delayed data'; cls = 'delayed'; }
+    if (ageMs > 60 * 60000) { label = 'Stale data'; cls = 'stale'; bannerMessage = 'Live records are stale. Showing the last successful read, with its update time above.'; }
+    else if (ageMs > 5 * 60000) { label = 'Delayed data'; cls = 'delayed'; bannerMessage = 'Live records are delayed. Showing the last successful read, with its update time above.'; }
     else { label = 'Live data'; cls = 'live'; }
-    if (lastFreshness?.partial) label += ', partial';
+    if (lastFreshness?.partial) {
+      label += ', partial';
+      bannerMessage = 'Part of the live read is unavailable. Missing sections say so plainly and nothing sample is mixed in.';
+    }
+  } else {
+    banner.hidden = true;
+    return;
   }
+  banner.hidden = !bannerMessage;
+  if (bannerMessage && bannerText) bannerText.textContent = bannerMessage;
   pill.innerHTML = `${icon('dot', 'modepilldot', 8)}<span class="modepilllabel">${label}</span>`;
   pill.className = `modepill ${cls}`;
   pill.title = lastFreshness?.basis
@@ -434,9 +452,9 @@ function paintModePill() {
   if (lastSyncAt) $('#syncTime').textContent = `Updated ${relTime(new Date(lastSyncAt).toISOString())}`;
 }
 function setMode(m, generatedAt = null, freshness = null) {
+  if (m !== 'live' && m !== 'sample') return;
   mode = m;
-  if (freshness) lastFreshness = freshness;
-  $('#sampleBanner').hidden = m === 'live';
+  lastFreshness = freshness || null;
   const basis = freshness?.oldestCalculationAt || generatedAt;
   const generated = basis ? new Date(basis).getTime() : NaN;
   lastSyncAt = Number.isFinite(generated) ? generated : Date.now();
@@ -2880,7 +2898,7 @@ async function viewIntelligence(params) {
 // card: an A frame, two eyes, one watchful core. One mark everywhere,
 // recoloured by theme tokens only.
 const guardianMark = (cls = 'guardianFace', size = 64) =>
-  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216h" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
+  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216i" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
 
 function guardianSuggestionGroups(examples) {
   const asset = examples?.asset?.name || examples?.asset?.ticker || null;
@@ -3989,6 +4007,6 @@ introGate.then(() => setTimeout(() => {
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js?v=20261216h', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=20261216i', { updateViaCache: 'none' }).catch(() => {});
   });
 }

@@ -20,7 +20,7 @@ const pub = (path) => readFile(new URL(`../public/${path}`, import.meta.url), 'u
 test('versioned assets are immutable, unversioned code revalidates', async () => {
   assert.match(staticCacheControl('app.js', true), /immutable/);
   assert.equal(staticCacheControl('app.js'), 'no-cache');
-  const res = await fetch(`${base}/app.js?v=20261216h`, { headers: { 'accept-encoding': 'br' } });
+  const res = await fetch(`${base}/app.js?v=20261216i`, { headers: { 'accept-encoding': 'br' } });
   assert.equal(res.status, 200);
   assert.match(res.headers.get('cache-control'), /immutable/);
   assert.ok(res.headers.get('etag'));
@@ -56,7 +56,7 @@ test('3D section icons exist, are small and wired into panels and nav', async ()
   for (const name of names) {
     const info = await stat(new URL(`../public/brand/sections/${name}.svg`, import.meta.url));
     assert.ok(info.size > 1000 && info.size < 30000, `${name} ${info.size}`);
-    const res = await fetch(`${base}/brand/sections/${name}.svg?v=20261216h`);
+    const res = await fetch(`${base}/brand/sections/${name}.svg?v=20261216i`);
     assert.equal(res.status, 200, name);
     await res.arrayBuffer();
   }

@@ -44,7 +44,7 @@ test('social and SEO meta point at the live build and OG image', async () => {
 
 test('service worker caches the shell and never the API', async () => {
   const sw = await pub('sw.js');
-  assert.match(sw, /triad-shell-v7/);
+  assert.match(sw, /triad-shell-v8/);
   assert.match(sw, /Network first/);
   assert.match(sw, /skipWaiting/);
   assert.match(sw, /clients\.claim/);

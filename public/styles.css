@@ -1822,6 +1822,7 @@ html[data-theme="light"] .footInner{
 
 /* Final visual QA fixes */
 .samplebanner{display:flex;align-items:flex-start;gap:9px}
+.samplebanner[hidden]{display:none!important}
 .samplebanner .ico{flex:0 0 auto;margin-top:1px}
 .btn:not(.ghost),.btn.primary,.btn.ai,.guardianSend{background:linear-gradient(135deg,rgba(37,99,235,.97),rgba(109,79,194,.97));color:#fff}
 @media(max-width:640px){
