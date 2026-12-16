@@ -37,7 +37,7 @@ test('shell has grouped nav, command palette, honest status, no dead placeholder
   for (const group of ['Overview', 'Intelligence', 'Research', 'Personal', 'System']) {
     assert.ok(app.includes(`'${group}'`), `${group} nav group missing`);
   }
-  for (const label of ['Dashboard', 'Discover Traders', 'SignalProof', 'CrowdShift', 'ThesisRadar', 'Asset Explorer', 'TRIAD Intelligence', 'TRIAD AI', 'Evidence Explorer', 'Reports', 'Watchlists', 'Alerts', 'Settings']) {
+  for (const label of ['Dashboard', 'Discover Traders', 'SignalProof', 'CrowdShift', 'ThesisRadar', 'Asset Explorer', 'TRIAD Intelligence', 'Guardian Agent', 'Evidence Explorer', 'Reports', 'Watchlists', 'Alerts', 'Settings']) {
     assert.ok(app.includes(label), `${label} missing`);
   }
   assert.match(html, /id="palette"/);

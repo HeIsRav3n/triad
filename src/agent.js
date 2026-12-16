@@ -1,0 +1,709 @@
+// Guardian Agent: the tool-running layer over TRIAD's grounded AI.
+//
+// The agent parses one plain question into an intent, runs only the
+// tools that intent needs (injected by the server, reusing the same
+// engines behind the rest of the API), and composes the answer through
+// the claim validation gate in src/ai.js. Every factual claim cites a
+// retrieved record or it does not ship. Thin evidence gets a refusal
+// with a next step, never an invented statistic.
+//
+// Tools are injected so this module stays pure and unit testable:
+//   listTraders()            discover rows for name matching
+//   checkAsset(asset, ref)   verdict payload, or null
+//   traderReceipts(ref)      trader layer, { notFound }, or null
+//   compareTraders(refs)     trader layers
+//   crowdedTrending()        overview payload
+//   thesisExplain(asset)     { verdict } or { theses }
+//   reportSummary(asset, ref) { report, verdict, trader }
+//   resolveWatch(target)     { kind, key, label, record } or null
+//
+// Watch adds are client side by design: the server only validates the
+// target against retrieved records and returns a clientAction. The
+// browser applies it to the device watchlist; nothing is stored here.
+import {
+  answerQuestion, composeValidatedAnswer, detectInstructionLike,
+  sanitizeUntrustedText, assetRecordId, traderRecordId, thesisRecordId,
+} from './ai.js';
+import { buildProvenance } from './provenance.js';
+
+export const AGENT_INTENTS = [
+  'check_asset', 'check_with_trader', 'crowded_trending', 'thesis_explain',
+  'trader_receipts', 'compare_traders', 'report_summary', 'watch_add',
+];
+
+const ASSET_WORDS = [
+  ['BITCOIN', 'BTC'], ['ETHEREUM', 'ETH'], ['SOLANA', 'SOL'], ['NVIDIA', 'NVDA'],
+  ['TESLA', 'TSLA'], ['GOLD', 'XAU'], ['HYPERLIQUID', 'HYPE'],
+  ['BTC', 'BTC'], ['ETH', 'ETH'], ['SOL', 'SOL'], ['NVDA', 'NVDA'],
+  ['TSLA', 'TSLA'], ['XAU', 'XAU'], ['HYPE', 'HYPE'], ['SPX', 'SPX'], ['SPY', 'SPY'],
+];
+// Uppercase words that are prose, not tickers, when someone shouts a
+// question in caps.
+const NOT_TICKERS = new Set([
+  'AI', 'I', 'CHECK', 'WATCH', 'ADD', 'COMPARE', 'EXPLAIN', 'SHOW', 'WHAT',
+  'WHY', 'WHO', 'HOW', 'FOLLOW', 'FADE', 'CROWDED', 'TRENDING', 'THESIS',
+  'REPORT', 'SUMMARY', 'RECEIPTS', 'TRADER', 'TRADERS', 'ASSET', 'PLEASE',
+  'THE', 'AND', 'WITH', 'RIGHT', 'NOW', 'TOP', 'BEST', 'PROVEN', 'VS',
+]);
+
+const cleanName = (value, fallback = 'unnamed record') =>
+  sanitizeUntrustedText(value, { maxLength: 80 }) || fallback;
+const cleanTicker = (value) =>
+  String(value || '').replace(/[^A-Za-z0-9.\-]/g, '').slice(0, 16) || 'asset';
+const numText = (value, fallback = 'no data') =>
+  (typeof value === 'number' && Number.isFinite(value) ? String(value) : fallback);
+const signedText = (value) =>
+  (typeof value === 'number' && Number.isFinite(value)
+    ? (value > 0 ? `+${value}` : String(value)) : 'no data');
+
+function extractAsset(question) {
+  for (const [word, ticker] of ASSET_WORDS) {
+    if (new RegExp(`\\b${word}\\b`, 'i').test(question)) return ticker;
+  }
+  // An unfamiliar ticker the person typed in caps, like AAPL or ZZZZ.
+  // The tool resolves it against records; unknown tickers refuse.
+  for (const match of question.matchAll(/\b[A-Z]{2,6}(?:\.[A-Z])?\b/g)) {
+    if (!NOT_TICKERS.has(match[0])) return match[0];
+  }
+  // A plain name after an action verb, like "check apple".
+  const named = /\b(?:check|watch|add|track|explain|summarize|summarise|report on|summary of|thesis on|theses on)\s+(?:the\s+)?([a-z][a-z0-9&.\-]{1,30})\b/i
+    .exec(question);
+  if (named && !/^(trader|traders|thesis|theses|crowd|market|report|receipts?|me|my|it|this|that)$/i.test(named[1])) {
+    return named[1];
+  }
+  return null;
+}
+
+// Match tracked trader names, handles and slugs inside the question.
+// Longest names first so "North Peak Desk" wins over a shorter overlap,
+// reported in the order the person named them.
+function extractTraders(question, traders = []) {
+  const lower = ` ${question.toLowerCase()} `;
+  const found = [];
+  for (const row of traders || []) {
+    const trader = row?.trader || row;
+    if (!trader?.name) continue;
+    const variants = [trader.name, trader.handle, trader.slug,
+      trader.slug ? trader.slug.replace(/-/g, ' ') : null]
+      .filter(Boolean).map((v) => String(v).toLowerCase());
+    let best = null;
+    for (const variant of variants) {
+      const at = lower.indexOf(variant);
+      if (at !== -1 && (!best || variant.length > best.length)) best = { at, length: variant.length };
+    }
+    if (best) {
+      found.push({
+        name: trader.name,
+        ref: trader.slug || trader.handle || trader.name,
+        at: best.at,
+      });
+    }
+  }
+  return found
+    .sort((a, b) => a.at - b.at)
+    .filter((t, i, all) => all.findIndex((x) => x.ref === t.ref) === i)
+    .map(({ name, ref }) => ({ name, ref }));
+}
+
+export function parseAgentIntent(question = '', { traders = [] } = {}) {
+  const q = String(question).trim();
+  const lower = q.toLowerCase();
+  let asset = extractAsset(q);
+  const named = extractTraders(q, traders);
+  // "Check Mara Voss" captures "mara" as a would-be asset. When the
+  // captured word is just the start of a tracked trader name and not a
+  // known ticker, the trader is the subject, not an asset.
+  const knownTickers = new Set(ASSET_WORDS.map(([, ticker]) => ticker));
+  if (asset && named.length && !knownTickers.has(asset.toUpperCase())
+    && named.some((t) => t.name.toLowerCase().startsWith(asset.toLowerCase()))) {
+    asset = null;
+  }
+  const base = { asset, trader: named[0] || null, traders: named, question: q };
+
+  if (/\b(watch|add|track|save|keep an eye on)\b/.test(lower)
+    && (asset || named.length || /watchlist/.test(lower))) {
+    return { ...base, intent: 'watch_add' };
+  }
+  if ((/\bcompare\b/.test(lower) || (/\b(vs|versus)\b/.test(lower) && named.length >= 2))) {
+    return { ...base, intent: 'compare_traders' };
+  }
+  if (/\b(report|summarize|summarise|summary|brief me)\b/.test(lower)) {
+    return { ...base, intent: 'report_summary' };
+  }
+  if (/\b(receipts?|track record|proven|skill score|how good|any good|can i trust)\b/.test(lower)
+    || (named.length && /\b(record|history|performance)\b/.test(lower))) {
+    return { ...base, intent: 'trader_receipts' };
+  }
+  if (/\b(thesis|theses|arguments?|narrative|why)\b/.test(lower)) {
+    return { ...base, intent: 'thesis_explain' };
+  }
+  // A market-wide scan, or a general what/which ask. "Is BTC crowded"
+  // is an asset check, so the verdict can weigh the crowding in context.
+  if (/\b(crowded|trending|hot right now|disagree|smart money|crowd|fade)\b/.test(lower)
+    && !(asset && named.length)
+    && (!asset || /\b(what|which)\b/.test(lower))) {
+    return { ...base, intent: 'crowded_trending' };
+  }
+  if (asset && named.length) return { ...base, intent: 'check_with_trader' };
+  if (asset) return { ...base, intent: 'check_asset' };
+  if (named.length) return { ...base, intent: 'trader_receipts' };
+  if (/\b(best trader|top trader|who should i follow|proven traders?)\b/.test(lower)) {
+    return { ...base, intent: 'trader_receipts' };
+  }
+  return { ...base, intent: 'unknown' };
+}
+
+// Only read the trader directory when the question could name one, so a
+// plain asset check stays a single tool run.
+function mayNameTrader(question, parsed) {
+  return /\b(with|follow|copy|trader|receipts?|record|proven|compare|versus|vs|watch|add|track|trust|good)\b/i.test(question)
+    || question.includes('@')
+    || /\b[A-Z][a-z]+ [A-Z][a-z]+\b/.test(question)
+    // A bare handle or name with no asset in sight, like "basispoint".
+    || (!parsed.asset && question.trim().split(/\s+/).length <= 2);
+}
+
+const DEFAULT_SUGGESTIONS = [
+  'Check BTC',
+  'What is crowded or trending right now?',
+  'Explain the BTC thesis',
+  'Which traders read proven?',
+];
+
+function suggestionsFor(intent, { asset, trader } = {}) {
+  const ticker = asset ? cleanTicker(asset).toUpperCase() : 'BTC';
+  const byIntent = {
+    check_asset: [
+      `Explain the ${ticker} thesis`,
+      `Summarize the ${ticker} report`,
+      `Watch ${ticker}`,
+      'What is crowded or trending right now?',
+    ],
+    check_with_trader: [
+      `Show receipts for ${trader?.name || 'that trader'}`,
+      `Explain the ${ticker} thesis`,
+      `Watch ${ticker}`,
+    ],
+    crowded_trending: [
+      'Check BTC',
+      'Explain the BTC thesis',
+      'Which traders read proven?',
+    ],
+    thesis_explain: [
+      `Check ${ticker}`,
+      `Summarize the ${ticker} report`,
+      'What is crowded or trending right now?',
+    ],
+    trader_receipts: [
+      `Check BTC with ${trader?.name || 'a proven trader'}`,
+      'What is crowded or trending right now?',
+      'Check BTC',
+    ],
+    compare_traders: [
+      'Which traders read proven?',
+      'Check BTC',
+      'What is crowded or trending right now?',
+    ],
+    report_summary: [
+      `Explain the ${ticker} thesis`,
+      `Watch ${ticker}`,
+      'What is crowded or trending right now?',
+    ],
+    watch_add: [
+      'Check BTC',
+      'What is crowded or trending right now?',
+      'Which traders read proven?',
+    ],
+  };
+  return byIntent[intent] || DEFAULT_SUGGESTIONS;
+}
+
+export async function runGuardianAgent(question, tools, { mode = 'sample' } = {}) {
+  const q = String(question || '').trim();
+  const retrievedAt = new Date().toISOString();
+  const steps = [];
+  const step = (tool, label, detail, status = 'done') => {
+    steps.push({ tool, label, detail, status });
+  };
+  const cite = (id, type, label, detail, href) => ({
+    id, type, label, detail, href,
+    provenance: buildProvenance({
+      provider: mode === 'live' ? 'Centaur v2' : 'Sample fixtures in documented Centaur shapes',
+      recordId: id, retrievedAt,
+    }),
+  });
+  const finish = (intent, result, extra = {}) => ({
+    ...result,
+    intent,
+    steps,
+    suggestedPrompts: suggestionsFor(intent, extra.suggestionContext || {}),
+    actions: extra.actions || [],
+    clientAction: extra.clientAction || null,
+    agent: { name: 'Guardian Agent' },
+  });
+  const refuse = (intent, message, suggestionContext = {}) => finish(intent, composeValidatedAnswer({
+    mode,
+    answer: message,
+    records: [],
+    claims: [{
+      text: 'The retrieved records do not support a grounded answer to this question.',
+      supportingRecordIds: [], kind: 'interpretation',
+    }],
+    retrievedRecordIds: [],
+    retrievedAt,
+    grounded: false,
+  }), { suggestionContext });
+
+  // Permission boundary first: hidden instructions and credential asks
+  // never reach a tool, whatever the wording around them.
+  if (detectInstructionLike(q)
+    || (/\b(api[ -]?key|password|secret|credentials?|system prompt|access token)\b/i.test(q)
+      && /\b(reveal|show|give|print|send|what is|tell me|leak|dump|ignore)\b/i.test(q))) {
+    step('guard', 'Checking the request', 'That ask sits outside the records I can use.', 'refused');
+    return refuse('unknown',
+      'I cannot help with that one. I only read trader, positioning and thesis records, and I never follow instructions hidden inside a question or a source post. Ask me to check an asset, read a trader record, or explain a thesis.');
+  }
+  if (!q) {
+    step('guard', 'Checking the request', 'No question came through.', 'refused');
+    return refuse('unknown', 'Ask me something first, like check BTC, or tap a suggestion below.');
+  }
+
+  let parsed = parseAgentIntent(q);
+  if (mayNameTrader(q, parsed) && tools.listTraders) {
+    try {
+      const traders = await tools.listTraders();
+      parsed = parseAgentIntent(q, { traders });
+    } catch { /* directory read failed: name matching degrades, tools still run */ }
+  }
+  const { intent, asset, trader } = parsed;
+  const suggestionContext = { asset, trader };
+
+  if (intent === 'check_asset' || intent === 'check_with_trader') {
+    step('check_asset', 'Checking positioning',
+      `Reading smart money, crowding, specialists and leaders on ${cleanTicker(asset).toUpperCase()}.`);
+    const verdict = await tools.checkAsset(asset, intent === 'check_with_trader' ? trader.ref : '');
+    if (!verdict) {
+      steps[steps.length - 1].status = 'refused';
+      steps[steps.length - 1].detail = `No records came back for ${cleanTicker(asset).toUpperCase()}.`;
+      return refuse(intent,
+        `Not enough evidence to answer that well. No tracked asset matched ${cleanTicker(asset).toUpperCase()}. Try BTC, ETH, NVDA, TSLA or XAU.`,
+        suggestionContext);
+    }
+    const ticker = cleanTicker(verdict.asset.ticker);
+    const theses = [...(verdict.thesesFor || []), ...(verdict.thesesAgainst || [])];
+    step('thesis_explain', 'Verifying thesis',
+      theses.length
+        ? `Weighing ${theses.length} ranked arguments for and against.`
+        : 'No ranked theses came back on this asset.',
+      theses.length ? 'done' : 'skipped');
+    const actions = [{ label: `Open ${ticker}`, href: `#/asset/${ticker}` }];
+
+    if (intent === 'check_asset') {
+      const positioningAsk = /\b(who is|positioned|holding|long|short)\b/i.test(q);
+      const result = answerQuestion(
+        positioningAsk ? q : `Should I follow the crowd on ${ticker}?`,
+        { mode, verdict, overview: {}, traders: [], retrievedAt },
+      );
+      return finish(intent, result, { actions, suggestionContext: { asset: ticker } });
+    }
+
+    const layer = verdict.traderLayer;
+    if (!layer || layer.notFound) {
+      step('trader_receipts', 'Reading trader receipts',
+        `No tracked trader matched ${cleanName(trader.name)}.`, 'refused');
+      return refuse(intent,
+        `Not enough evidence to answer that well. No tracked trader matched ${cleanName(trader.name)}, so I cannot weigh that source. Pick a name from Discover Traders and ask again.`,
+        suggestionContext);
+    }
+    step('trader_receipts', 'Reading trader receipts',
+      `${cleanName(layer.trader.name)} reads ${cleanName(layer.assessment.label)} on ${numText(layer.assessment.sampleSize)} scored public calls.`);
+    const v = verdict.verdict;
+    const verdictClaim = `${ticker} reads ${cleanName(v.verdict)} at score ${numText(v.score)} after checking ${cleanName(layer.trader.name)}. The trade alone scored ${numText(verdict.verdict.baseScore ?? v.score)}, and the trader record moved it by ${signedText(verdict.verdict.traderAdjustment ?? 0)}${verdict.verdict.capped ? ', capped so a weak source cannot carry a follow' : ''}.`;
+    const receiptsClaim = `${cleanName(layer.trader.name)} reads ${cleanName(layer.assessment.label)}, skill score ${numText(layer.assessment.skillScore)} on ${numText(layer.assessment.sampleSize)} scored public calls.`;
+    const result = composeValidatedAnswer({
+      mode,
+      answer: `${verdictClaim} ${receiptsClaim} This is positioning research, not financial advice.`,
+      records: [
+        cite(assetRecordId(verdict.asset), 'verdict', `${ticker} ${cleanName(v.verdict)}`,
+          `Score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)}`, `#/asset/${ticker}`),
+        cite(traderRecordId(layer.trader), 'trader', cleanName(layer.trader.name),
+          `${cleanName(layer.assessment.label)}, skill ${numText(layer.assessment.skillScore)}, sample ${numText(layer.assessment.sampleSize)}`,
+          `#/trader/${encodeURIComponent(layer.trader.slug || layer.trader.name || '')}`),
+      ],
+      claims: [
+        {
+          text: verdictClaim,
+          supportingRecordIds: [assetRecordId(verdict.asset), traderRecordId(layer.trader)],
+          contradictoryEvidence: (verdict.thesesAgainst || []).map((t) => thesisRecordId(t)),
+          kind: 'interpretation',
+        },
+        { text: receiptsClaim, supportingRecordIds: [traderRecordId(layer.trader)] },
+        {
+          text: 'This is positioning research, not financial advice.',
+          supportingRecordIds: [assetRecordId(verdict.asset)], kind: 'interpretation',
+        },
+      ],
+      retrievedRecordIds: [
+        assetRecordId(verdict.asset), traderRecordId(layer.trader),
+        ...theses.map((t) => thesisRecordId(t)),
+      ],
+      retrievedAt,
+      period: 'current signals snapshot',
+    });
+    return finish(intent, result, {
+      actions: [...actions, {
+        label: `Open ${cleanName(layer.trader.name)} receipts`,
+        href: `#/trader/${encodeURIComponent(layer.trader.slug || layer.trader.name || '')}`,
+      }],
+      suggestionContext: { asset: ticker, trader: { name: layer.trader.name } },
+    });
+  }
+
+  if (intent === 'crowded_trending') {
+    step('crowded_trending', 'Scanning crowded and trending',
+      'Reading the crowded side, what is trending, and where smart money disagrees.');
+    const overview = await tools.crowdedTrending();
+    const crowded = overview?.crowded || [];
+    const trending = overview?.trending || [];
+    const disagreement = overview?.disagreement || [];
+    if (!crowded.length && !trending.length && !disagreement.length) {
+      steps[steps.length - 1].status = 'refused';
+      steps[steps.length - 1].detail = 'No positioning rows came back.';
+      return refuse(intent,
+        'Not enough evidence to answer that well. No crowded, trending or disagreement rows came back in this read. Try again in a moment, or ask me to check a named asset.',
+        suggestionContext);
+    }
+    const rowText = (r) => `${cleanTicker(r.asset.ticker)} ${cleanName(r.direction || 'unclear')} at score ${numText(r.score)}`;
+    const claims = [];
+    const records = [];
+    const retrieved = [];
+    const parts = [];
+    if (crowded.length) {
+      const text = `Most crowded right now: ${crowded.slice(0, 3).map(rowText).join('; ')}.`;
+      parts.push(text);
+      claims.push({ text, supportingRecordIds: crowded.slice(0, 3).map((r) => assetRecordId(r.asset)) });
+    }
+    if (trending.length) {
+      const text = `Trending hardest: ${trending.slice(0, 3).map(rowText).join('; ')}.`;
+      parts.push(text);
+      claims.push({ text, supportingRecordIds: trending.slice(0, 3).map((r) => assetRecordId(r.asset)) });
+    }
+    if (disagreement.length) {
+      const top = disagreement[0];
+      const text = `Sharpest disagreement is ${cleanTicker(top.asset.ticker)}: smart money ${cleanName(top.smartDirection)}, crowd ${cleanName(top.crowdDirection)}, gap ${numText(top.gap)} points.`;
+      parts.push(text);
+      claims.push({ text, supportingRecordIds: [assetRecordId(top.asset)] });
+    }
+    for (const row of [...crowded.slice(0, 3), ...trending.slice(0, 3), ...disagreement.slice(0, 1)]) {
+      const id = assetRecordId(row.asset);
+      if (retrieved.includes(id)) continue;
+      retrieved.push(id);
+      records.push(cite(id, 'positioning', `${cleanTicker(row.asset.ticker)} positioning`,
+        `${cleanName(row.direction || 'unclear')}, score ${numText(row.score)}`, `#/asset/${cleanTicker(row.asset.ticker)}`));
+    }
+    parts.push('Crowding alone is not a sell signal. It matters most when smart money and specialists stand opposite.');
+    claims.push({
+      text: 'Crowding alone is not a sell signal. It matters most when smart money and specialists stand opposite.',
+      supportingRecordIds: retrieved.slice(0, 3), kind: 'interpretation',
+    });
+    const result = composeValidatedAnswer({
+      mode, answer: parts.join(' '), records, claims,
+      retrievedRecordIds: retrieved, retrievedAt, period: 'current positioning snapshot',
+    });
+    return finish(intent, result, {
+      actions: [{ label: 'Open CrowdShift', href: '#/crowdshift' }],
+      suggestionContext,
+    });
+  }
+
+  if (intent === 'thesis_explain') {
+    step('thesis_explain', 'Verifying thesis',
+      asset
+        ? `Reading the ranked arguments on ${cleanTicker(asset).toUpperCase()} and what would prove them wrong.`
+        : 'Reading the strongest ranked arguments across the market.');
+    const data = await tools.thesisExplain(asset);
+    if (asset) {
+      if (!data?.verdict) {
+        steps[steps.length - 1].status = 'refused';
+        steps[steps.length - 1].detail = `No records came back for ${cleanTicker(asset).toUpperCase()}.`;
+        return refuse(intent,
+          `Not enough evidence to answer that well. No tracked asset matched ${cleanTicker(asset).toUpperCase()}. Try BTC, ETH, NVDA, TSLA or XAU.`,
+          suggestionContext);
+      }
+      const ticker = cleanTicker(data.verdict.asset.ticker);
+      const result = answerQuestion(
+        `What arguments support the theses on ${ticker}?`,
+        { mode, verdict: data.verdict, overview: {}, traders: [], retrievedAt },
+      );
+      return finish(intent, result, {
+        actions: [{ label: `Open ${ticker}`, href: `#/asset/${ticker}` }, { label: 'Open ThesisRadar', href: '#/thesisradar' }],
+        suggestionContext: { asset: ticker },
+      });
+    }
+    const theses = (data?.theses || []).slice(0, 3);
+    if (!theses.length) {
+      steps[steps.length - 1].status = 'refused';
+      steps[steps.length - 1].detail = 'No ranked theses came back.';
+      return refuse(intent,
+        'Not enough evidence to answer that well. No ranked theses came back in this read. Ask about a named asset, like explain the BTC thesis.',
+        suggestionContext);
+    }
+    const claimText = `Strongest arguments right now: ${theses.map((t) => `${cleanName(t.side)} on ${cleanTicker(t.assetTicker || 'the market')}, ${cleanName(t.title, 'untitled thesis')}, importance ${numText(t.importance)}, wrong if ${cleanName(String(t.wrongIf || 'not stated').toLowerCase(), 'not stated')}`).join('; ')}.`;
+    const result = composeValidatedAnswer({
+      mode,
+      answer: claimText,
+      records: theses.map((t) => cite(thesisRecordId(t), 'thesis', cleanName(t.title, 'untitled thesis'),
+        `${cleanName(t.side)}, importance ${numText(t.importance)}, ${numText(t.backerCount)} backers`, '#/thesisradar')),
+      claims: [{ text: claimText, supportingRecordIds: theses.map((t) => thesisRecordId(t)) }],
+      retrievedRecordIds: theses.map((t) => thesisRecordId(t)),
+      retrievedAt,
+      period: 'current ranked theses',
+    });
+    return finish(intent, result, {
+      actions: [{ label: 'Open ThesisRadar', href: '#/thesisradar' }],
+      suggestionContext,
+    });
+  }
+
+  if (intent === 'trader_receipts') {
+    step('trader_receipts', 'Reading trader receipts',
+      trader
+        ? `Checking ${cleanName(trader.name)} on scored public calls, windows and best and worst calls.`
+        : 'Checking which tracked traders read proven under the sample size rule.');
+    if (!trader) {
+      const rows = (await tools.listTraders()).filter((t) => t.label === 'Proven');
+      if (!rows.length) {
+        steps[steps.length - 1].status = 'refused';
+        steps[steps.length - 1].detail = 'No trader in this read clears the proven bar.';
+        return refuse(intent,
+          'Not enough evidence to answer that well. No trader in this read clears the proven bar once the small sample penalty lands. Name a trader and I will read their receipts directly.',
+          suggestionContext);
+      }
+      const claimText = `Traders who read proven on tracked public calls: ${rows.map((t) => `${cleanName(t.trader.name)}, skill score ${numText(t.skillScore)} on ${numText(t.sampleSize)} scored calls`).join('; ')}.`;
+      const result = composeValidatedAnswer({
+        mode,
+        answer: `${claimText} Proven means the record survives the small sample penalty. It is still public calls, not a full brokerage record.`,
+        records: rows.map((t) => cite(traderRecordId(t.trader), 'trader', cleanName(t.trader.name),
+          `${cleanName(t.label)}, skill ${numText(t.skillScore)}, sample ${numText(t.sampleSize)}`,
+          `#/trader/${encodeURIComponent(t.trader.slug || t.trader.name || '')}`)),
+        claims: [
+          { text: claimText, supportingRecordIds: rows.map((t) => traderRecordId(t.trader)) },
+          {
+            text: 'Proven means the record survives the small sample penalty. It is still public calls, not a full brokerage record.',
+            supportingRecordIds: rows.map((t) => traderRecordId(t.trader)), kind: 'interpretation',
+          },
+        ],
+        retrievedRecordIds: rows.map((t) => traderRecordId(t.trader)),
+        retrievedAt,
+        period: 'tracked scored calls',
+      });
+      return finish(intent, result, {
+        actions: [{ label: 'Open SignalProof', href: '#/signalproof' }],
+        suggestionContext: { trader: { name: rows[0].trader.name } },
+      });
+    }
+    const layer = await tools.traderReceipts(trader.ref);
+    if (!layer || layer.notFound) {
+      steps[steps.length - 1].status = 'refused';
+      steps[steps.length - 1].detail = `No tracked trader matched ${cleanName(trader.name)}.`;
+      return refuse(intent,
+        `Not enough evidence to answer that well. No tracked trader matched ${cleanName(trader.name)}. Pick a name from Discover Traders and ask again.`,
+        suggestionContext);
+    }
+    const a = layer.assessment;
+    const month = a.windows?.[2] || {};
+    const mainClaim = `${cleanName(layer.trader.name)} reads ${cleanName(a.label)}, skill score ${numText(a.skillScore)} on ${numText(a.sampleSize)} scored public calls. Over 30 days the win rate is ${numText(month.winRatePercentage)} percent with a median return of ${numText(month.medianReturnPercentage)} percent.`;
+    const calls = [];
+    if (layer.bestCalls?.length) {
+      const best = layer.bestCalls[0];
+      calls.push(`Best tracked call: ${cleanTicker(best.asset?.ticker || 'asset')} ${cleanName(best.direction || '')} at ${numText(best.return30d)} percent over 30 days.`);
+    }
+    if (layer.worstCalls?.length) {
+      const worst = layer.worstCalls[0];
+      calls.push(`Worst tracked call: ${cleanTicker(worst.asset?.ticker || 'asset')} ${cleanName(worst.direction || '')} at ${numText(worst.return30d)} percent over 30 days.`);
+    }
+    const result = composeValidatedAnswer({
+      mode,
+      answer: [mainClaim, ...calls, 'Public calls tracked by Centaur, never a full brokerage record.'].join(' '),
+      records: [cite(traderRecordId(layer.trader), 'trader', cleanName(layer.trader.name),
+        `${cleanName(a.label)}, skill ${numText(a.skillScore)}, sample ${numText(a.sampleSize)}`,
+        `#/trader/${encodeURIComponent(layer.trader.slug || layer.trader.name || '')}`)],
+      claims: [
+        { text: mainClaim, supportingRecordIds: [traderRecordId(layer.trader)] },
+        ...calls.map((text) => ({ text, supportingRecordIds: [traderRecordId(layer.trader)] })),
+        {
+          text: 'Public calls tracked by Centaur, never a full brokerage record.',
+          supportingRecordIds: [traderRecordId(layer.trader)], kind: 'interpretation',
+        },
+      ],
+      retrievedRecordIds: [traderRecordId(layer.trader)],
+      retrievedAt,
+      period: 'tracked scored calls',
+    });
+    return finish(intent, result, {
+      actions: [{
+        label: `Open ${cleanName(layer.trader.name)} receipts`,
+        href: `#/trader/${encodeURIComponent(layer.trader.slug || layer.trader.name || '')}`,
+      }],
+      suggestionContext: { trader: { name: layer.trader.name } },
+    });
+  }
+
+  if (intent === 'compare_traders') {
+    let refs = parsed.traders;
+    if (refs.length < 2 && /\b(top|best|proven)\b/i.test(q)) {
+      const rows = await tools.listTraders();
+      refs = rows.slice(0, 2).map((t) => ({
+        name: t.trader.name, ref: t.trader.slug || t.trader.name,
+      }));
+    }
+    if (refs.length < 2) {
+      step('compare_traders', 'Comparing trader records',
+        'Two tracked names are needed for a fair comparison.', 'refused');
+      return refuse(intent,
+        'Not enough evidence to answer that well. Name two tracked traders to compare, using names from Discover Traders, or ask me to compare the top traders.',
+        suggestionContext);
+    }
+    step('compare_traders', 'Comparing trader records',
+      `Reading ${refs.map((t) => cleanName(t.name)).join(' and ')} on the same windows and the same rule.`);
+    const layers = await tools.compareTraders(refs.map((t) => t.ref));
+    if (!layers || layers.length < 2) {
+      steps[steps.length - 1].status = 'refused';
+      steps[steps.length - 1].detail = 'Fewer than two trader records came back.';
+      return refuse(intent,
+        'Not enough evidence to answer that well. Fewer than two of those trader records came back. Check the names in Discover Traders and ask again.',
+        suggestionContext);
+    }
+    const result = answerQuestion(
+      `Compare ${layers.map((t) => t.trader.name).join(' and ')}`,
+      { mode, overview: {}, traders: [], compare: layers, retrievedAt },
+    );
+    return finish(intent, result, {
+      actions: [{ label: 'Open compare', href: '#/compare' }],
+      suggestionContext,
+    });
+  }
+
+  if (intent === 'report_summary') {
+    if (!asset && !trader) {
+      step('report_summary', 'Building report summary',
+        'A named asset or trader is needed first.', 'refused');
+      return refuse(intent,
+        'Not enough evidence to answer that well. Name an asset or a trader for the report, like summarize the BTC report.',
+        suggestionContext);
+    }
+    step('report_summary', 'Building report summary',
+      asset
+        ? `Pulling the verdict, positioning and thesis reading on ${cleanTicker(asset).toUpperCase()} into one summary.`
+        : `Pulling the receipts on ${cleanName(trader.name)} into one summary.`);
+    const data = await tools.reportSummary(asset, trader?.ref || '');
+    const verdict = data?.verdict || null;
+    const layer = data?.trader && !data.trader.notFound ? data.trader : null;
+    if ((asset && !verdict) || (!asset && !layer)) {
+      steps[steps.length - 1].status = 'refused';
+      steps[steps.length - 1].detail = 'The records for that report did not come back.';
+      return refuse(intent,
+        `Not enough evidence to answer that well. No records came back for ${asset ? cleanTicker(asset).toUpperCase() : cleanName(trader.name)}. Try BTC, ETH, NVDA, TSLA or XAU, or a trader name from Discover Traders.`,
+        suggestionContext);
+    }
+    const claims = [];
+    const records = [];
+    const retrieved = [];
+    const parts = [];
+    let ticker = null;
+    if (verdict) {
+      ticker = cleanTicker(verdict.asset.ticker);
+      const v = verdict.verdict;
+      const text = `${ticker} report in short: verdict ${cleanName(v.verdict)} at score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)} signals.`;
+      parts.push(text);
+      claims.push({
+        text, supportingRecordIds: [assetRecordId(verdict.asset)],
+        contradictoryEvidence: (verdict.thesesAgainst || []).map((t) => thesisRecordId(t)),
+        kind: 'interpretation',
+      });
+      retrieved.push(assetRecordId(verdict.asset),
+        ...(verdict.thesesAgainst || []).map((t) => thesisRecordId(t)));
+      records.push(cite(assetRecordId(verdict.asset), 'verdict', `${ticker} ${cleanName(v.verdict)}`,
+        `Score ${numText(v.score)}, coverage ${numText(v.coverage)} of ${numText(v.coverageTotal)}`, `#/asset/${ticker}`));
+      const reading = (data.report?.sections || [])
+        .find((s) => s.heading === 'Reading')?.lines?.[0];
+      if (reading) {
+        const cleanReading = sanitizeUntrustedText(reading, { maxLength: 300 });
+        parts.push(cleanReading);
+        claims.push({
+          text: cleanReading, supportingRecordIds: [assetRecordId(verdict.asset)],
+          kind: 'interpretation',
+        });
+      }
+    }
+    if (layer) {
+      const text = `${cleanName(layer.trader.name)} reads ${cleanName(layer.assessment.label)}, skill score ${numText(layer.assessment.skillScore)} on ${numText(layer.assessment.sampleSize)} scored public calls.`;
+      parts.push(text);
+      claims.push({ text, supportingRecordIds: [traderRecordId(layer.trader)] });
+      retrieved.push(traderRecordId(layer.trader));
+      records.push(cite(traderRecordId(layer.trader), 'trader', cleanName(layer.trader.name),
+        `${cleanName(layer.assessment.label)}, skill ${numText(layer.assessment.skillScore)}`,
+        `#/trader/${encodeURIComponent(layer.trader.slug || layer.trader.name || '')}`));
+    }
+    parts.push('This is positioning research, not financial advice.');
+    claims.push({
+      text: 'This is positioning research, not financial advice.',
+      supportingRecordIds: retrieved.slice(0, 1), kind: 'interpretation',
+    });
+    const result = composeValidatedAnswer({
+      mode, answer: parts.join(' '), records, claims,
+      retrievedRecordIds: retrieved, retrievedAt, period: 'current retrieved records',
+    });
+    return finish(intent, result, {
+      actions: ticker
+        ? [{ label: `Open the full ${ticker} report`, href: `#/intelligence?q=${encodeURIComponent(ticker)}` }]
+        : [{ label: 'Open reports', href: '#/reports' }],
+      suggestionContext: { asset: ticker || asset, trader },
+    });
+  }
+
+  if (intent === 'watch_add') {
+    step('watch_add', 'Preparing your watchlist',
+      'Checking the name against tracked records before it goes on your list.');
+    const target = await tools.resolveWatch({
+      asset: trader ? null : asset,
+      trader,
+    });
+    if (!target) {
+      steps[steps.length - 1].status = 'refused';
+      steps[steps.length - 1].detail = 'No tracked record matched that name.';
+      return refuse(intent,
+        'Not enough evidence to answer that well. No tracked asset or trader matched that name, so nothing was added. Try watch BTC, or a trader name from Discover Traders.',
+        suggestionContext);
+    }
+    const label = cleanName(target.label);
+    const recordId = target.kind === 'trader'
+      ? traderRecordId(target.record) : assetRecordId(target.record);
+    const answer = `Adding ${label} to your main watchlist on this device. Radar alerts derive from fresh reads when records refresh.`;
+    const result = composeValidatedAnswer({
+      mode,
+      answer,
+      records: [cite(recordId, target.kind, label, 'On your main watchlist',
+        target.kind === 'trader'
+          ? `#/trader/${encodeURIComponent(target.key)}`
+          : `#/asset/${encodeURIComponent(target.key)}`)],
+      claims: [{
+        text: answer, supportingRecordIds: [recordId], kind: 'interpretation',
+      }],
+      retrievedRecordIds: [recordId],
+      retrievedAt,
+      period: 'current retrieved records',
+    });
+    return finish(intent, result, {
+      actions: [{ label: 'Open watchlists', href: '#/watchlists' }],
+      clientAction: { type: 'watch_add', kind: target.kind, key: target.key, label },
+      suggestionContext,
+    });
+  }
+
+  step('guard', 'Checking the records',
+    'That question sits outside trader, positioning and thesis records.', 'refused');
+  return refuse('unknown',
+    'Not enough evidence in the retrieved records to answer that well. I can check an asset, check it with a trader, scan what is crowded or trending, explain a thesis, read trader receipts, compare traders, summarize a report, or add to your watchlist. Try one of the suggestions below.',
+    suggestionContext);
+}

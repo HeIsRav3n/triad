@@ -913,3 +913,71 @@ html[data-theme="light"] .modepill.live{color:var(--pos);border-color:var(--pos)
   .avatarwrap{display:none}
   .topbar{flex-wrap:wrap}
 }
+
+/* ==== Guardian Agent (2026-12-16) ====
+   Mascot hero, tool steps, conversation. Tokens only, so Direction C
+   dark and Direction B light share one layout. Motion is transform
+   and opacity; the glitter and light sweep come from motion.css. */
+.guardianHero{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(220px,.8fr);gap:clamp(18px,3vw,36px);align-items:center}
+.guardianHeroText{min-width:0}
+.guardianHero h1{max-width:none}
+.guardianCaps{list-style:none;margin:18px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}
+.guardianCaps li{display:flex;align-items:center;gap:9px;color:var(--muted);font-size:14px;min-width:0}
+.guardianCaps .ico{color:var(--ai);flex:0 0 auto}
+.guardianStage{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:26px 12px;min-width:0}
+.guardianFace{display:block;flex:0 0 auto}
+.guardianFace--hero{width:min(148px,44vw);height:auto;animation:guardianFloat 5.2s ease-in-out infinite;filter:drop-shadow(0 18px 34px rgba(167,139,250,.35))}
+html[data-theme="light"] .guardianFace--hero{filter:drop-shadow(0 14px 26px rgba(109,79,194,.22))}
+@keyframes guardianFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+.guardianOrbit{position:absolute;border:1px solid var(--line-strong);border-radius:50%;pointer-events:none;opacity:.75}
+.guardianOrbit--a{width:190px;height:190px;top:50%;left:50%;transform:translate(-50%,-58%)}
+.guardianOrbit--b{width:238px;height:238px;top:50%;left:50%;transform:translate(-50%,-58%);border-style:dashed;opacity:.45;animation:guardianSpin 36s linear infinite}
+@keyframes guardianSpin{from{transform:translate(-50%,-58%) rotate(0deg)}to{transform:translate(-50%,-58%) rotate(360deg)}}
+.guardianStageName{font-weight:800;letter-spacing:.04em;margin:14px 0 2px}
+.guardianStageSub{color:var(--muted);font-size:13px;margin:0}
+.guardianSuggest{margin-top:20px}
+.guardianSuggest p{margin:0 0 2px}
+.guardianChat{margin-top:14px}
+.guardianMsg{display:flex;gap:12px;align-items:flex-start;max-width:min(880px,100%)}
+.guardianAvatar{width:36px;height:36px;flex:0 0 36px;margin-top:2px}
+.guardianBubble{min-width:0;flex:1}
+.guardianBubble p{overflow-wrap:anywhere}
+.guardianAnswer{font-size:16px;line-height:1.65}
+.guardianSteps{list-style:none;margin:12px 0;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius-sm)}
+html[data-theme="light"] .guardianSteps{background:var(--bg)}
+.guardianStep{display:flex;align-items:flex-start;gap:9px;font-size:14px;min-width:0;overflow-wrap:anywhere;animation:guardianStepIn 320ms var(--ease-out) both}
+.guardianStep .ico{flex:0 0 auto;margin-top:2px;color:var(--pos)}
+.guardianStep.is-refused .ico{color:var(--neg)}
+.guardianStep.is-skipped .ico{color:var(--muted)}
+@keyframes guardianStepIn{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.guardianSteps--pending .guardianStep{opacity:.45}
+.guardianSteps--pending .guardianStep.is-pending{animation:guardianPending 1.5s ease-in-out infinite}
+@keyframes guardianPending{0%,100%{opacity:.4}50%{opacity:1}}
+.guardianPulse{width:14px;height:14px;flex:0 0 14px;margin-top:3px;border-radius:50%;border:2px solid var(--ai);border-top-color:transparent;animation:guardianPulseSpin .8s linear infinite}
+@keyframes guardianPulseSpin{to{transform:rotate(360deg)}}
+.guardianChecked{margin:12px 0 6px}
+.guardianClaims{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
+.guardianWatchNote{display:flex;align-items:center;gap:8px;color:var(--pos);flex-wrap:wrap}
+.guardianWatchNote .ico{flex:0 0 auto}
+.guardianActions{margin-top:14px}
+.guardianForm{align-items:stretch}
+.guardianForm .btn.ai{color:#17102e}
+html[data-theme="light"] .guardianForm .btn.ai{background:var(--ai);color:#fff}
+.guardianForm .btn[disabled]{opacity:.55;cursor:wait}
+.guardianNote{margin-top:4px}
+.msg.user{overflow-wrap:anywhere}
+@media(max-width:860px){
+  .guardianHero{grid-template-columns:1fr}
+  .guardianStage{order:-1;padding:14px 8px 4px}
+  .guardianFace--hero{width:104px}
+  .guardianOrbit--a{width:140px;height:140px}
+  .guardianOrbit--b{width:176px;height:176px}
+  .guardianCaps{grid-template-columns:1fr}
+  .guardianMsg{gap:9px;padding:13px 14px}
+  .guardianAvatar{width:30px;height:30px;flex-basis:30px}
+  .guardianSteps{padding:10px 12px}
+}
+@media(prefers-reduced-motion:reduce){
+  .guardianFace--hero,.guardianOrbit--b,.guardianStep,.guardianSteps--pending .guardianStep,.guardianPulse{animation:none}
+  .guardianSteps--pending .guardianStep{opacity:1}
+}

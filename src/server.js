@@ -11,6 +11,7 @@ import { scoreVerdict, WEIGHTS, THRESHOLDS } from './score.js';
 import { assessTrader, applyTraderLayer, bestWorstCalls, TRADER_RULE } from './trader.js';
 import { buildReport } from './report.js';
 import { answerQuestion, parseIntent } from './ai.js';
+import { runGuardianAgent } from './agent.js';
 import {
   mode, cacheStats, UpstreamError,
   getSignals, resolveAsset, getAssetsByIds, getTheses, getAssetStats, getTradersByIds,
@@ -598,6 +599,52 @@ async function aiPayload(question) {
   return { ...result, intent: parsed.intent, asset: parsed.asset, generatedAt: new Date().toISOString(), layer: 'interpretation', layerNote: 'AI interpretation grounded in the cited verified records. Interpretation is not fact. Calculated scores inside cite the published formula in Settings.' };
 }
 
+
+// Guardian Agent payload: intent parsing, tool execution and claim
+// validation live in src/agent.js. Tools here reuse the same payload
+// engines as the rest of the API, so the agent can never read records
+// the product itself could not show. Watch adds stay client side: the
+// resolveWatch tool only validates the target against tracked records.
+async function agentPayload(question) {
+  const result = await runGuardianAgent(question, {
+    listTraders: async () => (await discoverPayload('', 'skill')).traders,
+    checkAsset: (asset, traderRef) => verdictPayload(asset, traderRef || ''),
+    traderReceipts: (ref) => traderLayerPayload(ref),
+    compareTraders: async (refs) => (await comparePayload(refs)).traders,
+    crowdedTrending: () => overviewPayload(),
+    thesisExplain: async (asset) => (asset
+      ? { verdict: await verdictPayload(asset, '') }
+      : { theses: (await thesisRows()) || [] }),
+    reportSummary: async (asset, traderRef) => {
+      const verdict = asset ? await verdictPayload(asset, traderRef || '') : null;
+      const trader = traderRef
+        ? (verdict?.traderLayer || await traderLayerPayload(traderRef))
+        : null;
+      const report = buildReport({
+        type: asset ? 'combined' : 'trader', mode: mode(), verdict, trader,
+      });
+      return { report, verdict, trader };
+    },
+    resolveWatch: async ({ asset, trader }) => {
+      if (trader) {
+        const record = await resolveTrader(trader.ref);
+        if (!record) return null;
+        const pub = publicTrader(record);
+        return { kind: 'trader', key: pub.slug || pub.name, label: pub.name, record: pub };
+      }
+      if (!asset) return null;
+      const record = await resolveAsset(asset);
+      if (!record) return null;
+      const pub = publicAsset(record);
+      return { kind: 'asset', key: pub.ticker, label: `${pub.ticker} ${pub.name}`, record: pub };
+    },
+  }, { mode: mode() });
+  aiUsage.requests += 1;
+  if (result.grounded) aiUsage.grounded += 1; else aiUsage.insufficient += 1;
+  aiUsage.lastAt = new Date().toISOString();
+  return { ...result, generatedAt: new Date().toISOString(), layer: 'interpretation', layerNote: 'Guardian reading grounded in the cited verified records. Interpretation is not fact. Calculated scores inside cite the published formula in Settings.' };
+}
+
 async function thesisDetailPayload(id) {
   const detail = await getThesisDetail(id);
   if (!detail) return null;
@@ -767,7 +814,7 @@ export function createAppServer(options = {}) {
         if (path.startsWith('/api/admin/') && rateLimited(ip, 20, 'admin')) return tooMany(res);
         // Read-only API: GET everywhere except the three POST routes
         // handled explicitly (webhook above, capture, AI question).
-        const postAllowed = path === '/api/admin/snapshots/capture' || path === '/api/ai';
+        const postAllowed = path === '/api/admin/snapshots/capture' || path === '/api/ai' || path === '/api/agent';
         if (req.method !== 'GET' && !(req.method === 'POST' && postAllowed)) {
           res.setHeader('allow', postAllowed ? 'GET, POST' : 'GET');
           return sendJson(res, 405, { success: false, error: { code: 'METHOD_NOT_ALLOWED', message: 'This route is read only.' } });
@@ -961,17 +1008,26 @@ export function createAppServer(options = {}) {
           const report = buildReport({ type, mode: mode(), verdict, trader });
           return sendJson(res, 200, { success: true, data: { mode: mode(), report, verdict } });
         }
-        if (path === '/api/ai') {
+        if (path === '/api/ai' || path === '/api/agent') {
+          // The Guardian runs tools per question, so it gets a tighter
+          // bucket than plain reads, same pattern as operator routes.
+          if (path === '/api/agent' && rateLimited(ip, 30, 'agent')) return tooMany(res);
           let question = String(url.searchParams.get('q') || '').slice(0, 2001);
           if (req.method === 'POST') {
             const chunks = [];
             let size = 0;
             for await (const chunk of req) { size += chunk.length; if (bodyTooLarge(size)) return sendJson(res, 413, { success: false, error: { code: 'TOO_LARGE', message: 'Request body too large.' } }); chunks.push(chunk); }
-            try { question = JSON.parse(Buffer.concat(chunks).toString() || '{}').question || question; } catch { /* keep query */ }
+            try {
+              const body = JSON.parse(Buffer.concat(chunks).toString() || '{}');
+              question = body.question || body.message || question;
+            } catch { /* keep query */ }
           }
           if (String(question).length > 2000) return sendJson(res, 400, { success: false, error: { code: 'QUERY_TOO_LONG', message: 'Question is too long. Keep it under 2000 characters.' } });
           if (!String(question).trim()) return sendJson(res, 400, { success: false, error: { code: 'MISSING_QUERY', message: 'Ask a question about an asset, positioning, theses or traders.' } });
-          return sendJson(res, 200, { success: true, data: await aiPayload(String(question)) });
+          const data = path === '/api/agent'
+            ? await agentPayload(String(question))
+            : await aiPayload(String(question));
+          return sendJson(res, 200, { success: true, data });
         }
         if (path === '/api/evidence') {
           return sendJson(res, 200, {
@@ -1008,6 +1064,7 @@ export function createAppServer(options = {}) {
                 'POST /api/webhooks/centaur receiver for Centaur webhooks, registration is an operator step',
                 'GET /api/snapshots list bundle metadata, GET /api/snapshots/:idOrTimestamp one bundle, GET /api/snapshots/compare?asset=BTC earliest against latest',
                 'POST /api/admin/snapshots/capture token protected manual capture',
+                'POST /api/agent Guardian Agent: tool running intents over the same engines, cited claims, refusal on thin evidence',
               ],
               checks: [
                 'npm test runs the scoring unit tests and sample mode API tests',

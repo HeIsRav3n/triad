@@ -8,7 +8,7 @@ Powered by Centaur. Built for the Centaur Builder Challenge.
 
 - **Live app: https://triad-0sho.onrender.com** — mode live, health ok, verified 2026-12-16. This live link is the submission route; the GitHub repository is private.
 - Demo video: _placeholder, add the 90 second recording link here after recording._
-- Tests: 167/167 passing with `npm test`. Evidence: `npm run evidence`. AI evaluation: `node scripts/ai-eval.js` 20/20.
+- Tests: 220/220 passing with `npm test`. Evidence: `npm run evidence`. AI evaluation: `node scripts/ai-eval.js` 20/20.
 - Live Centaur reads verified 2026-12-16 through a secure connector: signals, theses, assets, traders, rankings and feed returned 200. Leaders book rejects a limit parameter, caught live and handled in code.
 - Who pays: active traders and alpha groups pay for a second opinion before copying, and trading products embed the verdict layer. Pricing is a roadmap hypothesis, not a claim.
 
@@ -96,6 +96,38 @@ curl "http://localhost:3000/api/snapshots" # bundle metadata, collector status
 curl "http://localhost:3000/api/snapshots/compare?asset=BTC" # earliest against latest, insufficient until two bundles
 ```
 
+## Command line
+
+The same second opinion in the terminal. The CLI is a thin client over the public TRIAD API: every figure it prints comes from the API reply, and `--json` prints that reply exactly as received. From a checkout:
+
+```bash
+node bin/triad.js check BTC
+npm link          # optional, puts triad on your PATH
+triad check NVDA --trader somehandle
+```
+
+Commands:
+
+```bash
+triad check <ticker> [--trader <handle>]   # FOLLOW, FADE or NO EDGE, score, evidence, coverage
+triad crowded                              # assets where the crowd is most piled in
+triad trending                             # assets gaining positioning fastest
+triad theses [--asset BTC] [--side long] [--limit 5]
+triad trader <handle>                      # skill label, sample size, windows, best and worst calls
+triad compare <handle> <handle>            # two tracked traders side by side, up to four
+triad health                               # is TRIAD up, live or sample data
+triad help
+```
+
+`check` shows the verdict, the score out of 100, how many of the six signals had data, one evidence line per component, and the trader layer when a handle is named. A weak or unproven source drags the score and caps it at 24, and the CLI says so plainly, with the trade layer score shown apart, so a loud call can never carry a follow on its own. Row scores in `crowded` and `trending` are labelled quick scores from positioning signals only; `check` is the full verdict.
+
+Flags and environment:
+
+- `--json` prints the raw API reply as JSON for scripts, on every command. Errors go to stderr, still as JSON, with a nonzero exit code.
+- `--api-url <url>` talks to a different TRIAD server. `TRIAD_API_URL` sets the default address. With neither set, the CLI talks to the live deployment at https://triad-0sho.onrender.com. Requests time out after 15 seconds and say so, including the free server wake up case.
+- Verdict colours, FOLLOW green, FADE red and NO EDGE amber, appear only on a real terminal. `NO_COLOR` set to anything, or `--no-color`, turns them off. Pipes and files never get colour codes.
+- Exit codes: 0 success, 1 TRIAD could not answer or the asset or trader was not found, 2 the command was not understood. Human errors are plain sentences with a next step, never internal codes.
+
 ## Capability matrix
 
 Every feature maps to a documented Centaur read. Nothing is invented. Code: [scoring](src/score.js), [trader rule](src/trader.js), [Centaur client](src/centaur.js), [server routes](src/server.js), [grounded AI](src/ai.js), [reports](src/report.js).
@@ -143,6 +175,7 @@ Trader layer rule, in `src/trader.js` and unit tested: confidence equals n divid
 Zero dependency Node server, server side Centaur client, single page platform frontend.
 
 ```text
+bin/triad.js     command line client over the public API, unit tested
 src/server.js    routes, payload shaping, rate limit, static hosting
 src/centaur.js   live client with cache, sample adapters, honest errors
 src/score.js     verdict scoring, pure and unit tested

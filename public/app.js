@@ -144,7 +144,7 @@ const NAV_GROUPS = [
     ['assets', 'Asset Explorer', ''],
   ]],
   ['Research', [
-    ['intelligence', 'TRIAD Intelligence', ''], ['ai', 'TRIAD AI', ''],
+    ['intelligence', 'TRIAD Intelligence', ''], ['ai', 'Guardian Agent', ''],
     ['evidence', 'Evidence Explorer', ''], ['replay', 'History', ''],
     ['reports', 'Reports', ''],
   ]],
@@ -155,7 +155,7 @@ const NAV = NAV_GROUPS.flatMap(([, items]) => items);
 $('#sideNav').innerHTML = NAV_GROUPS.map(([group, items]) =>
   `<div class="navgroup"><h3>${group}</h3>${items.map(([route, label, eng]) =>
     `<a href="#/${route}" data-route="${route}" data-label="${label}">${icon(route)}<span class="lbl">${label}</span>${eng ? `<span class="eng">${eng}</span>` : ''}</a>`).join('')}</div>`).join('');
-$('#mobileNav').innerHTML = [['overview', 'Home'], ['signalproof', 'Traders'], ['crowdshift', 'Crowd'], ['thesisradar', 'Theses'], ['ai', 'AI']]
+$('#mobileNav').innerHTML = [['overview', 'Home'], ['signalproof', 'Traders'], ['crowdshift', 'Crowd'], ['thesisradar', 'Theses'], ['ai', 'Guardian']]
   .map(([route, label]) => `<a href="#/${route}" data-route="${route}">${icon(route)}<span class="lbl">${label}</span></a>`).join('');
 $('#collapseBtn').setAttribute('aria-expanded', 'true');
 $('#collapseBtn').addEventListener('click', () => {
@@ -1513,9 +1513,9 @@ async function viewAsset(ticker, params) {
       : '<p class="muted">Snapshot status unavailable in this read.</p>'}
     ${snapCompare ? compareHtml(snapCompare) : ''}
     <div class="actions"><a class="btn ghost small" href="#/replay?asset=${esc(data.asset.ticker)}">${btnIcon('replay')}<span>History</span></a><a class="btn ghost small" href="#/intelligence?q=${esc(data.asset.ticker)}"><span>Full intelligence report</span>${btnIcon('arrowRight')}</a></div></section>
-  <section class="assetsec"><h2><span class="secno">09</span> TRIAD AI analysis</h2>
+  <section class="assetsec"><h2><span class="secno">09</span> Guardian Agent</h2>
     <p class="muted">${layerBadge('interpretation')} Grounded reading with citations, never presented as fact.</p>
-    <div class="actions"><a class="btn ai small" href="#/ai">${btnIcon('ai')}<span>Ask TRIAD AI about ${esc(data.asset.ticker)}</span></a></div></section>`;
+    <div class="actions"><a class="btn ai small" href="#/ai?q=${encodeURIComponent(`Check ${data.asset.ticker}`)}">${btnIcon('ai')}<span>Ask the Guardian about ${esc(data.asset.ticker)}</span></a></div></section>`;
   bindCheckForm();
   bindVerdictActions();
   bindGraph();
@@ -1566,63 +1566,220 @@ async function viewIntelligence(params) {
   });
 }
 
-function aiSuggestions(examples) {
+// ---- Guardian Agent -----------------------------------------------------
+// The mascot face is the same geometric guardian mark as the sidebar
+// card: an A frame, two eyes, one watchful core. One mark everywhere,
+// recoloured by theme tokens only.
+const guardianMark = (cls = 'guardianFace', size = 64) =>
+  `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 56 50H42L32 28 22 50H8Z" fill="var(--ai)"/><circle cx="32" cy="42" r="5" fill="var(--pos)"/><circle cx="25" cy="24" r="3" fill="var(--text)"/><circle cx="39" cy="24" r="3" fill="var(--text)"/></svg>`;
+
+function guardianSuggestions(examples) {
   const asset = examples?.asset?.ticker || 'BTC';
-  const list = [
-    `Which tracked traders are positioned on ${asset}?`,
-    'Which assets have the largest positioning disagreements?',
-    'What arguments support the current theses?',
-    'Which traders read proven?',
-    'What is crowded right now?',
-    `Should I follow the crowd on ${asset}?`,
-  ];
-  if (examples?.strongTrader && examples?.weakTrader) {
-    list.splice(3, 0, `Compare ${examples.strongTrader.name} and ${examples.weakTrader.name}`);
-  }
+  const strong = examples?.strongTrader?.name;
+  const weak = examples?.weakTrader?.name;
+  const list = [`Check ${asset}`];
+  if (strong) list.push(`Check ${asset} with ${strong}`);
+  list.push(
+    'What is crowded or trending right now?',
+    `Explain the ${asset} thesis`,
+  );
+  if (strong) list.push(`Show receipts for ${strong}`);
+  if (strong && weak) list.push(`Compare ${strong} and ${weak}`);
+  list.push(`Summarize the ${asset} report`, `Watch ${asset}`);
   return list;
 }
-async function viewAI() {
-  loading('Opening TRIAD AI');
+
+// Conversation history lives in this browser session only. Answers are
+// stored trimmed to what the bubble renders, so a restored conversation
+// looks identical without keeping raw payloads around.
+const GUARDIAN_HISTORY_KEY = 'triadGuardianHistory';
+function loadGuardianHistory() {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(GUARDIAN_HISTORY_KEY) || '[]');
+    return Array.isArray(raw) ? raw.filter((e) => e && (e.role === 'user' || e.role === 'guardian')) : [];
+  } catch { return []; }
+}
+function saveGuardianHistory(history) {
+  try { sessionStorage.setItem(GUARDIAN_HISTORY_KEY, JSON.stringify(history.slice(-30))); }
+  catch { /* session storage blocked: conversation still works in memory */ }
+}
+const trimGuardianAnswer = (data, applied) => ({
+  answer: data.answer, grounded: Boolean(data.grounded), mode: data.mode,
+  steps: (data.steps || []).map((s) => ({ label: s.label, detail: s.detail, status: s.status })),
+  claims: (data.claims || []).map((c) => ({ text: c.text, validationStatus: c.validationStatus })),
+  records: (data.records || []).map((r) => ({ label: r.label, detail: r.detail, href: r.href })),
+  actions: data.actions || [],
+  clientAction: data.clientAction || null,
+  applied: Boolean(applied),
+  injectionDetected: Boolean(data.injectionDetected),
+});
+
+// Plain language only on screen: steps, claims and sources render by
+// label and detail, never by internal names or record codes.
+function guardianAnswerHtml(data) {
+  const stepIcon = (status) => icon(status === 'done' ? 'check' : status === 'refused' ? 'alert' : 'minus', 'btnicon', 14);
+  return `<p class="tag">${layerBadge('interpretation')} Guardian Agent · ${data.grounded ? 'grounded in records' : 'not enough evidence'} · ${data.mode === 'live' ? 'live data' : 'sample data'}</p>
+    ${data.steps?.length ? `<ol class="guardianSteps" aria-label="What the Guardian checked">${data.steps.map((s, i) => `<li class="guardianStep is-${esc(s.status)}" style="animation-delay:${i * 90}ms">${stepIcon(s.status)}<span><strong>${esc(s.label)}</strong><span class="muted"> · ${esc(s.detail)}</span></span></li>`).join('')}</ol>` : ''}
+    <p class="guardianAnswer">${esc(data.answer)}</p>
+    ${data.clientAction?.type === 'watch_add' ? `<p class="small guardianWatchNote">${icon('check', 'btnicon', 14)}<span>${esc(data.clientAction.label)} is on your main watchlist. <a href="#/watchlists">Open watchlists</a></span></p>` : ''}
+    ${data.injectionDetected ? '<p class="small error">Instruction-like text in source material was isolated and ignored.</p>' : ''}
+    ${data.claims?.length ? `<p class="small guardianChecked">${layerBadge('calculated')} Checked against the records below</p><ul class="small guardianClaims">${data.claims.map((c) => `<li><strong>${/verif|support/i.test(c.validationStatus || '') ? 'Supported' : 'Treat with care'}</strong> · ${esc(c.text)}</li>`).join('')}</ul>` : ''}
+    ${data.records?.length ? `<p class="small guardianChecked">${layerBadge('verified')} Sources</p><div class="records">${data.records.map((r) => `<a href="${esc(r.href)}"><span><strong>${esc(r.label)}</strong><div class="small muted">${esc(r.detail)}</div></span></a>`).join('')}</div>` : ''}
+    ${data.actions?.length ? `<div class="actions guardianActions">${data.actions.map((a) => `<a class="btn ghost small" href="${esc(a.href)}"><span>${esc(a.label)}</span>${btnIcon('arrowRight')}</a>`).join('')}</div>` : ''}`;
+}
+const guardianBubble = (inner) =>
+  `<div class="msg ai guardianMsg">${guardianMark('guardianAvatar', 36)}<div class="guardianBubble">${inner}</div></div>`;
+
+// While a question runs, the bubble shows the checks in plain language,
+// animated in sequence. The finished answer replaces them with the
+// checks that actually ran.
+function guardianPendingSteps(question) {
+  const q = question.toLowerCase();
+  if (/watch|add|track/.test(q)) return ['Checking the name against tracked records', 'Preparing your watchlist'];
+  if (/compare|versus|\bvs\b/.test(q)) return ['Reading trader receipts', 'Comparing trader records'];
+  if (/receipt|record|proven/.test(q)) return ['Reading trader receipts', 'Checking the sample size'];
+  if (/thesis|theses|argument|why/.test(q)) return ['Verifying thesis', 'Reading what would prove it wrong'];
+  if (/crowded|trending|disagree|smart money/.test(q)) return ['Scanning crowded and trending', 'Checking positioning'];
+  if (/report|summar/.test(q)) return ['Checking positioning', 'Verifying thesis', 'Building report summary'];
+  if (/with|follow/.test(q)) return ['Checking positioning', 'Reading trader receipts', 'Verifying thesis'];
+  return ['Checking positioning', 'Verifying thesis'];
+}
+
+async function viewGuardian(params) {
+  loading('Opening the Guardian');
   const ov = await getOverview().catch(() => null);
-  const suggestions = aiSuggestions(ov?.examples);
+  const suggestions = guardianSuggestions(ov?.examples);
+  let history = loadGuardianHistory();
   view().innerHTML = `
-  <p class="kicker">TRIAD AI · Grounded research</p><h1>Ask the records.</h1>
-  <p class="lede">Answers come only from retrieved Centaur records, with the records cited. Thin evidence gets an honest refusal, never an invented statistic. No external model key is needed for this grounded layer.</p>
-  <div class="chips">${suggestions.map((s) => `<button class="chip" type="button" data-aiq="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+  <section class="heroPanel guardianHero motion-sweep" data-motion-glitter aria-labelledby="guardianTitle">
+    <div class="guardianHeroText">
+      <p class="kicker">Guardian Agent · Grounded research</p>
+      <h1 id="guardianTitle">Ask the Guardian.</h1>
+      <p class="lede">One watchful eye on every call you are about to copy. The Guardian checks positioning, reads trader receipts and verifies theses, then answers only from the records it cites. Thin evidence gets an honest refusal.</p>
+      <ul class="guardianCaps" aria-label="What the Guardian can do">
+        <li>${icon('crowdshift', 'btnicon', 15)}<span>Check an asset, with or without a trader</span></li>
+        <li>${icon('signalproof', 'btnicon', 15)}<span>Read trader receipts and compare records</span></li>
+        <li>${icon('thesisradar', 'btnicon', 15)}<span>Explain a thesis and what proves it wrong</span></li>
+        <li>${icon('watchlists', 'btnicon', 15)}<span>Add to your watchlist on this device</span></li>
+      </ul>
+    </div>
+    <div class="guardianStage" aria-hidden="true">
+      <span class="guardianOrbit guardianOrbit--a"></span>
+      <span class="guardianOrbit guardianOrbit--b"></span>
+      ${guardianMark('guardianFace guardianFace--hero', 148)}
+      <p class="guardianStageName">The Guardian</p>
+      <p class="guardianStageSub">${mode === 'live' ? 'Live records' : 'Sample data on show'}</p>
+    </div>
+  </section>
+  <div class="guardianSuggest">
+    <p class="small muted" id="guardianSuggestLabel">Try asking</p>
+    <div class="chips" id="guardianChips" role="group" aria-labelledby="guardianSuggestLabel">${suggestions.map((s) => `<button class="chip" type="button" data-guardianq="${esc(s)}">${esc(s)}</button>`).join('')}</div>
+  </div>
   ${layerLegend()}
-  <div class="chat" id="chatLog"><div class="msg ai"><p class="tag">${layerBadge('interpretation')} TRIAD AI</p><p>Ask about an asset, positioning disagreement, theses, crowded trades or trader records. Answers are interpretation grounded in cited verified records, never fact on their own.</p></div></div>
-  <form class="checkform" id="aiForm"><input id="aiQ" aria-label="Ask TRIAD AI a question" placeholder="Ask about BTC, NVDA, theses or traders" autocomplete="off"><button class="btn ai" type="submit">${btnIcon('ai')}<span>Ask</span></button></form>`;
+  <div class="chat guardianChat" id="chatLog" role="log" aria-label="Guardian conversation" aria-live="polite"></div>
+  <form class="checkform guardianForm" id="aiForm">
+    <input id="aiQ" aria-label="Ask the Guardian a question" placeholder="Check BTC, read receipts, explain a thesis" autocomplete="off">
+    <button class="btn ai" id="guardianAsk" type="submit">${btnIcon('ai')}<span>Ask the Guardian</span></button>
+    <button class="btn ghost" id="guardianClear" type="button" ${history.length ? '' : 'hidden'}>${btnIcon('trash')}<span>Clear conversation</span></button>
+  </form>
+  <p class="small muted guardianNote">Conversation stays in this browser session. Watch adds save to your main watchlist on this device. Positioning research, not financial advice.</p>`;
+
+  const log = $('#chatLog');
+  const renderHistory = () => {
+    log.innerHTML = history.length
+      ? history.map((entry) => (entry.role === 'user'
+        ? `<div class="msg user">${esc(entry.text)}</div>`
+        : guardianBubble(guardianAnswerHtml(entry.data)))).join('')
+      : guardianBubble(`<p class="tag">${layerBadge('interpretation')} Guardian Agent</p>
+        <p>Tell me what you are about to copy and I will check it first. Ask about an asset, a trader, a thesis, or say watch BTC and I will keep an eye on it.</p>`);
+    $('#guardianClear').hidden = history.length === 0;
+  };
+  renderHistory();
+
+  const paintChips = (list) => {
+    if (!list?.length) return;
+    $('#guardianChips').innerHTML = list.map((s) =>
+      `<button class="chip" type="button" data-guardianq="${esc(s)}">${esc(s)}</button>`).join('');
+    bindChips();
+  };
+  const applyClientAction = (data) => {
+    const action = data.clientAction;
+    if (action?.type !== 'watch_add') return false;
+    if (!['asset', 'trader', 'thesis'].includes(action.kind) || !action.key) return false;
+    state = addItem(state, state.watchlists[0].id, {
+      kind: action.kind, key: String(action.key), label: String(action.label || action.key),
+    });
+    saveState();
+    toast(`Watching ${action.label}.`);
+    return true;
+  };
+
+  let asking = false;
   const ask = async (question) => {
-    const log = $('#chatLog');
+    if (asking) return;
+    asking = true;
+    const askBtn = $('#guardianAsk');
+    askBtn.disabled = true;
+    askBtn.setAttribute('aria-disabled', 'true');
+    const firstAsk = history.length === 0;
+    history.push({ role: 'user', text: question });
+    saveGuardianHistory(history);
+    if (firstAsk) log.innerHTML = ''; // welcome bubble makes way
     log.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(question)}</div>`);
     const slot = document.createElement('div');
-    slot.className = 'msg ai';
-    slot.innerHTML = '<p class="muted">Retrieving records…</p>';
-    log.appendChild(slot);
-    slot.scrollIntoView({ behavior: 'smooth' });
+    slot.innerHTML = guardianBubble(`<p class="tag">${layerBadge('interpretation')} Guardian Agent</p>
+      <ol class="guardianSteps guardianSteps--pending" aria-label="Guardian is working">${guardianPendingSteps(question).map((label, i) => `<li class="guardianStep is-pending" style="animation-delay:${i * 260}ms"><span class="guardianPulse" aria-hidden="true"></span><span><strong>${esc(label)}</strong></span></li>`).join('')}</ol>`);
+    const bubble = slot.firstElementChild;
+    log.appendChild(bubble);
+    bubble.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     try {
-      const data = await api('/api/ai', {
+      const data = await api('/api/agent', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ question }),
       });
-      slot.innerHTML = `<p class="tag">${layerBadge('interpretation')} TRIAD AI · ${data.grounded ? 'grounded in records' : 'insufficient evidence'} · ${data.mode} data</p>
-        <p>${esc(data.answer)}</p>
-        <p class="small muted">${esc(data.layerNote || 'AI interpretation grounded in the cited verified records. Interpretation is not fact.')}</p>
-        ${data.injectionDetected ? '<p class="small error">Instruction-like text in source material was isolated and ignored.</p>' : ''}
-        ${data.claims?.length ? `<p class="small" style="margin-top:10px">${layerBadge('calculated')} Checked against the records below</p><ul class="small">${data.claims.map((c) => `<li><strong>${/verif|support/i.test(c.validationStatus||'') ? 'Supported' : 'Treat with care'}</strong> · ${esc(c.text)}</li>`).join('')}</ul>` : ''}
-        ${data.records?.length ? `<p class="small" style="margin-top:10px">${layerBadge('verified')} Sources</p><div class="records">${data.records.map((r) => `<a href="${esc(r.href)}"><strong>${esc(r.label)}</strong><div class="small muted">${esc(r.detail)}</div></a>`).join('')}</div>` : ''}`;
+      const applied = applyClientAction(data);
+      const trimmed = trimGuardianAnswer(data, applied);
+      bubble.querySelector('.guardianBubble').innerHTML = guardianAnswerHtml(trimmed);
+      history.push({ role: 'guardian', data: trimmed });
+      saveGuardianHistory(history);
+      paintChips(data.suggestedPrompts);
     } catch (e) {
-      slot.innerHTML = `<p class="error">${esc(e.message)}</p>`;
+      bubble.querySelector('.guardianBubble').innerHTML =
+        `<p class="tag">${layerBadge('interpretation')} Guardian Agent</p><p class="error">${esc(e.message)}</p><p class="small muted">Your question is saved in this conversation. Ask again when records are reachable.</p>`;
+    } finally {
+      asking = false;
+      askBtn.disabled = false;
+      askBtn.removeAttribute('aria-disabled');
+      $('#guardianClear').hidden = history.length === 0;
+      bubble.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   };
+  const bindChips = () => {
+    document.querySelectorAll('[data-guardianq]').forEach((b) =>
+      b.addEventListener('click', () => ask(b.dataset.guardianq)));
+  };
+  bindChips();
   $('#aiForm').addEventListener('submit', (e) => {
     e.preventDefault();
     const q = $('#aiQ').value.trim();
     if (!q) { toast('Ask a question first, or tap a suggestion.'); $('#aiQ').focus(); return; }
-    $('#aiQ').value = ''; ask(q);
+    $('#aiQ').value = '';
+    ask(q).then(() => $('#aiQ')?.focus());
   });
-  document.querySelectorAll('[data-aiq]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.aiq)));
+  $('#aiQ').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { $('#aiQ').value = ''; }
+  });
+  $('#guardianClear').addEventListener('click', () => {
+    history = [];
+    saveGuardianHistory(history);
+    renderHistory();
+    paintChips(suggestions);
+    toast('Conversation cleared.');
+    $('#aiQ').focus();
+  });
+  const preset = params?.get('q')?.trim();
+  if (preset) ask(preset.slice(0, 200));
 }
 
 function viewWatchlists() {
@@ -1845,7 +2002,7 @@ const ROUTE_TITLES = {
   trader: 'Trader receipts', compare: 'Compare traders', crowdshift: 'CrowdShift',
   thesisradar: 'ThesisRadar', thesis: 'Thesis', evidence: 'Evidence Explorer',
   replay: 'History', assets: 'Asset Explorer', asset: 'Asset',
-  intelligence: 'TRIAD Intelligence', ai: 'TRIAD AI', watchlists: 'Watchlists',
+  intelligence: 'TRIAD Intelligence', ai: 'Guardian Agent', watchlists: 'Watchlists',
   alerts: 'Intelligence Radar', reports: 'Reports', settings: 'How TRIAD works',
 };
 let renderBusy = false;
@@ -1903,7 +2060,7 @@ async function doRender(options = {}) {
     else if (route === 'assets') await viewAssets(params);
     else if (route === 'asset') await viewAsset(decodeURIComponent(segments[1] || 'BTC'), params);
     else if (route === 'intelligence') await viewIntelligence(params);
-    else if (route === 'ai') await viewAI();
+    else if (route === 'ai') await viewGuardian(params);
     else if (route === 'watchlists') viewWatchlists();
     else if (route === 'alerts') await viewAlerts();
     else if (route === 'reports') await viewReports(params);

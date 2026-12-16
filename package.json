@@ -1,4 +1,7 @@
 {
+  "bin": {
+    "triad": "bin/triad.js"
+  },
   "description": "TRIAD. See the trader. Understand the market. Verify the thesis. SignalProof, CrowdShift and ThesisRadar powered by Centaur.",
   "engines": {
     "node": ">=20"
