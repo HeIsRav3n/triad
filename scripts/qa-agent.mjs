@@ -166,6 +166,9 @@ async function main() {
     await cdp.send('Network.enable', {}, sessionId);
     await cdp.send('Network.setBypassServiceWorker', { bypass: true }, sessionId).catch(() => null);
     await cdp.send('Network.setCacheDisabled', { cacheDisabled: true }, sessionId).catch(() => null);
+    await cdp.send('Browser.grantPermissions', {
+      origin: base, permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'],
+    }).catch(() => null);
 
     for (const theme of ['dark', 'light']) {
       for (const width of [390, 1440]) {
@@ -220,6 +223,14 @@ async function main() {
               w.items.some((i) => i.kind === 'asset' && i.key === 'NVDA'));
           } catch { return false; }
         })()`);
+        // Copy a CLI command from the Guardian rail terminal and
+        // confirm the copied feedback lands.
+        await evaluate(cdp, sessionId, `(() => {
+          document.querySelector('.cliSection--guardian [data-copy-command]')?.click();
+          return true;
+        })()`);
+        const copyFeedback = await waitFor(cdp, sessionId,
+          "document.querySelector('.cliSection--guardian .cliStatus')?.textContent === 'Command copied.'");
         const probe = await evaluate(cdp, sessionId, `(() => {
           const view = document.querySelector('#view');
           const text = view ? view.innerText : '';
@@ -233,16 +244,17 @@ async function main() {
             steps: document.querySelectorAll('.guardianStep').length,
             sources: document.querySelectorAll('.records a').length,
             historyEntries: history.length,
+            cliCommands: document.querySelectorAll('.cliSection--guardian [data-copy-command]').length,
             technicalCodesOnScreen: /check_asset|check_with_trader|crowded_trending|thesis_explain|trader_receipts|compare_traders|report_summary|watch_add|\\/api\\/agent|supportingRecordIds/.test(text),
           };
         })()`);
         const entry = {
-          theme, width, height, asked, heroReady, answered, watched,
+          theme, width, height, asked, heroReady, answered, watched, copyFeedback,
           ...probe, screenshot,
         };
-        entry.pass = Boolean(heroReady && answered && watched
+        entry.pass = Boolean(heroReady && answered && watched && copyFeedback
           && probe.dataTheme === theme && probe.overflowPx <= 1
-          && probe.mascot && probe.chips >= 3 && probe.steps >= 2
+          && probe.mascot && probe.chips >= 3 && probe.steps >= 2 && probe.cliCommands === 4
           && probe.sources >= 1 && probe.historyEntries >= 4
           && !probe.technicalCodesOnScreen);
         results.push(entry);

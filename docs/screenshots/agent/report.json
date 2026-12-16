@@ -1,6 +1,6 @@
 {
   "tool": "scripts/qa-agent.mjs",
-  "generatedAt": "2026-12-16T10:07:55.597Z",
+  "generatedAt": "2026-12-16T10:15:47.405Z",
   "serverMode": "sample",
   "summary": {
     "combinations": 4,
@@ -16,6 +16,7 @@
       "heroReady": true,
       "answered": true,
       "watched": true,
+      "copyFeedback": true,
       "dataTheme": "dark",
       "overflowPx": 0,
       "mascot": true,
@@ -23,6 +24,7 @@
       "steps": 3,
       "sources": 2,
       "historyEntries": 4,
+      "cliCommands": 4,
       "technicalCodesOnScreen": false,
       "screenshot": "/home/hatch/workspace/centaur-fadecheck/docs/screenshots/agent/dark-agent-390.png",
       "pass": true
@@ -35,6 +37,7 @@
       "heroReady": true,
       "answered": true,
       "watched": true,
+      "copyFeedback": true,
       "dataTheme": "dark",
       "overflowPx": 0,
       "mascot": true,
@@ -42,6 +45,7 @@
       "steps": 3,
       "sources": 2,
       "historyEntries": 4,
+      "cliCommands": 4,
       "technicalCodesOnScreen": false,
       "screenshot": "/home/hatch/workspace/centaur-fadecheck/docs/screenshots/agent/dark-agent-1440.png",
       "pass": true
@@ -54,6 +58,7 @@
       "heroReady": true,
       "answered": true,
       "watched": true,
+      "copyFeedback": true,
       "dataTheme": "light",
       "overflowPx": 0,
       "mascot": true,
@@ -61,6 +66,7 @@
       "steps": 3,
       "sources": 2,
       "historyEntries": 4,
+      "cliCommands": 4,
       "technicalCodesOnScreen": false,
       "screenshot": "/home/hatch/workspace/centaur-fadecheck/docs/screenshots/agent/light-agent-390.png",
       "pass": true
@@ -73,6 +79,7 @@
       "heroReady": true,
       "answered": true,
       "watched": true,
+      "copyFeedback": true,
       "dataTheme": "light",
       "overflowPx": 0,
       "mascot": true,
@@ -80,6 +87,7 @@
       "steps": 3,
       "sources": 2,
       "historyEntries": 4,
+      "cliCommands": 4,
       "technicalCodesOnScreen": false,
       "screenshot": "/home/hatch/workspace/centaur-fadecheck/docs/screenshots/agent/light-agent-1440.png",
       "pass": true

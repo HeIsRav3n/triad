@@ -186,6 +186,85 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
 }
+
+// Copyable CLI prompts: one shared terminal block on Overview, in the
+// Guardian rail and in Settings. Commands are plain text in data
+// attributes, copied exactly as shown, with a textarea fallback for
+// browsers that block the async clipboard outside secure contexts.
+const CLI_COMMANDS = [
+  ['triad check BTC', 'Full verdict with evidence'],
+  ['triad check NVDA --trader handle', 'Second opinion on a named source'],
+  ['triad crowded', 'Where the crowd is piled in'],
+  ['triad theses', 'Strongest ranked arguments'],
+];
+function cliSection(variant) {
+  const heading = variant === 'guardian'
+    ? 'Use TRIAD in your terminal'
+    : 'Copy a command. Get a second opinion.';
+  const rows = CLI_COMMANDS.map(([command, note]) => `
+        <li class="cliRow">
+          <span class="cliCommandText">
+            <code><span class="cliPrompt" aria-hidden="true">$</span> ${esc(command)}</code>
+            <span class="cliCommandNote">${esc(note)}</span>
+          </span>
+          <button class="cliCopy" type="button" data-copy-command="${esc(command)}" aria-label="Copy command: ${esc(command)}">${btnIcon('copy')}<span>Copy</span></button>
+        </li>`).join('');
+  const all = CLI_COMMANDS.map(([command]) => esc(command)).join('&#10;');
+  return `
+  <section class="cliSection cliSection--${variant}" aria-labelledby="cliTitle-${variant}">
+    <div class="cliIntro">
+      <p class="cliEyebrow">Terminal</p>
+      <h2 id="cliTitle-${variant}">${heading}</h2>
+      <p>The same checks, without opening the dashboard. Copy one line, paste it in your terminal, read the verdict.</p>
+      <p class="cliNote">From the project folder, run <code>npm link</code> once to put <code>triad</code> on your path. No key needed in the terminal.</p>
+    </div>
+    <div class="cliTerminal" aria-label="TRIAD command line examples">
+      <div class="cliTerminalHead">
+        <span class="cliDots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="cliTerminalTitle">triad terminal</span>
+        <button class="cliCopy cliCopyAll" type="button" data-copy-all-cli="${all}" aria-label="Copy all four TRIAD commands">${btnIcon('copy')}<span>Copy all</span></button>
+      </div>
+      <ol class="cliRows">${rows}
+      </ol>
+      <p class="cliStatus sr" role="status" aria-live="polite"></p>
+    </div>
+  </section>`;
+}
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    area.remove();
+    return ok;
+  }
+}
+document.addEventListener('click', async (e) => {
+  const button = e.target.closest('[data-copy-command],[data-copy-all-cli]');
+  if (!button) return;
+  const text = button.dataset.copyCommand || button.dataset.copyAllCli || '';
+  const label = button.querySelector('span:last-child');
+  const original = label?.textContent || 'Copy';
+  const ok = await copyText(text);
+  if (label) label.textContent = ok ? 'Copied' : 'Copy failed';
+  button.classList.toggle('is-copied', ok);
+  const status = button.closest('.cliSection')?.querySelector('.cliStatus');
+  if (status) status.textContent = ok ? 'Command copied.' : 'Copy failed. Select the command text instead.';
+  toast(ok ? 'Command copied.' : 'Copy failed. Select the command text instead.');
+  setTimeout(() => {
+    if (label) label.textContent = original;
+    button.classList.remove('is-copied');
+  }, 1800);
+});
 // Brand intro: once per session, short, skippable, static under reduced motion.
 (() => {
   const intro = $('#intro');
@@ -270,7 +349,7 @@ async function cachedSearch(q) {
   const key = q.trim().toLowerCase();
   const hit = searchCache.get(key);
   if (hit && Date.now() - hit.at < 60000) return hit.data;
-  const data = await cachedSearch(q);
+  const data = await api(`/api/search?q=${encodeURIComponent(q.trim())}`);
   searchCache.set(key, { at: Date.now(), data });
   if (searchCache.size > 40) searchCache.delete(searchCache.keys().next().value);
   return data;
@@ -1045,7 +1124,8 @@ async function viewOverview(params) {
     <section class="panel"><h2>Watchlist activity</h2>
       ${watched.length ? `<div class="chips">${watched.map((i) => `<span class="chip">${esc(i.kind)} · ${esc(i.label)}</span>`).join('')}</div>` : emptyPlain('watchlists', 'Nothing watched yet. Watch an asset, trader or thesis and Intelligence Radar alerts derive from fresh reads on refresh.')}
       <div class="actions"><a class="btn ghost small" href="#/watchlists">Manage watchlists</a><a class="btn ghost small" href="#/alerts">Intelligence Radar</a></div></section>
-  </div>`;
+  </div>
+  ${cliSection('overview')}`;
   bindCheckForm();
   if (params.get('q')) $('#checkForm').requestSubmit();
 }
@@ -1767,6 +1847,8 @@ async function viewGuardian(params) {
           </div>
           <p class="guardianRailNote">Answers use cited records only. Thin evidence gets an honest refusal.</p>
         </section>
+
+        ${cliSection('guardian')}
       </aside>
 
       <main class="guardianMain">
@@ -1785,10 +1867,10 @@ async function viewGuardian(params) {
           <form class="guardianComposer" id="aiForm">
             <label class="sr" for="aiQ">Ask the Guardian a question</label>
             <span class="guardianComposerIcon">${icon('ai', '', 19)}</span>
-            <input id="aiQ" aria-label="Ask the Guardian a question" placeholder="Check BTC, read receipts, explain a thesis" autocomplete="off">
+            <input id="aiQ" aria-label="Ask the Guardian a question" placeholder="Ask about BTC or a trader" autocomplete="off">
             <button class="btn ai guardianSend" id="guardianAsk" type="submit" aria-label="Ask the Guardian"><span>Ask</span>${btnIcon('arrowUpRight')}</button>
           </form>
-          <p class="guardianNote">Session only on this device. Positioning research, not financial advice.</p>
+          <p class="guardianNote">Session only. Positioning research, not financial advice.</p>
         </div>
       </main>
     </div>
@@ -2077,7 +2159,8 @@ async function viewSettings() {
     <article class="card"><h2>Freshness</h2>
       <p>Times read as plain language: just now, minutes ago, hours ago. If a record has no trustworthy time, TRIAD says so instead of guessing.</p>
       <p class="muted">When upstream data fails, TRIAD retries briefly, then shows an honest error rather than dressing up stale numbers as live.</p></article>
-  </div>`;
+  </div>
+  ${cliSection('settings')}`;
   $('#saveSettings').addEventListener('click', () => {
     state.settings.pollSeconds = Math.max(30, Number($('#pollSeconds').value) || 120);
     $('#pollSeconds').value = state.settings.pollSeconds;
