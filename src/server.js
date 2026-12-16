@@ -26,6 +26,7 @@ import { checkDataQuality, classifyFreshness, FRESHNESS_THRESHOLDS, METHODOLOGY_
 import { circuitBreakerState } from './centaur.js';
 import { createSnapshotCollector, createSnapshotScheduler, createSnapshotStore, bundleMetadata } from './snapshots.js';
 import { storageStatus } from './storage.js';
+import { createAvatarProxy } from './avatar.js';
 
 // Snapshot collector: history starts at first live capture. Scheduled
 // capture is live only; sample bundles come from explicit token
@@ -1392,6 +1393,7 @@ function discoverOptionsFrom(url) {
 }
 
 export function createAppServer(options = {}) {
+  const avatarProxy = options.avatarProxy || createAvatarProxy({ fetchImpl: options.avatarFetch });
   const snapshotCollector = options.snapshotCollector || defaultSnapshotCollector;
   const snapshotScheduler = options.snapshotScheduler || defaultSnapshotScheduler;
   return createServer(async (req, res) => {
@@ -1450,6 +1452,33 @@ export function createAppServer(options = {}) {
         if (req.method !== 'GET' && !(req.method === 'POST' && postAllowed)) {
           res.setHeader('allow', postAllowed ? 'GET, POST' : 'GET');
           return sendJson(res, 405, { success: false, error: { code: 'METHOD_NOT_ALLOWED', message: 'This route is read only.' } });
+        }
+        if (path === '/api/avatar') {
+          if (rateLimited(ip, 600, 'avatar')) return tooMany(res);
+          const rawUrl = url.searchParams.get('url') || '';
+          try {
+            const avatar = await avatarProxy.get(rawUrl);
+            const etag = '"' + createHash('sha256').update(avatar.bytes).digest('hex').slice(0, 32) + '"';
+            const headers = {
+              'content-type': avatar.contentType,
+              'content-length': avatar.bytes.length,
+              'cache-control': 'public, max-age=86400, stale-while-revalidate=604800',
+              etag,
+              'x-content-type-options': 'nosniff',
+              'cross-origin-resource-policy': 'same-origin',
+            };
+            if (req.headers['if-none-match'] === etag) {
+              res.writeHead(304, headers);
+              return res.end();
+            }
+            res.writeHead(200, headers);
+            return res.end(req.method === 'HEAD' ? undefined : avatar.bytes);
+          } catch (error) {
+            return sendJson(res, error.status || 502, {
+              success: false,
+              error: { code: error.code || 'AVATAR_UNAVAILABLE', message: 'Trader avatar is unavailable.' },
+            });
+          }
         }
         if (path === '/api/health') {
           const snapshots = await snapshotCollector.ensureLoaded();

@@ -26,6 +26,17 @@ const humanTime = (iso) => {
   return d.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 };
 let mode = null; // unknown until a records read confirms live or sample
+// Trader avatars load through the same-origin guarded proxy. Initials
+// stay underneath and are revealed only if the real image truly fails.
+// Capture phase because image load/error events do not bubble.
+document.addEventListener('error', (event) => {
+  const img = event.target;
+  if (img?.classList?.contains('traderAvatarImg')) img.remove();
+}, true);
+document.addEventListener('load', (event) => {
+  const img = event.target;
+  if (img?.classList?.contains('traderAvatarImg')) img.classList.add('is-loaded');
+}, true);
 let overviewCache = null;
 let currentVerdict = null;
 
@@ -805,7 +816,8 @@ function traderAvatar(input, size = 48) {
   const words = String(t.displayName || t.name || t.handle || 'T').replace(/^@/, '').split(/[^A-Za-z0-9]+/).filter(Boolean);
   const initials = (words.length > 1 ? `${words[0][0]}${words[1][0]}` : (words[0] || 'T').slice(0, 2)).toUpperCase();
   const avatarUrl = safeHttps(t.avatarUrl || t.avatar || input?.avatarUrl);
-  return `<span class="traderAvatar" style="width:${px}px;height:${px}px;flex-basis:${px}px;background:${AVATAR_COLORS[hash % AVATAR_COLORS.length]};font-size:${Math.max(11, Math.round(px * 0.36))}px" aria-hidden="true"><span class="traderInitials">${esc(initials)}</span>${avatarUrl ? `<img class="traderAvatarImg" src="${esc(avatarUrl)}" alt="" width="${px}" height="${px}" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}</span>`;
+  const avatarSrc = avatarUrl ? `/api/avatar?url=${encodeURIComponent(avatarUrl)}` : null;
+  return `<span class="traderAvatar" style="width:${px}px;height:${px}px;flex-basis:${px}px;background:${AVATAR_COLORS[hash % AVATAR_COLORS.length]};font-size:${Math.max(11, Math.round(px * 0.36))}px" aria-hidden="true"><span class="traderInitials">${esc(initials)}</span>${avatarSrc ? `<img class="traderAvatarImg" src="${esc(avatarSrc)}" alt="" width="${px}" height="${px}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}</span>`;
 }
 
 function traderIdentity(input, { size = 52, link = true, compactAudience = false } = {}) {

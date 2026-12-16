@@ -1544,3 +1544,203 @@ a.chip.traderChip:hover{text-decoration:none;border-color:var(--accent)}
   .pagination .btn{flex:1}
   .paginationInfo{order:-1;width:100%;text-align:center}
 }
+
+/* ==== Glassy colour design (2026-12-16) ====
+   Frosted translucent surfaces over coloured ambient light. The blur
+   budget is deliberate: large panels blur most, repeated rows and
+   chips use cheaper translucency, phones blur less, and reduced
+   transparency or motion falls back to calm solid surfaces. Text
+   stays on sufficiently opaque glass for AA contrast. */
+:root{
+  --glass-blur:18px;
+  --glass-blur-sm:10px;
+  --glass-sat:150%;
+  --glass-bg:rgba(21,24,42,.62);
+  --glass-bg-strong:rgba(25,29,50,.78);
+  --glass-bg-soft:rgba(28,32,56,.46);
+  --glass-border:rgba(190,205,255,.20);
+  --glass-edge:rgba(255,255,255,.20);
+  --glass-shadow:0 24px 60px rgba(0,0,0,.38),0 4px 18px rgba(68,138,255,.10);
+  --glass-inner:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(255,255,255,.04);
+  --orb-teal:rgba(32,201,151,.34);
+  --orb-blue:rgba(68,138,255,.38);
+  --orb-violet:rgba(167,139,250,.36);
+  --orb-rose:rgba(255,92,112,.16);
+  --muted:#b8bdd2;
+}
+html[data-theme="light"]{
+  --glass-blur:18px;
+  --glass-blur-sm:10px;
+  --glass-sat:145%;
+  --glass-bg:rgba(255,255,255,.62);
+  --glass-bg-strong:rgba(255,255,255,.82);
+  --glass-bg-soft:rgba(255,255,255,.48);
+  --glass-border:rgba(80,105,180,.18);
+  --glass-edge:rgba(255,255,255,.88);
+  --glass-shadow:0 24px 55px rgba(64,84,160,.16),0 4px 18px rgba(68,138,255,.10);
+  --glass-inner:inset 0 1px 0 rgba(255,255,255,.95),inset 0 -1px 0 rgba(90,110,180,.08);
+  --orb-teal:rgba(32,201,151,.28);
+  --orb-blue:rgba(68,138,255,.30);
+  --orb-violet:rgba(167,139,250,.30);
+  --orb-rose:rgba(255,92,112,.14);
+  --muted:#4d5568;
+}
+body{
+  background:
+    radial-gradient(760px 520px at 8% -8%,var(--orb-violet),transparent 64%),
+    radial-gradient(820px 560px at 96% 2%,var(--orb-blue),transparent 66%),
+    radial-gradient(720px 620px at 72% 108%,var(--orb-teal),transparent 68%),
+    radial-gradient(520px 420px at 0% 88%,var(--orb-rose),transparent 70%),
+    var(--bg);
+  background-attachment:fixed;
+}
+.shell{position:relative;isolation:isolate}
+.shell::before,.shell::after{
+  content:"";position:fixed;z-index:-1;border-radius:50%;pointer-events:none;
+  filter:blur(70px);opacity:.72;
+}
+.shell::before{
+  width:520px;height:520px;left:-180px;top:18%;
+  background:radial-gradient(circle at 35% 35%,var(--orb-teal),transparent 68%);
+}
+.shell::after{
+  width:620px;height:620px;right:-240px;bottom:-220px;
+  background:radial-gradient(circle at 40% 40%,var(--orb-violet),transparent 68%);
+}
+.sidebar,.topbar,.mobilenav{
+  background:linear-gradient(160deg,var(--glass-bg-strong),var(--glass-bg-soft));
+  border-color:var(--glass-border);
+  box-shadow:var(--glass-inner),0 18px 48px rgba(0,0,0,.20);
+  -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
+}
+.sidebar{border-right:1px solid var(--glass-border)}
+.topbar{border-bottom:1px solid var(--glass-border)}
+.mobilenav{border-top:1px solid var(--glass-border)}
+.card,.panel,.metric,.heroPanel,.guardianHeader,.guardianPanel,.guardianThreadPanel,
+.converge,.graphwrap,.assetstrip article,.empty,.insufficient,.paletteCard,
+.searchresults,.avatarmenu,.shortcutsCard,.cliTerminal,.guardianCard{
+  background:
+    linear-gradient(145deg,rgba(255,255,255,.10),rgba(255,255,255,.025) 42%,rgba(68,138,255,.055)),
+    var(--glass-bg);
+  border:1px solid var(--glass-border);
+  box-shadow:var(--glass-inner),var(--glass-shadow);
+  -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
+}
+html[data-theme="light"] .card,html[data-theme="light"] .panel,
+html[data-theme="light"] .metric,html[data-theme="light"] .heroPanel,
+html[data-theme="light"] .guardianHeader,html[data-theme="light"] .guardianPanel,
+html[data-theme="light"] .guardianThreadPanel,html[data-theme="light"] .converge,
+html[data-theme="light"] .graphwrap,html[data-theme="light"] .assetstrip article,
+html[data-theme="light"] .empty,html[data-theme="light"] .insufficient,
+html[data-theme="light"] .paletteCard,html[data-theme="light"] .searchresults,
+html[data-theme="light"] .avatarmenu,html[data-theme="light"] .shortcutsCard,
+html[data-theme="light"] .guardianCard{
+  background:
+    linear-gradient(145deg,rgba(255,255,255,.72),rgba(255,255,255,.34) 46%,rgba(120,160,255,.13)),
+    var(--glass-bg);
+}
+.heroPanel,.guardianHeader{
+  background:
+    radial-gradient(620px 320px at 88% -10%,var(--orb-violet),transparent 68%),
+    radial-gradient(560px 320px at 0% 112%,var(--orb-teal),transparent 70%),
+    linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.03) 44%,rgba(68,138,255,.08)),
+    var(--glass-bg-strong);
+}
+.row,.panel .rows .row,.traderMetric,.traderRecentCall,.guardianPrompt,
+.guardianEngine,.guardianBubble,.guardianEmpty,.records a,.prefrow,
+.guardianClaims li,.cliRow{
+  background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.02)),var(--glass-bg-soft);
+  border-color:var(--glass-border);
+  box-shadow:inset 0 1px 0 var(--glass-edge);
+}
+html[data-theme="light"] .row,html[data-theme="light"] .panel .rows .row,
+html[data-theme="light"] .traderMetric,html[data-theme="light"] .traderRecentCall,
+html[data-theme="light"] .guardianPrompt,html[data-theme="light"] .guardianEngine,
+html[data-theme="light"] .guardianBubble,html[data-theme="light"] .guardianEmpty,
+html[data-theme="light"] .records a,html[data-theme="light"] .prefrow,
+html[data-theme="light"] .guardianClaims li{
+  background:linear-gradient(145deg,rgba(255,255,255,.68),rgba(255,255,255,.34)),var(--glass-bg-soft);
+}
+.chip,.pill,.layerbadge,.modepill,.guardianStatus,.traderRank,.tag{
+  background:linear-gradient(145deg,rgba(255,255,255,.13),rgba(255,255,255,.035)),var(--glass-bg-soft);
+  border-color:var(--glass-border);
+  box-shadow:inset 0 1px 0 var(--glass-edge),0 8px 22px rgba(0,0,0,.12);
+  -webkit-backdrop-filter:blur(var(--glass-blur-sm)) saturate(var(--glass-sat));
+  backdrop-filter:blur(var(--glass-blur-sm)) saturate(var(--glass-sat));
+}
+.btn.ghost,.iconbtn,.collapseBtn,.avatar,input,select,textarea,.guardianComposer{
+  background:linear-gradient(145deg,rgba(255,255,255,.12),rgba(255,255,255,.03)),var(--glass-bg-soft);
+  border-color:var(--glass-border);
+  box-shadow:inset 0 1px 0 var(--glass-edge),0 10px 26px rgba(0,0,0,.14);
+}
+.btn:not(.ghost),.btn.primary,.btn.ai,.guardianSend{
+  background:linear-gradient(135deg,rgba(68,138,255,.92),rgba(109,79,194,.92));
+  color:#fff;border-color:rgba(255,255,255,.28);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.38),0 14px 34px rgba(68,138,255,.30);
+}
+.sidenav a{border:1px solid transparent}
+.sidenav a:hover{
+  background:linear-gradient(90deg,rgba(32,201,151,.12),rgba(68,138,255,.12),rgba(167,139,250,.12));
+  border-color:var(--glass-border);box-shadow:inset 0 1px 0 var(--glass-edge);
+}
+.sidenav a.active{
+  background:linear-gradient(90deg,rgba(32,201,151,.20),rgba(68,138,255,.24),rgba(167,139,250,.22));
+  border-color:var(--glass-border);
+  box-shadow:inset 0 1px 0 var(--glass-edge),0 12px 30px rgba(68,138,255,.18);
+}
+.metric{position:relative;overflow:hidden}
+.metric::before{
+  content:"";position:absolute;inset:0 0 auto;height:3px;
+  background:linear-gradient(90deg,var(--pos),var(--accent),var(--ai));
+  opacity:.9;
+}
+.traderCard--long{box-shadow:var(--glass-inner),var(--glass-shadow),inset 3px 0 0 var(--pos),0 18px 44px rgba(32,201,151,.12)}
+.traderCard--short{box-shadow:var(--glass-inner),var(--glass-shadow),inset 3px 0 0 var(--neg),0 18px 44px rgba(255,92,112,.12)}
+.traderAvatar{
+  border:1px solid rgba(255,255,255,.34);
+  box-shadow:0 8px 22px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.42),0 0 0 3px rgba(255,255,255,.06);
+}
+.traderAvatarImg{opacity:0;transition:opacity 220ms ease}
+.traderAvatarImg.is-loaded{opacity:1}
+.guardianHeaderMark,.guardianAvatarWrap{
+  background:linear-gradient(145deg,rgba(167,139,250,.24),rgba(68,138,255,.16),rgba(32,201,151,.14)),var(--glass-bg-soft);
+  border-color:var(--glass-border);
+  box-shadow:var(--glass-inner),0 16px 38px rgba(109,79,194,.22);
+  -webkit-backdrop-filter:blur(var(--glass-blur-sm)) saturate(var(--glass-sat));
+  backdrop-filter:blur(var(--glass-blur-sm)) saturate(var(--glass-sat));
+}
+.guardianComposer{
+  -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
+  backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-sat));
+}
+.cliTerminal{
+  background:
+    radial-gradient(520px 260px at 90% -20%,rgba(167,139,250,.28),transparent 68%),
+    radial-gradient(480px 260px at 0% 120%,rgba(32,201,151,.20),transparent 70%),
+    rgba(10,12,24,.78);
+  color:#f4f6fb;
+}
+@media(max-width:860px){
+  :root,html[data-theme="light"]{--glass-blur:12px;--glass-blur-sm:7px}
+  .shell::before{width:340px;height:340px;left:-190px}
+  .shell::after{width:380px;height:380px;right:-220px}
+  .card,.panel,.metric{box-shadow:var(--glass-inner),0 16px 38px rgba(0,0,0,.26)}
+}
+@media(prefers-reduced-transparency:reduce){
+  body{background:var(--bg);background-attachment:scroll}
+  .shell::before,.shell::after{display:none}
+  .sidebar,.topbar,.mobilenav,.card,.panel,.metric,.heroPanel,.guardianHeader,
+  .guardianPanel,.guardianThreadPanel,.converge,.graphwrap,.assetstrip article,
+  .empty,.insufficient,.paletteCard,.searchresults,.avatarmenu,.shortcutsCard,
+  .guardianCard,.chip,.pill,.layerbadge,.modepill,.guardianStatus,.traderRank,
+  .tag,.guardianComposer,.guardianHeaderMark,.guardianAvatarWrap{
+    background:var(--card);
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+  }
+  .sidebar,.topbar,.mobilenav{background:var(--bg2)}
+}
+@media(prefers-reduced-motion:reduce){
+  .traderAvatarImg{transition:none}
+}
