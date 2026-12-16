@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: triad
+    runtime: node
+    plan: free
+    buildCommand: echo "no dependencies to install"
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: CENTAUR_API_KEY
+        sync: false
+      # Optional durable storage and auth, see docs/database-auth-decision.md.
+      # Guest demo runs without these. Values are set in Render, never in git.
+      - key: DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false
+      - key: BETTER_AUTH_URL
+        sync: false
+      - key: TRIAD_AUTH_ENABLED
+        value: "0"

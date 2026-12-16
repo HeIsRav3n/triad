@@ -1,0 +1,253 @@
+// TRIAD verdict scoring. Pure functions, unit tested in test/score.test.js.
+//
+// The question: a loud crowd is positioned one way on an asset. Should you
+// follow that crowd, fade it, or is there no edge?
+//
+// Score is signed from the crowd point of view, clamped to [-100, 100].
+// Positive means following the crowd has support. Negative means fading the
+// crowd has support. Six components, weights sum to 100:
+//
+//   smart money alignment   30  Centaur Smart Money vs Crowd
+//   crowding penalty        25  Centaur Crowd Fade (always <= 0)
+//   specialist cluster      20  Centaur Specialist Ideas
+//   leaders confluence      10  Centaur Leaders Book confluence
+//   momentum and earliness  10  Centaur Trending + Early Opportunities
+//   thesis balance           5  Centaur Theses importance, long vs short
+//
+// A component with no data contributes 0 and is reported as missing, so a
+// thin data verdict can never masquerade as a strong one. Coverage counts
+// how many of the six components had data.
+//
+// Verdict thresholds: score >= 25 FOLLOW, score <= -25 FADE, else NO EDGE.
+// If fewer than two components have data the verdict is NO EDGE with reason
+// "insufficient data", whatever the arithmetic says.
+
+export const WEIGHTS = {
+  smartMoney: 30,
+  crowding: 25,
+  specialists: 20,
+  leaders: 10,
+  momentum: 10,
+  theses: 5,
+};
+
+export const THRESHOLDS = { follow: 25, fade: -25, minCoverage: 2 };
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+// Direction helpers. Centaur rows carry an explicit direction field, so we
+// derive sign from direction and treat magnitudes as absolute values. That
+// keeps the score correct whether netPercent arrives signed or unsigned.
+export function signedByDirection(direction, magnitude) {
+  const m = num(magnitude);
+  if (m === null || !direction) return null;
+  const abs = Math.abs(m);
+  if (direction === 'long') return abs;
+  if (direction === 'short') return -abs;
+  return null;
+}
+
+// +1 when direction matches the crowd direction, -1 when opposite, 0 unknown.
+function alignment(direction, crowdDirection) {
+  if (!direction || !crowdDirection) return 0;
+  if (direction === crowdDirection) return 1;
+  if (direction === 'long' || direction === 'short') return -1;
+  return 0;
+}
+
+// Decide which side is "the crowd". Preference order: asset stats market
+// positioning, then Crowd Fade row, then Smart Money crowd side, then
+// Trending, then Specialists, then Leaders confluence.
+export function crowdDirectionOf(input = {}) {
+  const stats = input.assetStats?.summary?.marketPositioning;
+  if (stats && (stats.label === 'long' || stats.label === 'short')) return stats.label;
+  if (stats && num(stats.longCount) !== null && num(stats.shortCount) !== null) {
+    if (stats.longCount > stats.shortCount) return 'long';
+    if (stats.shortCount > stats.longCount) return 'short';
+  }
+  if (input.crowdFade?.direction) return input.crowdFade.direction;
+  if (input.smartMoney?.crowd?.direction) return input.smartMoney.crowd.direction;
+  if (input.trending?.direction) return input.trending.direction;
+  if (input.specialists?.direction) return input.specialists.direction;
+  if (input.leaders?.direction) return input.leaders.direction;
+  if (input.early?.direction) return input.early.direction;
+  return null;
+}
+
+function smartMoneyComponent(row, crowdDirection) {
+  if (!row?.smart) return null;
+  const smartSigned = signedByDirection(row.smart.direction, row.smart.netPercent);
+  if (smartSigned === null) return null;
+  // Express smart positioning relative to the crowd side.
+  const relative = crowdDirection === 'short' ? -smartSigned : smartSigned;
+  // 40 percentage points of normalized net positioning saturates the signal.
+  // The documented gap widens or narrows confidence in the same direction.
+  const gapBoost = num(row.gap) === null ? 0 : clamp(Math.abs(row.gap) / 100, 0, 0.25);
+  const strength = clamp(relative / 40, -1, 1);
+  const value = WEIGHTS.smartMoney * clamp(strength * (1 + gapBoost), -1, 1);
+  return {
+    value: round1(value),
+    detail: {
+      smartDirection: row.smart.direction,
+      smartNetPercent: row.smart.netPercent,
+      crowdDirection: row.crowd?.direction ?? null,
+      crowdNetPercent: row.crowd?.netPercent ?? null,
+      gap: row.gap ?? null,
+    },
+  };
+}
+
+function crowdingComponent(row, crowdDirection) {
+  if (!row) return null;
+  // Only penalize when the crowded side is the crowd side we would follow.
+  if (alignment(row.direction, crowdDirection) !== 1) {
+    return { value: 0, detail: { crowdedDirection: row.direction, note: 'crowding is on the other side' } };
+  }
+  const net = Math.abs(num(row.net) ?? num(row.traderCount) ?? 0);
+  // Net 20 traders saturates. A crowded side already deep in profit is
+  // more fragile, so open return above 10 percent adds up to 30 percent.
+  let crowdedness = clamp(net / 20, 0, 1);
+  const ret = num(row.openReturnPercent);
+  if (ret !== null && ret > 10) crowdedness = clamp(crowdedness * (1 + clamp((ret - 10) / 100, 0, 0.3)), 0, 1);
+  return {
+    value: round1(-WEIGHTS.crowding * crowdedness),
+    detail: {
+      crowdedDirection: row.direction,
+      net: row.net ?? null,
+      traderCount: row.traderCount ?? null,
+      openReturnPercent: row.openReturnPercent ?? null,
+      fadeDirection: row.fadeDirection ?? null,
+    },
+  };
+}
+
+function specialistsComponent(row, crowdDirection) {
+  if (!row) return null;
+  const align = alignment(row.direction, crowdDirection);
+  if (align === 0) return null;
+  const count = num(row.traderCount) ?? (Array.isArray(row.specialists) ? row.specialists.length : 0);
+  const winRates = (row.specialists || []).map((s) => num(s.winRatePercent)).filter((v) => v !== null);
+  const avgWin = winRates.length ? winRates.reduce((a, b) => a + b, 0) / winRates.length : 60;
+  // Five specialists saturate the count term. Win rate scales quality.
+  const strength = clamp(count / 5, 0, 1) * clamp(avgWin / 80, 0.5, 1);
+  return {
+    value: round1(align * WEIGHTS.specialists * strength),
+    detail: { direction: row.direction, traderCount: count, avgWinRatePercent: round1(avgWin) },
+  };
+}
+
+function leadersComponent(row, crowdDirection) {
+  if (!row) return null;
+  const align = alignment(row.direction, crowdDirection);
+  if (align === 0) return null;
+  const count = num(row.traderCount) ?? 0;
+  const strength = clamp(count / 6, 0, 1);
+  return {
+    value: round1(align * WEIGHTS.leaders * strength),
+    detail: { direction: row.direction, traderCount: count, netCount: row.netCount ?? null },
+  };
+}
+
+function momentumComponent(trending, early, crowdDirection) {
+  if (!trending && !early) return null;
+  let value = 0;
+  const detail = {};
+  if (trending) {
+    const align = alignment(trending.direction, crowdDirection);
+    const delta = num(trending.delta) ?? 0;
+    // Growing net positioning in the crowd direction supports following.
+    // A shrinking crowd supports fading. Delta of 10 saturates.
+    value += align * 6 * clamp(delta / 10, -1, 1);
+    detail.trending = { direction: trending.direction, delta: trending.delta ?? null, netNow: trending.netNow ?? null };
+  }
+  if (early) {
+    const align = alignment(early.direction, crowdDirection);
+    // Lightly held and already moving in the crowd direction means the
+    // trade is early, not crowded. That supports following.
+    value += align * 4;
+    detail.early = {
+      direction: early.direction,
+      traderCount: early.traderCount ?? null,
+      movementPercent: early.movementPercent ?? null,
+    };
+  }
+  return { value: round1(clamp(value, -WEIGHTS.momentum, WEIGHTS.momentum)), detail };
+}
+
+function thesesComponent(theses, crowdDirection) {
+  if (!Array.isArray(theses) || theses.length === 0) return null;
+  let longImp = 0;
+  let shortImp = 0;
+  for (const t of theses) {
+    const imp = Math.max(0, num(t.importance) ?? 0);
+    if (t.side === 'long') longImp += imp;
+    else if (t.side === 'short') shortImp += imp;
+  }
+  const total = longImp + shortImp;
+  if (total <= 0) return null;
+  const balance = (longImp - shortImp) / total; // -1..1, positive is long
+  const relative = crowdDirection === 'short' ? -balance : balance;
+  return {
+    value: round1(WEIGHTS.theses * relative),
+    detail: { longImportance: round1(longImp), shortImportance: round1(shortImp) },
+  };
+}
+
+const round1 = (v) => Math.round(v * 10) / 10;
+
+// input: { assetStats, smartMoney, crowdFade, specialists, leaders,
+//          trending, early, theses } where each signal is the row for this
+// asset from the matching Centaur Position Intelligence view, or null.
+export function scoreVerdict(input = {}) {
+  const crowdDirection = crowdDirectionOf(input);
+  const parts = {
+    smartMoney: smartMoneyComponent(input.smartMoney, crowdDirection),
+    crowding: crowdingComponent(input.crowdFade, crowdDirection),
+    specialists: specialistsComponent(input.specialists, crowdDirection),
+    leaders: leadersComponent(input.leaders, crowdDirection),
+    momentum: momentumComponent(input.trending, input.early, crowdDirection),
+    theses: thesesComponent(input.theses, crowdDirection),
+  };
+  const components = Object.entries(parts).map(([key, part]) => ({
+    key,
+    weight: WEIGHTS[key],
+    value: part ? part.value : 0,
+    present: Boolean(part),
+    detail: part ? part.detail : null,
+  }));
+  const coverage = components.filter((c) => c.present).length;
+  const raw = components.reduce((sum, c) => sum + c.value, 0);
+  const score = Math.round(clamp(raw, -100, 100));
+
+  let verdict = 'NO EDGE';
+  let reason = 'signals are balanced or too weak to act on';
+  if (!crowdDirection) {
+    reason = 'no crowd positioning found for this asset';
+  } else if (coverage < THRESHOLDS.minCoverage) {
+    reason = 'insufficient data to call it';
+  } else if (score >= THRESHOLDS.follow) {
+    verdict = 'FOLLOW';
+    reason = 'smart money and specialists back the crowd and it is not crowded yet';
+  } else if (score <= THRESHOLDS.fade) {
+    verdict = 'FADE';
+    reason = 'the crowd is crowded and stronger money is positioned against it';
+  }
+
+  const fadeDirection = crowdDirection === 'long' ? 'short' : crowdDirection === 'short' ? 'long' : null;
+  const actionDirection = verdict === 'FOLLOW' ? crowdDirection : verdict === 'FADE' ? fadeDirection : null;
+
+  return {
+    verdict,
+    score,
+    magnitude: Math.abs(score),
+    crowdDirection,
+    actionDirection,
+    coverage,
+    coverageTotal: components.length,
+    reason,
+    components,
+    thresholds: THRESHOLDS,
+    weights: WEIGHTS,
+  };
+}

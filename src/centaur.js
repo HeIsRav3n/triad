@@ -1,0 +1,561 @@
+// Centaur API client. Key stays server side in CENTAUR_API_KEY.
+// Docs: https://docs.centaur.io  Base: https://api.centaur.io/v2
+// Auth: x-api-key header. Envelope: { success, data, requestId }.
+//
+// Resilience (Lane B): every live read is a GET, so retrying is safe.
+// Transient failures only (network error, timeout, HTTP 429, HTTP 5xx)
+// retry with exponential backoff plus jitter, honoring Retry-After on
+// 429. Validation and auth failures (400/401/403/404/422 and any other
+// 4xx) never retry: repeating them cannot help and can burn quota.
+// Attempts are bounded. A circuit breaker opens after consecutive
+// transient failures, fails fast while open, then allows one half-open
+// probe after the cooldown. There is never a silent sample fallback in
+// live mode; errors stay honest and typed.
+import { SAMPLE_ASSETS, SAMPLE_TRADERS, SAMPLE_THESES, SAMPLE_STATS, SAMPLE_TRADER_STATS, SAMPLE_POSITIONS, SAMPLE_FEED, SAMPLE_EVENTS, SAMPLE_MESSAGES, sampleSignals } from './sample.js';
+
+const BASE = process.env.CENTAUR_API_BASE || 'https://api.centaur.io/v2';
+const CACHE_MS = 60_000;
+const cache = new Map();
+
+export const RESILIENCE_DEFAULTS = Object.freeze({
+  maxAttempts: 3,          // total attempts per request, first try included
+  baseDelayMs: 250,        // backoff doubles from here: 250, 500, 1000...
+  maxDelayMs: 4_000,       // cap on computed backoff (Retry-After aside)
+  retryAfterCapMs: 10_000, // honor Retry-After up to this, then fail honestly
+  timeoutMs: 12_000,
+  breakerThreshold: 5,     // consecutive transient failures that open the breaker
+  breakerCooldownMs: 30_000,
+});
+
+const resilience = { ...RESILIENCE_DEFAULTS, sleepImpl: null, randomImpl: null };
+const breaker = {
+  state: 'closed', // closed | open | half-open
+  consecutiveFailures: 0,
+  openedAt: null,
+  lastErrorCode: null,
+  probeInFlight: false,
+};
+
+export const mode = () => (process.env.CENTAUR_API_KEY ? 'live' : 'sample');
+
+export function circuitBreakerState(now = Date.now()) {
+  const retryAt = breaker.openedAt === null ? null : breaker.openedAt + resilience.breakerCooldownMs;
+  return {
+    state: breaker.state === 'open' && retryAt !== null && now >= retryAt ? 'half-open' : breaker.state,
+    consecutiveFailures: breaker.consecutiveFailures,
+    threshold: resilience.breakerThreshold,
+    cooldownMs: resilience.breakerCooldownMs,
+    openedAt: breaker.openedAt === null ? null : new Date(breaker.openedAt).toISOString(),
+    retryAt: retryAt === null ? null : new Date(retryAt).toISOString(),
+    lastErrorCode: breaker.lastErrorCode,
+  };
+}
+
+export const cacheStats = () => ({
+  entries: cache.size,
+  ttlSeconds: CACHE_MS / 1000,
+  circuitBreaker: circuitBreakerState(),
+  retry: {
+    maxAttempts: resilience.maxAttempts,
+    baseDelayMs: resilience.baseDelayMs,
+    maxDelayMs: resilience.maxDelayMs,
+  },
+});
+
+// Coordinator/test hook: tune bounds without code edits. Unknown keys are
+// ignored; numeric values are clamped to sane ranges.
+export function configureResilience(partial = {}) {
+  for (const key of Object.keys(RESILIENCE_DEFAULTS)) {
+    if (Number.isFinite(partial[key])) resilience[key] = Math.max(0, partial[key]);
+  }
+  resilience.maxAttempts = Math.min(6, Math.max(1, Math.round(resilience.maxAttempts)));
+  resilience.breakerThreshold = Math.max(1, Math.round(resilience.breakerThreshold));
+  if (typeof partial.sleepImpl === 'function' || partial.sleepImpl === null) resilience.sleepImpl = partial.sleepImpl;
+  if (typeof partial.randomImpl === 'function' || partial.randomImpl === null) resilience.randomImpl = partial.randomImpl;
+  return { ...resilience, sleepImpl: undefined, randomImpl: undefined };
+}
+
+export function resetResilienceState({ clearCache = false } = {}) {
+  breaker.state = 'closed';
+  breaker.consecutiveFailures = 0;
+  breaker.openedAt = null;
+  breaker.lastErrorCode = null;
+  breaker.probeInFlight = false;
+  if (clearCache) cache.clear();
+}
+
+export class UpstreamError extends Error {
+  constructor(status, code, message, { upstreamStatus = null, retryable = false, attempts = 1, retryAfterMs = null } = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.upstreamStatus = upstreamStatus;
+    this.retryable = retryable;
+    this.attempts = attempts;
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+export const isTransientStatus = (status) => status === 429 || status >= 500;
+export const isRetryableError = (err) => Boolean(err?.retryable);
+
+export function parseRetryAfterMs(headerValue, now = Date.now()) {
+  if (!headerValue) return null;
+  const seconds = Number(headerValue);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const at = new Date(headerValue).getTime();
+  return Number.isFinite(at) ? Math.max(0, at - now) : null;
+}
+
+// Exponential backoff with full jitter on the base unit. Retry-After, when
+// the upstream sent one, is a floor (honored up to the cap), never ignored.
+export function computeBackoffDelayMs(attempt, { retryAfterMs = null, random = Math.random } = {}) {
+  const exponential = Math.min(resilience.maxDelayMs, resilience.baseDelayMs * 2 ** Math.max(0, attempt - 1));
+  const jittered = exponential + Math.floor(random() * resilience.baseDelayMs);
+  if (retryAfterMs === null || retryAfterMs === undefined) return jittered;
+  return Math.min(resilience.retryAfterCapMs, Math.max(retryAfterMs, jittered));
+}
+
+const sleep = (ms) => (resilience.sleepImpl
+  ? resilience.sleepImpl(ms)
+  : new Promise((resolve) => setTimeout(resolve, ms)));
+
+function breakerGate(now) {
+  if (breaker.state === 'closed') return { probe: false };
+  const retryAt = (breaker.openedAt ?? 0) + resilience.breakerCooldownMs;
+  if (breaker.state === 'open' && now < retryAt) {
+    throw new UpstreamError(503, 'CIRCUIT_OPEN',
+      'Centaur API is failing repeatedly, so TRIAD is pausing upstream calls briefly instead of hammering it. Try again in a moment.',
+      { retryable: false, retryAfterMs: retryAt - now });
+  }
+  // Cooldown elapsed: exactly one half-open probe decides.
+  if (breaker.probeInFlight) {
+    throw new UpstreamError(503, 'CIRCUIT_OPEN',
+      'Centaur API recovery probe is already in flight. Try again in a moment.',
+      { retryable: false, retryAfterMs: 1_000 });
+  }
+  breaker.state = 'half-open';
+  breaker.probeInFlight = true;
+  return { probe: true };
+}
+
+function breakerOnSuccess() {
+  breaker.state = 'closed';
+  breaker.consecutiveFailures = 0;
+  breaker.openedAt = null;
+  breaker.lastErrorCode = null;
+  breaker.probeInFlight = false;
+}
+
+function breakerOnTransientFailure(err, now) {
+  breaker.consecutiveFailures += 1;
+  breaker.lastErrorCode = err.code || 'ERROR';
+  breaker.probeInFlight = false;
+  if (breaker.state === 'half-open' || breaker.consecutiveFailures >= resilience.breakerThreshold) {
+    breaker.state = 'open';
+    breaker.openedAt = now;
+  }
+}
+
+function breakerOnNonTransientFailure(probe) {
+  // Auth/validation answers prove the upstream is reachable; they do not
+  // count toward the breaker. A probe that gets one closes the breaker.
+  breaker.probeInFlight = false;
+  if (probe) breakerOnSuccess();
+}
+
+async function liveGetOnce(path, fetchImpl) {
+  let res;
+  try {
+    res = await fetchImpl(`${BASE}${path}`, {
+      headers: { 'x-api-key': process.env.CENTAUR_API_KEY, accept: 'application/json' },
+      signal: AbortSignal.timeout(resilience.timeoutMs),
+    });
+  } catch (err) {
+    const timedOut = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+    throw new UpstreamError(502,
+      timedOut ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_UNREACHABLE',
+      timedOut
+        ? 'Centaur API did not answer in time. Try again in a moment.'
+        : 'Centaur API could not be reached. Try again in a moment.',
+      { retryable: true });
+  }
+  let body = null;
+  try { body = await res.json(); } catch { /* handled below */ }
+  if (!res.ok || !body?.success) {
+    const code = body?.error?.code || `HTTP_${res.status}`;
+    const message = body?.error?.message || 'Centaur API returned an error.';
+    // Surface quota and auth problems honestly, never fall back to sample.
+    const status = res.status === 429 ? 429 : 502;
+    throw new UpstreamError(status, code, message, {
+      upstreamStatus: res.status,
+      retryable: isTransientStatus(res.status),
+      retryAfterMs: parseRetryAfterMs(res.headers?.get?.('retry-after')),
+    });
+  }
+  return body.data;
+}
+
+// Live GET with cache, bounded transient retry and circuit breaker.
+// options.fetchImpl / options.now exist for tests; production callers
+// pass nothing and get global fetch.
+export async function centaurGet(path, options = {}) {
+  const hit = cache.get(path);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
+  const fetchImpl = options.fetchImpl || fetch;
+  const now = options.now || Date.now;
+  const { probe } = breakerGate(now());
+  let lastError = null;
+  for (let attempt = 1; attempt <= resilience.maxAttempts; attempt += 1) {
+    try {
+      const data = await liveGetOnce(path, fetchImpl);
+      cache.set(path, { at: Date.now(), data });
+      breakerOnSuccess();
+      return data;
+    } catch (err) {
+      lastError = err;
+      err.attempts = attempt;
+      if (!err.retryable) {
+        breakerOnNonTransientFailure(probe);
+        throw err;
+      }
+      if (attempt < resilience.maxAttempts) {
+        await sleep(computeBackoffDelayMs(attempt, {
+          retryAfterMs: err.retryAfterMs,
+          random: resilience.randomImpl || Math.random,
+        }));
+      }
+    }
+  }
+  breakerOnTransientFailure(lastError, now());
+  throw lastError;
+}
+
+const liveGet = (path) => centaurGet(path);
+
+const SIGNAL_PATHS = {
+  crowdFade: '/signals/crowd-fade?minAbsNet=3&limit=50',
+  smartMoney: '/signals/smart-money?limit=50',
+  specialists: '/signals/specialist-ideas?limit=50',
+  trending: '/signals/trending?windowDays=7&limit=50',
+  early: '/signals/early-opportunities?windowDays=7&limit=50',
+  // Live verified 2026-12-16: leaders-book rejects a limit parameter
+  // with 422 VALIDATION_ERROR, so never add one here.
+  leadersBook: '/signals/leaders-book',
+};
+
+export async function getSignals() {
+  if (mode() === 'sample') return sampleSignals();
+  const entries = await Promise.all(
+    Object.entries(SIGNAL_PATHS).map(async ([key, path]) => {
+      try {
+        return [key, await liveGet(path), null];
+      } catch (err) {
+        // One failing view should not blank the product. It is reported
+        // in the response so the UI can say which signal is missing.
+        return [key, null, { code: err.code || 'ERROR', message: err.message }];
+      }
+    }),
+  );
+  const signals = {};
+  const errors = {};
+  for (const [key, data, error] of entries) {
+    signals[key] = data;
+    if (error) errors[key] = error;
+  }
+  if (Object.values(signals).every((v) => v === null)) {
+    const first = Object.values(errors)[0];
+    throw new UpstreamError(502, first?.code || 'UPSTREAM', first?.message || 'Centaur signals unavailable.');
+  }
+  signals._errors = errors;
+  return signals;
+}
+
+export async function resolveAsset(query) {
+  const q = String(query || '').trim();
+  if (!q) return null;
+  if (mode() === 'sample') {
+    const upper = q.toUpperCase();
+    return (
+      SAMPLE_ASSETS.find((a) => a.symbol === upper) ||
+      SAMPLE_ASSETS.find((a) => a.instruments.some((i) => i.ticker === upper)) ||
+      SAMPLE_ASSETS.find((a) => a.name.toLowerCase().includes(q.toLowerCase()) || a.slug === q.toLowerCase()) ||
+      null
+    );
+  }
+  const data = await liveGet(`/assets?search=${encodeURIComponent(q)}&limit=10`);
+  const results = data?.results || [];
+  if (!results.length) return null;
+  const upper = q.toUpperCase();
+  return (
+    results.find((a) => (a.symbol || '').toUpperCase() === upper) ||
+    results.find((a) => (a.instruments || []).some((i) => (i.ticker || '').toUpperCase() === upper)) ||
+    results[0]
+  );
+}
+
+export async function getAssetsByIds(ids) {
+  const unique = [...new Set(ids.filter((n) => Number.isInteger(n)))].slice(0, 100);
+  if (!unique.length) return new Map();
+  if (mode() === 'sample') {
+    return new Map(SAMPLE_ASSETS.filter((a) => unique.includes(a.id)).map((a) => [a.id, a]));
+  }
+  const data = await liveGet(`/assets?assetIds=${unique.join(',')}&limit=100`);
+  return new Map((data?.results || []).map((a) => [a.id, a]));
+}
+
+export async function getTheses(assetId) {
+  if (mode() === 'sample') return SAMPLE_THESES[assetId] || [];
+  try {
+    const data = await liveGet(`/assets/${assetId}/theses?limit=20`);
+    return data?.theses || [];
+  } catch {
+    return null; // theses need messages.read plus stats.read; degrade honestly
+  }
+}
+
+export async function getAssetStats(assetId) {
+  if (mode() === 'sample') return SAMPLE_STATS[assetId] || null;
+  try {
+    const data = await liveGet(`/assets/stats?assetIds=${assetId}`);
+    return (data?.results || [])[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getTradersByIds(ids) {
+  const unique = [...new Set(ids.filter((n) => Number.isInteger(n)))].slice(0, 50);
+  if (!unique.length) return new Map();
+  if (mode() === 'sample') {
+    return new Map(SAMPLE_TRADERS.filter((t) => unique.includes(t.id)).map((t) => [t.id, t]));
+  }
+  try {
+    const data = await liveGet(`/traders?traderIds=${unique.join(',')}&limit=50`);
+    return new Map((data?.results || []).map((t) => [t.id, t]));
+  } catch {
+    return new Map();
+  }
+}
+
+
+// Trader layer reads. Directory search matches name, slug, display name,
+// handle or profile URL. Stats carry 1D, 7D and 30D performance plus
+// direction bias. Positions carry fixed window returns and no per call
+// source link. Rankings give platform context by win rate.
+export async function searchTraders(query) {
+  const q = String(query || '').trim().toLowerCase().replace(/^@/, '');
+  if (mode() === 'sample') {
+    if (!q) return SAMPLE_TRADERS;
+    return SAMPLE_TRADERS.filter((t) =>
+      t.name.toLowerCase().includes(q) || t.slug.includes(q) ||
+      (t.source?.handle || '').toLowerCase().includes(q));
+  }
+  const path = q ? `/traders?search=${encodeURIComponent(q)}&limit=10` : '/traders?limit=10';
+  const data = await liveGet(path);
+  return data?.results || [];
+}
+
+export async function resolveTrader(query) {
+  const q = String(query || '').trim();
+  if (!q) return null;
+  if (/^\d+$/.test(q)) {
+    const byId = await getTradersByIds([Number(q)]);
+    if (byId.get(Number(q))) return byId.get(Number(q));
+  }
+  const results = await searchTraders(q);
+  if (!results.length) return null;
+  const lower = q.toLowerCase().replace(/^@/, '');
+  return (
+    results.find((t) => (t.source?.handle || '').toLowerCase() === lower) ||
+    results.find((t) => (t.slug || '').toLowerCase() === lower) ||
+    results.find((t) => t.name.toLowerCase() === lower) ||
+    results[0]
+  );
+}
+
+export async function getTraderStats(traderId) {
+  if (mode() === 'sample') return SAMPLE_TRADER_STATS[traderId] || null;
+  try {
+    const data = await liveGet(`/traders/stats?traderIds=${traderId}`);
+    return (data?.results || [])[0] || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function getTraderPositions(traderId) {
+  if (mode() === 'sample') return SAMPLE_POSITIONS[traderId] || [];
+  try {
+    const data = await liveGet(`/positions?traderIds=${traderId}&limit=100`);
+    return data?.results || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getTraderRanking(traderId) {
+  if (mode() === 'sample') return null; // computed server side from fixtures
+  try {
+    const data = await liveGet('/traders/rankings?metric=win_rate&timeBasedPerformanceWindow=30D&minPositions=20&limit=50');
+    const rows = data?.results || data?.rankings || [];
+    const index = rows.findIndex((r) => (r.traderId ?? r.trader?.id) === traderId);
+    return index >= 0 ? { rank: index + 1, of: rows.length, metric: 'win_rate', window: '30D' } : null;
+  } catch {
+    return null;
+  }
+}
+
+// Platform reads for TRIAD views. Same discipline: documented endpoints,
+// sample fixtures only in sample mode, honest null or empty on failure
+// where a view can degrade, never silent sample fallback in live mode.
+export async function listAssets(query = '') {
+  const q = String(query || '').trim();
+  if (mode() === 'sample') {
+    if (!q) return SAMPLE_ASSETS;
+    const lower = q.toLowerCase();
+    return SAMPLE_ASSETS.filter((a) =>
+      a.name.toLowerCase().includes(lower) || a.symbol.toLowerCase().includes(lower) ||
+      a.slug.includes(lower) || a.instruments.some((i) => i.ticker.toLowerCase().includes(lower)));
+  }
+  const path = q ? `/assets?search=${encodeURIComponent(q)}&limit=50` : '/assets?limit=50';
+  const data = await liveGet(path);
+  return data?.results || [];
+}
+
+export async function getAssetStatsMany(assetIds) {
+  const unique = [...new Set(assetIds.filter((n) => Number.isInteger(n)))].slice(0, 50);
+  if (!unique.length) return new Map();
+  if (mode() === 'sample') {
+    return new Map(unique.filter((id) => SAMPLE_STATS[id]).map((id) => [id, SAMPLE_STATS[id]]));
+  }
+  try {
+    const data = await liveGet(`/assets/stats?assetIds=${unique.join(',')}`);
+    return new Map((data?.results || []).map((r) => [r.assetId, r]));
+  } catch {
+    return new Map();
+  }
+}
+
+// Top theses across assets: GET /v2/theses. Sample mode flattens the
+// per asset fixtures and stamps the asset id each thesis belongs to.
+export async function getTopTheses() {
+  if (mode() === 'sample') {
+    return Object.entries(SAMPLE_THESES).flatMap(([assetId, list]) =>
+      list.map((t) => ({ ...t, assetId: Number(assetId) })));
+  }
+  try {
+    const data = await liveGet('/theses?limit=50');
+    return data?.theses || data?.results || [];
+  } catch {
+    return null;
+  }
+}
+
+export async function getTraderStatsMany(traderIds) {
+  const unique = [...new Set(traderIds.filter((n) => Number.isInteger(n)))].slice(0, 50);
+  if (!unique.length) return new Map();
+  if (mode() === 'sample') {
+    return new Map(unique.filter((id) => SAMPLE_TRADER_STATS[id]).map((id) => [id, SAMPLE_TRADER_STATS[id]]));
+  }
+  try {
+    const data = await liveGet(`/traders/stats?traderIds=${unique.join(',')}`);
+    return new Map((data?.results || []).map((r) => [r.traderId, r]));
+  } catch {
+    return new Map();
+  }
+}
+
+// Thesis detail and Evidence Explorer reads, live verified 2026-12-16.
+// Feed groups source posts with events and views. Events are flat rows.
+// Messages carry the original source text. Messages has no asset filter
+// upstream (422 if sent), so asset scoping goes through feed and events.
+export async function getThesisDetail(thesisId) {
+  const id = Number(thesisId);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  if (mode() === 'sample') {
+    for (const [assetId, list] of Object.entries(SAMPLE_THESES)) {
+      const thesis = list.find((t) => t.id === id);
+      if (!thesis) continue;
+      const backers = (thesis.latestSupport || []).map((s) => {
+        const trader = SAMPLE_TRADERS.find((t) => t.id === s.traderId);
+        return {
+          traderId: s.traderId, traderName: trader?.name || `Trader ${s.traderId}`,
+          muted: false, counts: true, weight: thesis.importance / Math.max(1, thesis.backerCount),
+          firstVoicedAt: thesis.firstVoicedAt, lastVoicedAt: s.at, lastSupportAt: s.at,
+          holding: null, reasonsTotal: 1, reasons: [],
+        };
+      });
+      return {
+        requestedId: id, thesisId: id, mergedFromId: null,
+        generation: { id: 1, state: 'active', dirty: false },
+        thesis: { ...thesis, assetId: Number(assetId) },
+        backers: { items: backers, total: thesis.backerCount, returned: backers.length },
+        links: { items: [], total: 0, nextCursor: null },
+        contextNote: null,
+      };
+    }
+    return null;
+  }
+  try {
+    return await liveGet(`/theses/${id}?backerLimit=20&limit=20`);
+  } catch (err) {
+    if (err.code === 'THESIS_NOT_FOUND') return null;
+    throw err;
+  }
+}
+
+const stripHtml = (text) => String(text || '')
+  .replace(/<br\s*\/?>/gi, ' ')
+  .replace(/<[^>]*>/g, '')
+  .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/\s+/g, ' ').trim();
+
+export async function getEvidence({ traderId = null, assetId = null, limit = 12 } = {}) {
+  const lim = Math.min(25, Math.max(1, Number(limit) || 12));
+  if (mode() === 'sample') {
+    const match = (trader, asset) =>
+      (!traderId || trader === traderId) && (!assetId || asset === assetId);
+    const feed = SAMPLE_FEED.filter((g) => match(g.trader.id, g.events[0]?.assetId)).slice(0, lim);
+    const events = SAMPLE_EVENTS.filter((e) => match(e.traderId, e.assetId)).slice(0, lim);
+    const messages = SAMPLE_MESSAGES.filter((m) => !traderId || m.traderId === traderId)
+      .filter((m) => !assetId || events.some((e) => e.messageId === m.id)).slice(0, lim);
+    return { feed, events, messages, errors: {} };
+  }
+  const scope = [
+    traderId ? `traderIds=${traderId}` : '',
+    assetId ? `assetIds=${assetId}` : '',
+  ].filter(Boolean).join('&');
+  const suffix = scope ? `&${scope}` : '';
+  const reads = {
+    feed: `/feed?limit=${lim}&kinds=trade,view${suffix}`,
+    events: `/events?limit=${lim}${suffix}`,
+    // No assetIds here. Upstream rejects it with 422. Asset scoping for
+    // messages is joined through events messageId on the server.
+    messages: `/messages?limit=${lim}${traderId ? `&traderIds=${traderId}` : ''}`,
+  };
+  const out = { feed: null, events: null, messages: null, errors: {} };
+  await Promise.all(Object.entries(reads).map(async ([key, path]) => {
+    try {
+      const data = await liveGet(path);
+      out[key] = data?.results || [];
+    } catch (err) {
+      out.errors[key] = { code: err.code || 'ERROR', message: err.message };
+    }
+  }));
+  if (out.feed === null && out.events === null && out.messages === null) {
+    const first = Object.values(out.errors)[0];
+    throw new UpstreamError(502, first?.code || 'UPSTREAM', first?.message || 'Centaur evidence unavailable.');
+  }
+  // Source text is untrusted stored HTML on some platforms. Strip tags
+  // server side, the UI escapes again before display.
+  for (const group of out.feed || []) {
+    if (group.source) group.source = { ...group.source, text: stripHtml(group.source.text) };
+  }
+  for (const message of out.messages || []) {
+    const preview = message.source?.preview;
+    if (preview) preview.text = stripHtml(preview.text);
+  }
+  return out;
+}

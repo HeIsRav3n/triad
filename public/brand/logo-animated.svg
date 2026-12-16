@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" role="img" aria-label="TRIAD animated emblem">
+<title>TRIAD animated emblem, blue light sweep and settle</title>
+<style>
+.seg{opacity:0;transform-origin:320px 170px;animation:assemble 1.6s cubic-bezier(.23,1,.32,1) forwards}
+.s2{animation-delay:.14s}.s3{animation-delay:.28s}
+.node{opacity:0;animation:fade .7s ease .75s forwards}
+.sweep{transform:translateX(-420px) skewX(-18deg);animation:sweep 1.5s cubic-bezier(.77,0,.175,1) .45s forwards}
+.word{opacity:0;animation:fade .8s ease 1.05s forwards}
+@keyframes assemble{from{opacity:0;transform:rotate(-7deg) scale(.94)}to{opacity:1;transform:rotate(0) scale(1)}}
+@keyframes sweep{to{transform:translateX(760px) skewX(-18deg)}}
+@keyframes fade{to{opacity:1}}
+@media (prefers-reduced-motion: reduce){.seg,.node,.word{opacity:1;animation:none}.sweep{display:none}}
+</style>
+<defs>
+<linearGradient id="ti" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#E8EDF5"/><stop offset=".4" stop-color="#8E99AD"/>
+<stop offset=".6" stop-color="#D6DCE8"/><stop offset="1" stop-color="#59647A"/></linearGradient>
+<linearGradient id="beam" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0" stop-color="#448AFF" stop-opacity="0"/>
+<stop offset=".5" stop-color="#448AFF" stop-opacity=".32"/>
+<stop offset="1" stop-color="#A78BFA" stop-opacity="0"/></linearGradient>
+<clipPath id="frame"><rect width="640" height="360"/></clipPath>
+</defs>
+<rect width="640" height="360" fill="#080B12"/>
+<g clip-path="url(#frame)">
+<g transform="translate(192,42) scale(4)" fill="none" stroke-linecap="round">
+<path class="seg s1" d="M32 9 L15.5 41" stroke="url(#ti)" stroke-width="7"/>
+<path class="seg s2" d="M49 41.5 L32.8 9.8" stroke="#448AFF" stroke-width="7"/>
+<path class="seg s3" d="M17 50 L47 50" stroke="url(#ti)" stroke-width="7"/>
+<path class="node" d="M32 30 L38.5 41 L25.5 41 Z" fill="#F4F7FC" stroke="none"/>
+</g>
+<rect class="sweep" x="0" y="-40" width="170" height="440" fill="url(#beam)"/>
+</g>
+<text class="word" x="320" y="326" text-anchor="middle" font-family="Inter, Geist, system-ui, sans-serif" font-size="30" font-weight="700" letter-spacing="14" fill="#F4F7FC">TRIAD</text></svg>

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 64" role="img" aria-label="TRIAD">
+<title>TRIAD monochrome</title><g fill="none" stroke-linecap="round" stroke-linejoin="round" >
+  <path d="M32 9 L15.5 41" stroke="currentColor" stroke-width="7"/>
+  <path d="M49 41.5 L32.8 9.8" stroke="currentColor" stroke-width="7"/>
+  <path d="M17 50 L47 50" stroke="currentColor" stroke-width="7"/>
+  <path d="M32 30 L38.5 41 L25.5 41 Z" fill="currentColor" stroke="none"/>
+</g>
+<text x="76" y="36" font-family="Inter, Geist, system-ui, sans-serif" font-size="27" font-weight="700" letter-spacing="6" fill="currentColor">TRIAD</text>
+<text x="77" y="53" font-family="Inter, Geist, system-ui, sans-serif" font-size="10.5" letter-spacing="2.4" fill="currentColor" opacity=".65">POWERED BY CENTAUR</text></svg>

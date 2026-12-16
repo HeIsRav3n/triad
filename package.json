@@ -1,0 +1,15 @@
+{
+  "description": "TRIAD. See the trader. Understand the market. Verify the thesis. SignalProof, CrowdShift and ThesisRadar powered by Centaur.",
+  "engines": {
+    "node": ">=20"
+  },
+  "name": "triad",
+  "private": true,
+  "scripts": {
+    "evidence": "node scripts/evidence.mjs",
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "type": "module",
+  "version": "2.0.0"
+}
