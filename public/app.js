@@ -1,5 +1,5 @@
-import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead } from './store.js?v=20261216c';
-import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216c';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead } from './store.js?v=20261216d';
+import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216d';
 
 const $ = (s) => document.querySelector(s);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -149,6 +149,16 @@ const ICONS = {
 // where no stylesheet rule targets its context yet.
 const icon = (name, cls = '', size = 20) => `<span class="ico ${cls}" aria-hidden="true"><svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false">${ICONS[name] || ICONS.overview}</svg></span>`;
 const btnIcon = (name) => icon(name, 'btnicon', 16);
+// 3D glass section icons: one consistent set, each drawn to represent
+// its name (shield fingerprint for SignalProof, crowd arrows for
+// CrowdShift, radar document for ThesisRadar, and so on). Lazy loaded
+// versioned SVGs, decorative because the section title carries meaning.
+const SECTION_ICONS = new Set(['signalproof', 'crowdshift', 'thesisradar', 'guardian', 'intelligence', 'evidence', 'discover', 'watchlist', 'reports', 'cli']);
+const sectionIcon = (name, size = 44) => SECTION_ICONS.has(name)
+  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216d" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
+  : icon(name, 'sectionIconFallback', size);
+const ROUTE_SECTION_ICON = { discover: 'discover', signalproof: 'signalproof', crowdshift: 'crowdshift', thesisradar: 'thesisradar', intelligence: 'intelligence', ai: 'guardian', evidence: 'evidence', reports: 'reports', watchlists: 'watchlist' };
+const navIcon = (route) => ROUTE_SECTION_ICON[route] ? sectionIcon(ROUTE_SECTION_ICON[route], 24) : icon(route);
 // One empty state shape everywhere: icon, then plain text. The boxed
 // variant keeps the existing .empty dashed panel; the plain variant
 // is for inside cards and rows where a second box would nest badly.
@@ -172,9 +182,9 @@ const NAV_GROUPS = [
 const NAV = NAV_GROUPS.flatMap(([, items]) => items);
 $('#sideNav').innerHTML = NAV_GROUPS.map(([group, items]) =>
   `<div class="navgroup"><h3>${group}</h3>${items.map(([route, label, eng]) =>
-    `<a href="#/${route}" data-route="${route}" data-label="${label}">${icon(route)}<span class="lbl">${label}</span>${eng ? `<span class="eng">${eng}</span>` : ''}</a>`).join('')}</div>`).join('');
+    `<a href="#/${route}" data-route="${route}" data-label="${label}">${navIcon(route)}<span class="lbl">${label}</span>${eng ? `<span class="eng">${eng}</span>` : ''}</a>`).join('')}</div>`).join('');
 $('#mobileNav').innerHTML = [['overview', 'Home'], ['signalproof', 'Traders'], ['crowdshift', 'Crowd'], ['thesisradar', 'Theses'], ['ai', 'Guardian']]
-  .map(([route, label]) => `<a href="#/${route}" data-route="${route}">${icon(route)}<span class="lbl">${label}</span></a>`).join('');
+  .map(([route, label]) => `<a href="#/${route}" data-route="${route}">${navIcon(route)}<span class="lbl">${label}</span></a>`).join('');
 $('#collapseBtn').setAttribute('aria-expanded', 'true');
 $('#collapseBtn').addEventListener('click', () => {
   const collapsed = document.body.classList.toggle('collapsed');
@@ -238,7 +248,7 @@ function cliSection(variant, examples = null) {
   return `
   <section class="cliSection cliSection--${variant}" aria-labelledby="cliTitle-${variant}">
     <div class="cliIntro">
-      <p class="cliEyebrow">Terminal</p>
+      <p class="cliEyebrow">${sectionIcon('cli', 40)}<span>Terminal</span></p>
       <h2 id="cliTitle-${variant}">${heading}</h2>
       <p>The same checks, without opening the dashboard. Copy one line, paste it in your terminal, read the verdict.${examples?.asset?.ticker ? ' Named commands use the current retrieved example.' : ''}</p>
       <p class="cliNote">From the project folder, run <code>npm link</code> once to put <code>triad</code> on your path. No key needed in the terminal.</p>
@@ -638,9 +648,9 @@ const convergence = () => `<section class="converge" aria-label="How the three e
     </g>
   </svg>
   <div class="convergeMobile" aria-hidden="true">
-    <div><strong class="pos">SignalProof</strong><span>Who is trading</span></div>
-    <div><strong style="color:var(--accent)">CrowdShift</strong><span>Where positioning sits</span></div>
-    <div><strong style="color:var(--ai)">ThesisRadar</strong><span>Why they hold it</span></div>
+    <div>${sectionIcon('signalproof', 52)}<strong class="pos">SignalProof</strong><span>Who is trading</span></div>
+    <div>${sectionIcon('crowdshift', 52)}<strong style="color:var(--accent)">CrowdShift</strong><span>Where positioning sits</span></div>
+    <div>${sectionIcon('thesisradar', 52)}<strong style="color:var(--ai)">ThesisRadar</strong><span>Why they hold it</span></div>
     <p>One second opinion</p>
   </div></section>`;
 
@@ -1421,9 +1431,9 @@ function verdictPanel(data) {
     ${verdictScale(v.score, v.coverage, v.coverageTotal)}
     <p>${esc(v.reason)}. Crowd direction ${esc(v.crowdDirection || 'unclear')}.${v.traderAdjustment ? ` ${v.capped ? 'Capped, so a weak source cannot carry a follow.' : ''}` : ''}</p>
     <div class="grid grid3">
-      <article class="card"><p class="tag">${layerBadge('calculated')} SignalProof · Trader</p>${trader ? traderIdentity(trader, { size: 46 }) : ''}<p>${esc(data.layers.trader)}</p>${trader ? `<div class="actions traderActions"><a class="btn ghost small" href="${esc(traderHref(trader) || '#/signalproof')}"><span>Receipts</span>${btnIcon('arrowRight')}</a>${socialLogoButtons(trader)}</div>` : ''}</article>
-      <article class="card"><p class="tag">${layerBadge('calculated')} CrowdShift · Trade</p><p>${esc(data.layers.trade)}</p><p>${layerBadge('verified')}</p>${positioningBar(data.positioning)}</article>
-      <article class="card"><p class="tag">${layerBadge('verified')} ThesisRadar · Thesis</p><p>${esc(data.layers.thesis)}</p><a href="#/thesisradar">Explore theses</a></article>
+      <article class="card engineCard">${sectionIcon('signalproof', 56)}<p class="tag">${layerBadge('calculated')} SignalProof · Trader</p>${trader ? traderIdentity(trader, { size: 46 }) : ''}<p>${esc(data.layers.trader)}</p>${trader ? `<div class="actions traderActions"><a class="btn ghost small" href="${esc(traderHref(trader) || '#/signalproof')}"><span>Receipts</span>${btnIcon('arrowRight')}</a>${socialLogoButtons(trader)}</div>` : ''}</article>
+      <article class="card engineCard">${sectionIcon('crowdshift', 56)}<p class="tag">${layerBadge('calculated')} CrowdShift · Trade</p><p>${esc(data.layers.trade)}</p><p>${layerBadge('verified')}</p>${positioningBar(data.positioning)}</article>
+      <article class="card engineCard">${sectionIcon('thesisradar', 56)}<p class="tag">${layerBadge('verified')} ThesisRadar · Thesis</p><p>${esc(data.layers.thesis)}</p><a href="#/thesisradar">Explore theses</a></article>
     </div>
     <h3 style="margin-top:18px">${layerBadge('calculated')} What drives the score</h3>${comps}
     ${sourceLine(data.provenance?.retrievedAt || data.generatedAt)}
@@ -1516,6 +1526,13 @@ const loading = (text = 'Reading Centaur records') => {
   view().innerHTML = `<p class="loading" role="status">${esc(text)}…</p><div class="skeleton" aria-hidden="true"><span></span><span></span><span></span></div>`;
 };
 const fail = (err) => {
+  if (!mode) {
+    const pill = $('#modePill');
+    if (pill) {
+      pill.innerHTML = `${icon('alert', 'modepillalert', 16)}<span class="modepilllabel">Records unavailable</span>`;
+      pill.className = 'modepill';
+    }
+  }
   const choices = err.choices?.length
     ? `<div class="actions">${err.choices.map((a) => `<a class="btn small" href="${assetHref(a)}"><span>${esc(assetLabel(a))}</span>${btnIcon('arrowRight')}</a>`).join('')}</div>`
     : '';
@@ -1628,41 +1645,41 @@ async function viewOverview(params) {
   </section>
   ${layerLegend()}
   <section class="section realTradersSection">
-    <div class="sectionhead"><div><h2>Real traders</h2><p>${layerBadge('verified')} Ranked by evidence, skill and sample. Audience is shown for identity, never counted as skill.</p></div><a href="#/discover"><span>Discover traders</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
+    <div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('discover', 42)}<span>Real traders</span></h2><p>${layerBadge('verified')} Ranked by evidence, skill and sample. Audience is shown for identity, never counted as skill.</p></div><a href="#/discover"><span>Discover traders</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
     ${topTraders.length ? `<div class="grid grid3 traderGrid">${topTraders.slice(0, 6).map((r, i) => traderCard(r, { rank: rankOf(r) ?? i + 1 })).join('')}</div>` : emptyBlock('users', 'No ranked traders returned right now.')}
   </section>
   ${convergence()}
   <div class="editorial">
-    <section class="panel"><div class="sectionhead"><div><h2>Market positioning</h2><p>Where positioning is one sided right now.</p></div><a href="#/crowdshift"><span>Open CrowdShift</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
+    <section class="panel"><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('crowdshift', 42)}<span>Market positioning</span></h2><p>Where positioning is one sided right now.</p></div><a href="#/crowdshift"><span>Open CrowdShift</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
       <p class="small muted">Open an asset for the full second opinion.</p>
       <div class="rows">${ov.crowded.map((r) => assetRow(r)).join('') || emptyBlock('crowdshift', 'Nothing crowded right now.')}</div></section>
-    <section class="panel"><div class="sectionhead"><div><h2>Smart Money vs Crowd</h2><p>${layerBadge('verified')} The disagreement that makes copying dangerous.</p></div></div>
+    <section class="panel"><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('crowdshift', 42)}<span>Smart Money vs Crowd</span></h2><p>${layerBadge('verified')} The disagreement that makes copying dangerous.</p></div></div>
       <div class="rows">${ov.disagreement.slice(0, 5).map((r) => assetRow(r, `Smart ${r.smartDirection}, crowd ${r.crowdDirection}, gap ${r.gap}`)).join('') || emptyBlock('check', 'No disagreement rows right now.')}</div></section>
-    <section><div class="sectionhead"><div><h2>Trending assets</h2><p>${layerBadge('verified')} Net change over seven days.</p></div></div>
+    <section><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('crowdshift', 42)}<span>Trending assets</span></h2><p>${layerBadge('verified')} Net change over seven days.</p></div></div>
       <div class="rows">${ov.trending.slice(0, 5).map((r) => assetRow(r, `${r.direction}, net change ${signed(r.delta)}`)).join('') || emptyBlock('trendingUp', 'None right now.')}</div></section>
-    <section><div class="sectionhead"><div><h2>Early Opportunities</h2><p>${layerBadge('verified')} Lightly held, already moving.</p></div></div>
+    <section><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('discover', 42)}<span>Early Opportunities</span></h2><p>${layerBadge('verified')} Lightly held, already moving.</p></div></div>
       <div class="rows">${ov.early.map((r) => assetRow(r, `${r.direction}, movement ${pct(r.movementPercent)}, ${r.traderCount} traders`)).join('') || emptyBlock('discover', 'None right now.')}</div></section>
-    <section><div class="sectionhead"><div><h2>Specialist Ideas</h2><p>${layerBadge('verified')} Proven specialists on that exact asset agree.</p></div></div>
+    <section><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('signalproof', 42)}<span>Specialist Ideas</span></h2><p>${layerBadge('verified')} Proven specialists on that exact asset agree.</p></div></div>
       <div class="rows">${(ov.specialists || []).slice(0, 5).map((r) => assetRow(r, `${r.direction}, ${r.specialistCount} specialists`)).join('') || emptyBlock('signalproof', 'None right now.')}</div></section>
-    <section><div class="sectionhead"><div><h2>Leaders' Book</h2><p>${layerBadge('verified')} Where top ranked traders cluster together.</p></div></div>
+    <section><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('signalproof', 42)}<span>Leaders' Book</span></h2><p>${layerBadge('verified')} Where top ranked traders cluster together.</p></div></div>
       <div class="rows">${(ov.leaders || []).slice(0, 5).map((r) => assetRow(r, `${r.direction}, leader net ${signed(r.leaderNet)}, ${r.traderCount ?? 'no data'} leaders`)).join('') || emptyBlock('reports', 'None right now.')}</div></section>
   </div>
   ${sourceLine(ov.generatedAt)}
   <section class="section recentActivitySection">
-    <div class="sectionhead"><div><h2>Recent trader activity</h2><p>${layerBadge('verified')} Original posts from tracked traders, with the trade events and views attached.</p></div><a href="#/evidence"><span>Evidence Explorer</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
+    <div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('evidence', 42)}<span>Recent trader activity</span></h2><p>${layerBadge('verified')} Original posts from tracked traders, with the trade events and views attached.</p></div><a href="#/evidence"><span>Evidence Explorer</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
     ${recentActivity.length ? `<div class="grid grid2 activityGrid">${recentActivity.slice(0, 6).map(activityCard).join('')}</div>` : emptyBlock('evidence', 'No recent trader posts returned right now.')}
   </section>
   <section class="section leadersPortfolioSection">
-    <div class="sectionhead"><div><h2>Leaders portfolios</h2><p>${layerBadge('verified')} What top ranked traders currently hold, with evaluated record and open returns.</p></div><a href="#/signalproof"><span>SignalProof</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
+    <div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('signalproof', 42)}<span>Leaders portfolios</span></h2><p>${layerBadge('verified')} What top ranked traders currently hold, with evaluated record and open returns.</p></div><a href="#/signalproof"><span>SignalProof</span>${icon('chevronRight', 'btnicon', 14)}</a></div>
     ${leadersPortfolios.length ? `<div class="grid grid3 portfolioGrid">${leadersPortfolios.slice(0, 6).map(portfolioCard).join('')}</div>` : emptyBlock('reports', 'No leaders portfolios returned right now.')}
   </section>
-  <section class="section"><div class="sectionhead"><div><h2>Emerging theses</h2><p>Strongest ranked arguments across assets.</p></div><a href="#/thesisradar">Open ThesisRadar</a></div>
+  <section class="section"><div class="sectionhead"><div><h2 class="sectionTitle">{sectionIcon('thesisradar', 42)}<span>Emerging theses</span></h2><p>Strongest ranked arguments across assets.</p></div><a href="#/thesisradar">Open ThesisRadar</a></div>
     <div class="grid grid3">${ov.thesisDevelopments.slice(0, 3).map(thesisCard).join('') || emptyBlock('thesisradar', 'No emerging theses right now.')}</div></section>
   <div class="grid grid2 section">
-    <section class="panel"><h2>Recent evidence</h2>
+    <section class="panel"><h2 class="sectionTitle">{sectionIcon('evidence', 42)}<span>Recent evidence</span></h2>
       <p class="muted">${layerBadge('verified')} Original posts and trade events, as published.</p>
       <div class="actions"><a class="btn ghost small" href="#/evidence">Open Evidence Explorer</a></div></section>
-    <section class="panel"><h2>Watchlist activity</h2>
+    <section class="panel"><h2 class="sectionTitle">{sectionIcon('watchlist', 42)}<span>Watchlist activity</span></h2>
       ${watched.length ? `<div class="chips">${watched.map((i) => `<span class="chip watchedChip"><span>${esc(i.kind)} · ${esc(i.label)}</span>${i.kind === 'trader' ? socialLogoButtons({ name: i.label, linkedAccounts: i.socialProfiles || [] }, { className: 'socialLogoButtons--chip' }) : ''}</span>`).join('')}</div>` : emptyPlain('watchlists', 'Nothing watched yet. Watch an asset, trader or thesis and Intelligence Radar alerts derive from fresh reads on refresh.')}
       <div class="actions"><a class="btn ghost small" href="#/watchlists">Manage watchlists</a><a class="btn ghost small" href="#/alerts">Intelligence Radar</a></div></section>
   </div>
@@ -2421,7 +2438,7 @@ async function viewIntelligence(params) {
 // card: an A frame, two eyes, one watchful core. One mark everywhere,
 // recoloured by theme tokens only.
 const guardianMark = (cls = 'guardianFace', size = 64) =>
-  `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 56 50H42L32 28 22 50H8Z" fill="var(--ai)"/><circle cx="32" cy="42" r="5" fill="var(--pos)"/><circle cx="25" cy="24" r="3" fill="var(--text)"/><circle cx="39" cy="24" r="3" fill="var(--text)"/></svg>`;
+  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216d" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
 
 function guardianSuggestionGroups(examples) {
   const asset = examples?.asset?.name || examples?.asset?.ticker || null;
@@ -2931,9 +2948,9 @@ function howGuideHtml() {
     <p class="howSummary">TRIAD checks the trader, the crowd and the argument behind a trade, then gives one clear answer. It shows the records behind the answer and refuses when evidence is too weak.</p>
     ${verdictLegend()}
     <div class="howEngines">
-      <article class="howEngineMini isSignal"><p class="tag">SignalProof</p><h3>Who is trading?</h3><p>Trader receipts: scored public calls, win rate, sample size.</p></article>
-      <article class="howEngineMini isCrowd"><p class="tag">CrowdShift</p><h3>Where is the crowd?</h3><p>Positioning: crowded trades, early moves, leaders, disagreement.</p></article>
-      <article class="howEngineMini isThesis"><p class="tag">ThesisRadar</p><h3>Why hold it?</h3><p>Arguments for and against, backers, and the wrong if line.</p></article>
+      <article class="howEngineMini isSignal">${sectionIcon('signalproof', 54)}<p class="tag">SignalProof</p><h3>Who is trading?</h3><p>Trader receipts: scored public calls, win rate, sample size.</p></article>
+      <article class="howEngineMini isCrowd">${sectionIcon('crowdshift', 54)}<p class="tag">CrowdShift</p><h3>Where is the crowd?</h3><p>Positioning: crowded trades, early moves, leaders, disagreement.</p></article>
+      <article class="howEngineMini isThesis">${sectionIcon('thesisradar', 54)}<p class="tag">ThesisRadar</p><h3>Why hold it?</h3><p>Arguments for and against, backers, and the wrong if line.</p></article>
     </div>
     <p class="howCallout">Six checks combine into a score from −100 to +100. At +25 or higher: FOLLOW. At −25 or lower: FADE. Between: NO EDGE, no clear advantage.</p>
     ${section(1, 'The problem: copying blind', `
@@ -3249,11 +3266,8 @@ if (legacy.get('q') && !location.hash) {
   location.hash = `#/overview?q=${encodeURIComponent(legacy.get('q'))}&trader=${encodeURIComponent(legacy.get('trader') || '')}`;
 }
 saveState();
-api('/api/health').then((h) => { setMode(h.mode); saveState(); }).catch(() => {
-  const pill = $('#modePill');
-  pill.innerHTML = `${icon('alert', 'modepillalert', 16)}<span class="modepilllabel">Records unavailable</span>`;
-  pill.className = 'modepill';
-});
+// No boot health call: the first records read sets the mode pill,
+// and a failed first read marks records unavailable in fail().
 try {
   if (localStorage.getItem('triadMotion') === 'off') document.documentElement.classList.add('motion-paused');
 } catch { /* private mode */ }
@@ -3269,6 +3283,6 @@ setTimeout(() => {
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js?v=20261216c', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=20261216d', { updateViaCache: 'none' }).catch(() => {});
   });
 }

@@ -2,9 +2,9 @@
 // Serves the single page app and a small JSON API that proxies Centaur
 // Position Intelligence with the key kept server side.
 import { createServer } from 'node:http';
-import { gzipSync } from 'node:zlib';
+import { gzipSync, brotliCompressSync, constants as zlibConstants } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scoreVerdict, WEIGHTS, THRESHOLDS } from './score.js';
@@ -54,30 +54,56 @@ const defaultSnapshotScheduler = createSnapshotScheduler({
 // is picked up at once; brand assets cache a day; code five minutes
 // Code and styles revalidate too. API JSON stays no-store elsewhere.
 const COMPRESSIBLE = new Set(['.html', '.css', '.js', '.svg', '.webmanifest', '.json', '.txt', '.xml']);
-export function staticCacheControl(file) {
+export function staticCacheControl(file, versioned = false) {
+  if (versioned) return 'public, max-age=31536000, immutable';
   if (file.startsWith('brand/')) return 'public, max-age=86400, stale-while-revalidate=604800';
-  // HTML, code and styles always revalidate against the ETag, so a
-  // deploy is never masked by a stale cached copy of the app.
+  // Unversioned HTML, code and styles always revalidate against the
+  // ETag, so a deploy is never masked by a stale cached app. Versioned
+  // asset URLs are immutable because every deploy bumps the version.
   return 'no-cache';
 }
-function sendStatic(req, res, file, body) {
-  const ext = extname(file);
-  const etag = '"' + createHash('sha256').update(body).digest('hex').slice(0, 32) + '"';
+// Precompressed static cache: body, ETag, gzip and brotli are built
+// once per file version, never per request. Synchronous compression
+// on every hit used to block the event loop and serialize parallel
+// asset loads on the small live instance.
+const staticCache = new Map();
+function staticEntry(file, body, mtimeMs) {
+  const compressible = COMPRESSIBLE.has(extname(file)) && body.length > 512;
+  return {
+    body,
+    mtimeMs,
+    etag: '"' + createHash('sha256').update(body).digest('hex').slice(0, 32) + '"',
+    gzip: compressible ? gzipSync(body, { level: 9 }) : null,
+    brotli: compressible ? brotliCompressSync(body, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } }) : null,
+  };
+}
+async function serveStatic(req, res, file, fullPath) {
+  const info = await stat(fullPath);
+  let entry = staticCache.get(file);
+  if (!entry || entry.mtimeMs !== info.mtimeMs || entry.body.length !== info.size) {
+    entry = staticEntry(file, await readFile(fullPath), info.mtimeMs);
+    staticCache.set(file, entry);
+  }
+  const versioned = /[?&]v=/.test(req.url || '');
   const headers = {
-    'content-type': MIME[ext] || 'application/octet-stream',
-    'cache-control': staticCacheControl(file),
-    etag,
+    'content-type': MIME[extname(file)] || 'application/octet-stream',
+    'cache-control': staticCacheControl(file, versioned),
+    etag: entry.etag,
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
     vary: 'Accept-Encoding',
   };
-  if (req.headers['if-none-match'] === etag) {
+  if (req.headers['if-none-match'] === entry.etag) {
     res.writeHead(304, headers);
     return res.end();
   }
-  let payload = body;
-  if (COMPRESSIBLE.has(ext) && body.length > 512 && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
-    payload = gzipSync(body, { level: 6 });
+  const accept = String(req.headers['accept-encoding'] || '');
+  let payload = entry.body;
+  if (entry.brotli && /\bbr\b/.test(accept)) {
+    payload = entry.brotli;
+    headers['content-encoding'] = 'br';
+  } else if (entry.gzip && /\bgzip\b/.test(accept)) {
+    payload = entry.gzip;
     headers['content-encoding'] = 'gzip';
   }
   headers['content-length'] = payload.length;
@@ -86,7 +112,7 @@ function sendStatic(req, res, file, body) {
 }
 const PUBLIC_DIR = fileURLToPath(new URL('../public/', import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.webmanifest': 'application/manifest+json; charset=utf-8', '.json': 'application/json; charset=utf-8', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
 
 // Per IP rate limits. Behind a proxy every socket shares the proxy
 // address, so one bucket would throttle all visitors together and a
@@ -127,12 +153,25 @@ const cappedParam = (url, name, max = 64) => String(url.searchParams.get(name) |
 
 const aiUsage = { requests: 0, grounded: 0, insufficient: 0, lastAt: null };
 function sendJson(res, status, payload) {
-  res.writeHead(status, {
+  const body = Buffer.from(JSON.stringify(payload));
+  const headers = {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
-  });
-  res.end(JSON.stringify(payload));
+    vary: 'Accept-Encoding',
+  };
+  let out = body;
+  const accept = String(res.req?.headers?.['accept-encoding'] || '');
+  if (body.length > 1024 && /\bbr\b/.test(accept)) {
+    out = brotliCompressSync(body, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } });
+    headers['content-encoding'] = 'br';
+  } else if (body.length > 1024 && /\bgzip\b/.test(accept)) {
+    out = gzipSync(body, { level: 6 });
+    headers['content-encoding'] = 'gzip';
+  }
+  headers['content-length'] = out.length;
+  res.writeHead(status, headers);
+  res.end(out);
 }
 
 const rowFor = (view, assetId) => (view?.results || []).find((r) => r.assetId === assetId) || null;
@@ -852,6 +891,40 @@ async function discoverPayload(query, sort = 'evidence', options = {}) {
   };
 }
 
+// Overview rows are slimmed to the fields the dashboard renders. The
+// full rich row repeats identity under trader/source/linkedAccounts
+// plus windows and evidence detail; on the overview that duplication
+// was most of a 147KB payload. Detail views keep the full row.
+function slimTraderRow(row, { chip = false } = {}) {
+  if (!row) return null;
+  const t = row.trader || row;
+  const slim = {
+    id: t.id ?? row.id ?? null, name: t.name || row.name || null,
+    slug: t.slug || row.slug || null, displayName: t.displayName || row.displayName || null,
+    avatarUrl: t.avatarUrl || row.avatarUrl || null, handle: t.handle || row.handle || null,
+    platform: t.platform || row.platform || null,
+    audienceCount: t.audienceCount ?? row.audienceCount ?? null,
+    profileUrl: t.profileUrl || row.profileUrl || null,
+    linkedAccounts: t.linkedAccounts || row.linkedAccounts || null,
+    label: row.label ?? null, rank: row.rank ?? null,
+  };
+  if (chip) return slim;
+  return {
+    ...slim,
+    trader: slim,
+    skillScore: row.skillScore ?? null, sampleSize: row.sampleSize ?? null,
+    confidence: row.confidence ?? null, evidenceScore: row.evidenceScore ?? null,
+    winRate30d: row.winRate30d ?? null, median30d: row.median30d ?? null,
+    average30d: row.average30d ?? null, sharpe30d: row.sharpe30d ?? null,
+    directionBias: row.directionBias || null,
+    recentCall: row.recentCall || null,
+  };
+}
+const slimThesis = (t) => ({
+  ...t,
+  backers: (t.backers || []).map((b) => slimTraderRow(b, { chip: true })).filter(Boolean),
+});
+
 async function overviewPayload() {
   const [signals, board, discover, theses, evidenceResult] = await Promise.all([
     getSignals(), boardPayload(),
@@ -866,15 +939,17 @@ async function overviewPayload() {
   const disagreementRaw = [...(signals.smartMoney?.results || [])]
     .filter((r) => r.smart?.direction && r.crowd?.direction && r.smart.direction !== r.crowd.direction)
     .sort((a, b) => (b.gap || 0) - (a.gap || 0)).slice(0, 8);
-  const disagreement = await shapedSignalRows(disagreementRaw, signals, (r) => ({
-    smartDirection: r.smart.direction, crowdDirection: r.crowd.direction, gap: r.gap,
-    smartNetPercent: r.smart.netPercent, crowdNetPercent: r.crowd.netPercent,
-  }));
-  const trending = await shapedSignalRows((signals.trending?.results || []).slice(0, 8), signals);
-  const specialists = await shapedSignalRows((signals.specialists?.results || []).slice(0, 8), signals,
-    (r) => ({ specialistCount: (r.specialists || []).length }));
-  const leaders = await shapedSignalRows((signals.leadersBook?.confluence || []).slice(0, 8), signals,
-    (r) => ({ leaderNet: r.netCount ?? r.net ?? null }));
+  const [disagreement, trending, specialists, leaders] = await Promise.all([
+    shapedSignalRows(disagreementRaw, signals, (r) => ({
+      smartDirection: r.smart.direction, crowdDirection: r.crowd.direction, gap: r.gap,
+      smartNetPercent: r.smart.netPercent, crowdNetPercent: r.crowd.netPercent,
+    })),
+    shapedSignalRows((signals.trending?.results || []).slice(0, 8), signals),
+    shapedSignalRows((signals.specialists?.results || []).slice(0, 8), signals,
+      (r) => ({ specialistCount: (r.specialists || []).length })),
+    shapedSignalRows((signals.leadersBook?.confluence || []).slice(0, 8), signals,
+      (r) => ({ leaderNet: r.netCount ?? r.net ?? null })),
+  ]);
   // The six Centaur Position Intelligence views, named exactly as
   // documented. Each carries its own calculation time so the UI can
   // label verified source data with when Centaur calculated it.
@@ -1010,7 +1085,6 @@ async function overviewPayload() {
     label: t.label, skillScore: t.skillScore, sampleSize: t.sampleSize,
     confidence: t.confidence, evidenceScore: t.evidenceScore, rank: t.rank,
     winRate30d: t.winRate30d, median30d: t.median30d,
-    trader: t.trader,
   });
   const examples = {
     asset: exampleAssetRow ? publicAsset(exampleAssetRow.asset) : null,
@@ -1043,15 +1117,39 @@ async function overviewPayload() {
     leaders,
     positionViews,
     disagreement,
-    topTraders,
+    topTraders: topTraders.map((r) => slimTraderRow(r)),
     recentTraderActivity,
     recentTraderActivityError: evidenceResult.error,
-    leadersPortfolios,
+    leadersPortfolios: leadersPortfolios.map((p) => ({ ...p, trader: slimTraderRow(p.trader) })),
     examples,
     scoreNote: 'Row scores are quick scores from positioning signals only. Open an asset for the full verdict with theses, positioning detail and the trader layer.',
-    thesisDevelopments: (theses || []).slice(0, 6),
+    thesisDevelopments: (theses || []).slice(0, 6).map(slimThesis),
     thesesAvailable: theses !== null,
   };
+}
+
+// Overview memo with stale while revalidate: one shaping pass serves
+// every visitor for 30 seconds, and a stale copy answers instantly
+// while one background refresh runs, so cache expiry never costs a
+// visitor the full upstream fan out.
+let overviewMemo = { at: 0, payload: null, promise: null, mode: null };
+async function overviewPayloadCached() {
+  const now = Date.now();
+  const fresh = overviewMemo.payload && overviewMemo.mode === mode() && now - overviewMemo.at < 30000;
+  if (fresh) return overviewMemo.payload;
+  if (!overviewMemo.promise) {
+    overviewMemo.promise = overviewPayload()
+      .then((payload) => {
+        overviewMemo = { at: Date.now(), payload, promise: null, mode: payload.mode };
+        return payload;
+      })
+      .catch((err) => { overviewMemo.promise = null; throw err; });
+  }
+  if (overviewMemo.payload && overviewMemo.mode === mode() && now - overviewMemo.at < 300000) {
+    overviewMemo.promise.catch(() => {});
+    return overviewMemo.payload;
+  }
+  return overviewMemo.promise;
 }
 
 async function assetsPayload(query) {
@@ -1636,7 +1734,7 @@ export function createAppServer(options = {}) {
         }
 
         if (path === '/api/overview') {
-          return sendJson(res, 200, { success: true, data: await overviewPayload() });
+          return sendJson(res, 200, { success: true, data: await overviewPayloadCached() });
         }
         if (path === '/api/crowdshift') {
           const ov = await overviewPayload();
@@ -1794,8 +1892,7 @@ export function createAppServer(options = {}) {
       // Pure product calculations shared verbatim with the browser so
       // UI numbers and unit tests run identical code (src/product.js).
       if (path === '/product.js') {
-        const body = await readFile(fileURLToPath(new URL('./product.js', import.meta.url)));
-        return sendStatic(req, res, 'product.js', body);
+        return await serveStatic(req, res, 'product.js', fileURLToPath(new URL('./product.js', import.meta.url)));
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.setHeader('allow', 'GET, HEAD');
@@ -1811,8 +1908,7 @@ export function createAppServer(options = {}) {
       if (!fullPath.startsWith(resolve(PUBLIC_DIR) + sep)) {
         res.writeHead(400); return res.end('Bad request');
       }
-      const body = await readFile(fullPath);
-      return sendStatic(req, res, file, body);
+      return await serveStatic(req, res, file, fullPath);
     } catch (err) {
       if (err instanceof UpstreamError) {
         return sendJson(res, err.status, { success: false, error: { code: err.code, message: err.message } });

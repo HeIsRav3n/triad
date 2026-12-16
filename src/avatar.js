@@ -35,6 +35,16 @@ export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
 export const AVATAR_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 export const AVATAR_CACHE_MAX = 500;
 
+// X serves the same avatar at several sizes by suffix. Records carry
+// the 400px original (about 26KB) for a 30 to 52px slot; the 73px
+// bigger variant is sharp at those sizes for a fraction of the bytes.
+export function rightSizeAvatarUrl(url) {
+  if (url.hostname.toLowerCase() === 'pbs.twimg.com') {
+    url.pathname = url.pathname.replace(/_400x400(\.[a-z]+)$/i, '_bigger$1');
+  }
+  return url;
+}
+
 export function validateAvatarUrl(raw) {
   if (typeof raw !== 'string' || raw.length < 12 || raw.length > 2048) return null;
   let url;
@@ -152,6 +162,7 @@ export function createAvatarProxy({
       if (!url) {
         throw Object.assign(new Error('Avatar URL host is not allowed.'), { status: 400, code: 'AVATAR_URL' });
       }
+      rightSizeAvatarUrl(url);
       const key = url.href;
       const hit = cache.get(key);
       if (hit && hit.expiresAt > now()) {

@@ -1592,7 +1592,6 @@ body{
     radial-gradient(720px 620px at 72% 108%,var(--orb-teal),transparent 68%),
     radial-gradient(520px 420px at 0% 88%,var(--orb-rose),transparent 70%),
     var(--bg);
-  background-attachment:fixed;
 }
 .shell{position:relative;isolation:isolate}
 .shell::before,.shell::after{
@@ -1723,7 +1722,7 @@ html[data-theme="light"] .guardianClaims li{
   color:#f4f6fb;
 }
 @media(max-width:860px){
-  :root,html[data-theme="light"]{--glass-blur:12px;--glass-blur-sm:7px}
+  :root,html[data-theme="light"]{--glass-blur:8px;--glass-blur-sm:5px}
   .shell::before{width:340px;height:340px;left:-190px}
   .shell::after{width:380px;height:380px;right:-220px}
   .card,.panel,.metric{box-shadow:var(--glass-inner),0 16px 38px rgba(0,0,0,.26)}
@@ -2152,3 +2151,19 @@ button.traderChipMain{appearance:none;border:0;background:transparent;font:inher
 .howModalBody .verdictLegend p{font-size:13.5px;line-height:1.5;margin:4px 0 0}
 .howEngineMini .tag{background:none;box-shadow:none;padding:0}
 @media(max-width:860px){.howModalBody .verdictLegend{grid-template-columns:1fr}}
+
+/* Speed pass: the boot skeleton paints before any script runs. */
+.bootSkeleton .skeleton{margin-top:18px}
+@media(max-width:860px){
+  .shell::before,.shell::after{filter:blur(44px)}
+}
+
+/* 3D glass section icons */
+.sectionIcon{border-radius:22%;box-shadow:0 10px 26px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,255,255,.28);flex:0 0 auto;object-fit:cover}
+.sectionTitle{display:flex;align-items:center;gap:12px}
+.sidenav a .sectionIcon,.mobilenav a .sectionIcon{border-radius:7px;box-shadow:0 5px 14px rgba(0,0,0,.30)}
+.convergeMobile>div{display:flex;flex-direction:column;align-items:center;gap:6px}
+.engineCard>.sectionIcon{margin-bottom:10px}
+.howEngineMini>.sectionIcon{margin-bottom:8px}
+.cliEyebrow{display:flex;align-items:center;gap:10px}
+.guardianCard .guardianMark{width:64px;height:64px}

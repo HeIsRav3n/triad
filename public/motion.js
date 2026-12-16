@@ -97,7 +97,7 @@
     var w = host.clientWidth;
     var h = host.clientHeight;
     if (!w || !h) return false;
-    var dpr = Math.min(global.devicePixelRatio || 1, smallScreen() ? 1 : 1.5);
+    var dpr = Math.min(global.devicePixelRatio || 1, smallScreen() ? 1 : 1.25);
     sys.w = w;
     sys.h = h;
     sys.dpr = dpr;
@@ -131,6 +131,12 @@
   function step(sys, now) {
     sys.frame = 0;
     if (!sys.running) return;
+    // 30fps is plenty for slow glitter and halves canvas work.
+    if (sys.lastDraw && now - sys.lastDraw < 33) {
+      sys.frame = global.requestAnimationFrame(function (n) { step(sys, n); });
+      return;
+    }
+    sys.lastDraw = now;
     var dt = Math.min(0.05, (now - sys.last) / 1000 || 0.016);
     sys.last = now;
     var ctx = sys.ctx;
