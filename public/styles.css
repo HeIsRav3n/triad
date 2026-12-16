@@ -2358,3 +2358,41 @@ html[data-theme="light"] .btn.ai:hover,html[data-theme="light"] .guardianSend:ho
 .traderChipText{flex:1 1 auto;min-width:140px;max-width:100%}
 .traderChipText strong,.traderChipText small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
 .backerChips .chip.traderChip{flex:1 1 260px}
+/* Compact trader chips: avatar, name with a small label tag, one meta
+   line, then social buttons. Nothing overlaps at any width. */
+.chip.traderChip{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:5px 6px 5px 6px;border-radius:14px;max-width:100%}
+.traderChipMain{display:flex;align-items:center;gap:9px;flex:1 1 auto;min-width:0}
+.traderChipText{flex:1 1 auto;min-width:0;max-width:none;display:flex;flex-direction:column;gap:1px}
+.traderChipName{display:flex;align-items:center;gap:6px;min-width:0}
+.traderChipName strong{min-width:0;font-size:14px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.traderChipName .pill{flex:0 0 auto;min-height:0;height:19px;padding:0 7px;font-size:10.5px;font-weight:700;gap:3px;line-height:19px;margin:0}
+.traderChipName .pill .pillicon{width:10px;height:10px}
+.traderChipText small{font-size:12px;line-height:1.3}
+.socialLogoButtons--chip{gap:5px}
+.socialLogoButtons--chip .socialLogoBtn{width:32px;height:32px;min-width:32px;border-radius:9px}
+.socialLogoButtons--chip .socialLogoBtn svg{width:15px;height:15px}
+.backerChips{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.backerChips .chip.traderChip{width:100%;flex:none}
+/* Thesis cards: tighter type scale and spacing. */
+.thesisCard{gap:10px}
+.thesisCard h3{font-size:16.5px;line-height:1.35;margin:2px 0 0}
+.thesisCard>p.muted{font-size:14.5px;line-height:1.55;margin:0}
+.thesisCard>p.small{font-size:13.5px;line-height:1.55;margin:0}
+.thesisCard .backerBlock{margin:4px 0}
+.thesisCard .tag{margin:0}
+/* Oversized profile heading. */
+h2.profileName{font-size:clamp(26px,3vw,38px)}
+/* CLI and MCP rows: Open (when the app can show it) beside Copy. */
+.cliRow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cliRow .cliCommandText{flex:1 1 auto;min-width:0}
+.cliRowActions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+a.cliCopy.cliOpen{text-decoration:none;color:inherit}
+.mcpSection .cliPrompt{color:var(--accent)}
+@media (max-width:560px){
+  .cliRow{flex-direction:column;align-items:stretch}
+  .cliRowActions{justify-content:flex-end}
+}
+.cliTok{white-space:nowrap}
+.cliTok--long{white-space:normal;overflow-wrap:anywhere}
+.thesisCard .actions{gap:8px;margin-top:2px}
+.thesisCard .actions .btn,.thesisCard .actions .chip{min-height:38px;padding:0 14px;font-size:13.5px}

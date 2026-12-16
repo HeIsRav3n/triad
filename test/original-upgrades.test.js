@@ -134,6 +134,6 @@ test('browser wires panels sliders saved diff and cache version', () => {
   for (const text of ['Copy Cost Clock', 'Disagreement Map', 'Thesis Stress Test', 'What Changed Since You Saved', 'data-stress', 'Reset to real values', 'Simulation only']) {
     assert.ok(app.includes(text), text);
   }
-  assert.ok(html.includes('20261216o'));
+  assert.ok(html.includes('20261216p'));
   assert.ok(sw.includes('triad-shell-v11'));
 });
