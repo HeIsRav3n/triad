@@ -2401,3 +2401,4 @@ a.cliCopy.cliOpen{text-decoration:none;color:inherit}
 .cliRowActions{display:flex;gap:6px;flex:none}
 .cliIconBtn{width:34px;height:34px;min-height:34px;min-width:34px;padding:0;display:inline-grid;place-items:center;border-radius:10px}
 .cliIconBtn svg{width:16px;height:16px}
+@media (max-width:640px){.cliRow{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}.cliRowActions{margin:0!important;align-self:center}}
