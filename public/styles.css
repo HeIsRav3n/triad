@@ -2320,3 +2320,33 @@ html[data-theme="light"] .btn.ai:hover,html[data-theme="light"] .guardianSend:ho
 .cliSection + .mcpSection{margin-top:18px}
 .mcpToolRow{grid-template-columns:1fr}
 .mcpToolRow code{font-weight:600}
+
+/* Trader card typography and sizing pass. Names, handles and numbers
+   never break mid word; long values ellipsize with the full text in the
+   accessible name. Stats sit in an even 2 by 2 grid in narrow cards and
+   a single row only when the card is wide enough to hold it. */
+.traderCard{container-type:inline-size}
+.traderCardHead{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px}
+.traderBadges{flex-wrap:nowrap;gap:6px}
+.traderBadges .traderRank,.traderBadges .pill{min-height:30px;padding:0 11px;font-size:13px;white-space:nowrap}
+.traderIdentity{align-items:center}
+.traderName{display:block;font-size:18px;line-height:1.2;letter-spacing:-.01em;overflow-wrap:normal;word-break:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.traderNameRow{flex-wrap:nowrap;min-width:0}
+.traderDisplayName{font-size:13.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.traderMeta{overflow-wrap:normal;font-size:13.5px;line-height:1.45}
+.traderMetaLine{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.traderMetrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.traderMetric{min-height:0;padding:12px 14px;display:flex;flex-direction:column;justify-content:space-between}
+.traderMetric span{font-size:11px;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.traderMetric strong{margin-top:6px;font-size:22px;line-height:1.1;font-weight:800;white-space:nowrap;overflow-wrap:normal;letter-spacing:-.01em}
+@container (min-width: 520px){
+  .traderMetrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+.traderSubmetrics{font-size:13.5px}
+.traderBias{font-size:14px;align-items:baseline}
+.profileMetrics .traderMetric strong{white-space:nowrap}
+/* Badges ride above the identity so names get the full card width. */
+.traderCardHead{grid-template-columns:minmax(0,1fr)}
+.traderCardHead .traderBadges{order:-1;justify-content:flex-start}
+.traderMetric span{white-space:normal;overflow:visible;text-overflow:clip;letter-spacing:.05em;line-height:1.25;min-height:2.5em}
+@container (min-width: 520px){ .traderMetric span{min-height:0} }

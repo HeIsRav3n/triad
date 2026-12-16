@@ -3,7 +3,7 @@
 // cache first and refreshed in the background. HTML and unversioned
 // code are network first. API responses are never cached here.
 const CACHE = 'triad-shell-v11';
-const VERSION = '20261216n';
+const VERSION = '20261216o';
 const SHELL = [
   '/',
   '/index.html',

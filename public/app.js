@@ -1,6 +1,6 @@
-import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216n';
-import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216n';
-import { verdictUpgrades, simulateStress, whatChanged } from './upgrades.js?v=20261216n';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216o';
+import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216o';
+import { verdictUpgrades, simulateStress, whatChanged } from './upgrades.js?v=20261216o';
 
 const $ = (s) => document.querySelector(s);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -156,7 +156,7 @@ const btnIcon = (name) => icon(name, 'btnicon', 16);
 // versioned SVGs, decorative because the section title carries meaning.
 const SECTION_ICONS = new Set(['signalproof', 'crowdshift', 'thesisradar', 'guardian', 'intelligence', 'evidence', 'discover', 'watchlist', 'reports', 'cli']);
 const sectionIcon = (name, size = 44) => SECTION_ICONS.has(name)
-  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216n" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
+  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216o" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
   : icon(name, 'sectionIconFallback', size);
 const ROUTE_SECTION_ICON = { discover: 'discover', opportunities: 'discover', signalproof: 'signalproof', crowdshift: 'crowdshift', thesisradar: 'thesisradar', intelligence: 'intelligence', ai: 'guardian', evidence: 'evidence', reports: 'reports', watchlists: 'watchlist', saved: 'reports' };
 const navIcon = (route) => ROUTE_SECTION_ICON[route] ? sectionIcon(ROUTE_SECTION_ICON[route], 24) : icon(route);
@@ -1350,17 +1350,23 @@ function traderIdentity(input, { size = 52, link = true, compactAudience = false
   const href = link ? traderHref(input) : null;
   const handle = handleOf(input);
   const socialUrl = socialProfileUrl(input);
-  const metaParts = [
-    handle ? (socialUrl ? `<a class="socialHandle" href="${esc(socialUrl)}" ${externalAttrs} aria-label="Open ${esc(name)} on ${esc(platformLabel(t.platform) || 'social')}">@${esc(handle)}</a>` : `@${esc(handle)}`) : null,
+  // Handle on its own line, platform and audience on the next, so long
+  // handles never push the audience into a ragged third line.
+  const handleHtml = handle ? (socialUrl ? `<a class="socialHandle" href="${esc(socialUrl)}" ${externalAttrs} aria-label="Open ${esc(name)} on ${esc(platformLabel(t.platform) || 'social')}">@${esc(handle)}</a>` : `@${esc(handle)}`) : null;
+  const reach = [
     platformLabel(t.platform) ? esc(platformLabel(t.platform)) : null,
     audienceOf(input) === null ? null : `${compactAudience ? compactNum(audienceOf(input)) : numFmt(audienceOf(input))} audience`,
+  ].filter(Boolean).join(' · ');
+  const metaParts = [
+    handleHtml ? `<span class="traderMetaLine">${handleHtml}</span>` : null,
+    reach ? `<span class="traderMetaLine">${reach}</span>` : null,
   ].filter(Boolean);
   return `<div class="traderIdentity">
     ${traderAvatar(input, size)}
     <div class="traderIdentityText">
       <div class="traderNameRow">${href ? `<a class="traderName" href="${esc(href)}">${esc(name)}</a>` : `<strong class="traderName">${esc(name)}</strong>`}</div>
       ${displayName ? `<div class="traderDisplayName">${esc(displayName)}</div>` : ''}
-      ${metaParts.length ? `<div class="traderMeta">${metaParts.join(' · ')}</div>` : ''}
+      ${metaParts.length ? `<div class="traderMeta">${metaParts.join('')}</div>` : ''}
     </div>
   </div>`;
 }
@@ -1404,7 +1410,7 @@ function traderCard(input, opts = {}) {
   const metric = (label, value, cls = '') => `<div class="traderMetric"><span>${label}</span><strong class="${cls}">${esc(value)}</strong></div>`;
   return `<article class="card traderCard${opts.variant === 'row' ? ' traderCard--row' : ''}${opts.side ? ` traderCard--${esc(opts.side)}` : ''}">
     <div class="traderCardHead">
-      ${traderIdentity(input, { size: opts.avatarSize || 52 })}
+      ${traderIdentity(input, { size: opts.avatarSize || 52, compactAudience: true })}
       <div class="traderBadges">
         ${rank ? `<span class="traderRank" aria-label="Ranked number ${rank}">#${rank}</span>` : ''}
         ${opts.side ? `<span class="pill ${opts.side === 'long' ? 'follow' : 'fade'}">${esc(opts.side === 'long' ? 'Long' : 'Short')}</span>` : ''}
@@ -1414,9 +1420,9 @@ function traderCard(input, opts = {}) {
     ${opts.note ? `<p class="small traderNote">${esc(opts.note)}</p>` : ''}
     ${hasMetrics ? `<div class="traderMetrics">
       ${metric('Skill', scoreText(m.skillScore))}
-      ${metric('Sample', m.sampleSize === null ? 'no data' : `${numFmt(m.sampleSize)} calls`)}
-      ${metric('30 day win', pct(m.winRate30d))}
-      ${metric('30 day median', signedPct(m.median30d), m.median30d === null ? '' : m.median30d >= 0 ? 'pos' : 'neg')}
+      ${metric('Calls', m.sampleSize === null ? 'no data' : numFmt(m.sampleSize))}
+      ${metric('30d win', pct(m.winRate30d))}
+      ${metric('30d median', signedPct(m.median30d), m.median30d === null ? '' : m.median30d >= 0 ? 'pos' : 'neg')}
     </div>` : ''}
     ${sub.length ? `<p class="small muted traderSubmetrics">${esc(sub.join(' · '))}</p>` : ''}
     ${bias ? `<p class="small traderBias"><span>Direction bias</span><strong>${esc(bias)}</strong></p>` : ''}
@@ -3204,7 +3210,7 @@ async function viewIntelligence(params) {
 // card: an A frame, two eyes, one watchful core. One mark everywhere,
 // recoloured by theme tokens only.
 const guardianMark = (cls = 'guardianFace', size = 64) =>
-  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216n" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
+  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216o" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
 
 function guardianSuggestionGroups(examples) {
   const asset = examples?.asset?.name || examples?.asset?.ticker || null;
@@ -4326,6 +4332,6 @@ introGate.then(() => setTimeout(() => {
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js?v=20261216n', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=20261216o', { updateViaCache: 'none' }).catch(() => {});
   });
 }
