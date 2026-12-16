@@ -692,6 +692,43 @@ function assetRow(r, note = '') {
 // audience, with receipts and watch actions. Internal ids are never
 // shown as labels.
 const safeHttps = (url) => (typeof url === 'string' && /^https:\/\//i.test(url.trim()) ? url.trim() : null);
+
+// Social redirects: use the recorded profile when present, otherwise
+// build the canonical profile from platform plus handle. Handles are
+// direct links everywhere, never plain text that looks tappable.
+function normalizeExternalUrl(url) {
+  const raw = safeHttps(url);
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    if (u.hostname === 'twitter.com' || u.hostname === 'www.twitter.com' || u.hostname === 'mobile.twitter.com') u.hostname = 'x.com';
+    if (u.hostname === 'telegram.me' || u.hostname === 'www.telegram.me') u.hostname = 't.me';
+    return u.toString();
+  } catch { return null; }
+}
+function socialProfileUrl(input) {
+  const t = unwrapTrader(input || {});
+  const recorded = normalizeExternalUrl(t.profileUrl || input?.profileUrl || input?.identity?.profileUrl || t.source?.profileUrl);
+  if (recorded) return recorded;
+  const handle = handleOf(input || {});
+  if (!handle || !/^[A-Za-z0-9_.-]+$/.test(handle)) return null;
+  const platform = String(t.platform || input?.platform || input?.identity?.platform || '').toLowerCase();
+  if (platform === 'x' || platform === 'twitter') return `https://x.com/${handle}`;
+  if (platform === 'telegram') return `https://t.me/${handle}`;
+  if (platform === 'youtube') return `https://www.youtube.com/@${handle}`;
+  if (platform === 'instagram') return `https://www.instagram.com/${handle}`;
+  if (platform === 'tiktok') return `https://www.tiktok.com/@${handle}`;
+  if (platform === 'reddit') return `https://www.reddit.com/user/${handle}`;
+  if (platform === 'linkedin') return `https://www.linkedin.com/in/${handle}`;
+  if (platform === 'substack') return `https://${handle}.substack.com`;
+  return null;
+}
+function socialLabel(input) {
+  const t = unwrapTrader(input || {});
+  const platform = platformLabel(t.platform || input?.platform || input?.identity?.platform);
+  return platform ? `Open ${platform}` : 'Open profile';
+}
+const externalAttrs = 'target="_blank" rel="noopener noreferrer"';
 const firstVal = (...vals) => vals.find((v) => v !== null && v !== undefined && v !== '');
 const numOrNull = (v) => (v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
 const compactNum = (v) => {
@@ -853,25 +890,31 @@ function traderIdentity(input, { size = 52, link = true, compactAudience = false
   const displayName = t.displayName && String(t.displayName).trim().toLowerCase() !== String(name).trim().toLowerCase()
     ? t.displayName : null;
   const href = link ? traderHref(input) : null;
-  const meta = traderMetaText(input, { compactAudience });
+  const handle = handleOf(input);
+  const socialUrl = socialProfileUrl(input);
+  const metaParts = [
+    handle ? (socialUrl ? `<a class="socialHandle" href="${esc(socialUrl)}" ${externalAttrs} aria-label="Open ${esc(name)} on ${esc(platformLabel(t.platform) || 'social')}">@${esc(handle)}</a>` : `@${esc(handle)}`) : null,
+    platformLabel(t.platform) ? esc(platformLabel(t.platform)) : null,
+    audienceOf(input) === null ? null : `${compactAudience ? compactNum(audienceOf(input)) : numFmt(audienceOf(input))} audience`,
+  ].filter(Boolean);
   return `<div class="traderIdentity">
     ${traderAvatar(input, size)}
     <div class="traderIdentityText">
       <div class="traderNameRow">${href ? `<a class="traderName" href="${esc(href)}">${esc(name)}</a>` : `<strong class="traderName">${esc(name)}</strong>`}</div>
       ${displayName ? `<div class="traderDisplayName">${esc(displayName)}</div>` : ''}
-      ${meta ? `<div class="traderMeta">${esc(meta)}</div>` : ''}
+      ${metaParts.length ? `<div class="traderMeta">${metaParts.join(' · ')}</div>` : ''}
     </div>
   </div>`;
 }
 function traderActions(input, { receiptsLabel = 'Receipts' } = {}) {
   const t = unwrapTrader(input);
   const href = traderHref(input);
-  const profileUrl = safeHttps(t.profileUrl || input?.profileUrl);
+  const profileUrl = socialProfileUrl(input);
   const ref = traderRefOf(input);
   return `<div class="actions traderActions">
     ${href ? `<a class="btn ghost small" href="${esc(href)}"><span>${esc(receiptsLabel)}</span>${btnIcon('arrowRight')}</a>` : ''}
     ${ref ? watchBtn('trader', ref, traderNameOf(input)) : ''}
-    ${profileUrl ? `<a class="btn ghost small" href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer"><span>Source profile</span>${btnIcon('arrowUpRight')}</a>` : ''}
+    ${profileUrl ? `<a class="btn ghost small" href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer"><span>${esc(socialLabel(input))}</span>${btnIcon('arrowUpRight')}</a>` : ''}
   </div>`;
 }
 function traderChipContent(input, { showLabel = true } = {}) {
@@ -950,7 +993,7 @@ function activityCard(item, opts = {}) {
     avatarUrl: base.avatarUrl || item.avatarUrl || item.identity?.avatarUrl,
     profileUrl: base.profileUrl || item.profileUrl || item.identity?.profileUrl,
   };
-  const url = safeHttps(item.url || item.sourceUrl || item.postUrl);
+  const url = normalizeExternalUrl(item.url || item.sourceUrl || item.postUrl);
   const events = Array.isArray(item.events) ? item.events : (item.type || item.eventType ? [item] : []);
   const views = Array.isArray(item.views) ? item.views : [];
   const text = item.text || item.title || item.statement || item.message;
@@ -1016,7 +1059,7 @@ function positioningBar(p) {
 const LAYER_LABELS = { verified: 'Verified', calculated: 'Calculated', interpretation: 'AI view', method: 'How it works' };
 const LAYER_ICONS = { verified: 'signalproof', calculated: 'crowdshift', interpretation: 'ai', method: 'info' };
 const layerBadge = (kind) => `<span class="layerbadge ${kind}">${icon(LAYER_ICONS[kind] || 'info', 'layerbadgeicon', 12)}<span>${LAYER_LABELS[kind] || kind}</span></span>`;
-const layerLegend = () => `<p class="layerlegend">${layerBadge('verified')} records ${layerBadge('calculated')} scores ${layerBadge('interpretation')} reading, not fact. <a href="#/settings">How it works</a></p>`;
+const layerLegend = () => `<p class="layerlegend">${layerBadge('verified')} records ${layerBadge('calculated')} scores ${layerBadge('interpretation')} reading, not fact. <button type="button" class="textLink" data-open-how>How it works</button></p>`;
 const sourceLine = (generatedAt) => `<p class="small muted sourceline">${icon('dot', 'sourcedot', 8)}<span>${mode === 'live' ? 'Live data' : mode === 'sample' ? 'Sample data' : 'Data status loading'}${generatedAt ? ` · updated ${esc(relTime(generatedAt))}` : ''}</span></p>`;
 const COMP_LABELS = { smartMoney: 'Smart money', crowding: 'Crowding cost', specialists: 'Specialists', leaders: 'Leaders confluence', momentum: 'Momentum and timing', theses: 'Thesis balance' };
 
@@ -1032,7 +1075,7 @@ function identityBlock(layer) {
   const trader = unwrapTrader(layer);
   const idn = identityAttribution({ ...trader, ...(layer.identity || {}) });
   const row = (label, value) => `<div class="idrow"><span>${label}</span><strong>${esc(value ?? 'not in record')}</strong></div>`;
-  const profileUrl = safeHttps(idn.profileUrl || trader.profileUrl);
+  const profileUrl = socialProfileUrl({ ...trader, ...idn });
   return `<article class="card productcard">
     <h3>${layerBadge('verified')} Who this is</h3>
     ${traderIdentity({ ...trader, displayName: trader.displayName || idn.displayName, handle: trader.handle || idn.handle, platform: trader.platform || idn.sourcePlatform, audienceCount: trader.audienceCount ?? idn.audienceCount }, { size: 56, link: false })}
@@ -1044,7 +1087,7 @@ function identityBlock(layer) {
     ${row('Audience', (idn.audienceCount ?? trader.audienceCount) === null || (idn.audienceCount ?? trader.audienceCount) === undefined ? null : numFmt(idn.audienceCount ?? trader.audienceCount))}
     <p class="small"><strong>Ownership:</strong> ${esc(idn.verifiedOwnershipLabel)}</p>
     <p class="small"><strong>Linked accounts:</strong> ${esc(idn.linkedAccountsLabel)}${idn.linkedAccounts?.length ? ` ${idn.linkedAccounts.map((a) => esc([platformLabel(a.platform), a.handle ? `@${String(a.handle).replace(/^@/, '')}` : a.name].filter(Boolean).join(' '))).join(', ')}` : ''}</p>
-    ${profileUrl ? `<p class="small"><a href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer">Source profile as recorded</a></p>` : '<p class="small muted">No source profile link available.</p>'}
+    ${profileUrl ? `<p class="small"><a href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer">Open recorded profile</a></p>` : '<p class="small muted">No source profile link available.</p>'}
   </article>`;
 }
 
@@ -1667,7 +1710,7 @@ function recentPositionsSection(layer) {
     const opened = p.openedAt || p.openAt || p.openTime || p.createdAt;
     const closed = p.closedAt || p.closeAt || p.endAt;
     const ret = firstVal(p.openReturnPercent, p.returnPercent, p.returnPercentage, p.return30d, p.timeBasedPerformances?.['30D']?.returnPercentage);
-    const sourceUrl = safeHttps(p.sourceUrl || p.url || p.postUrl);
+    const sourceUrl = normalizeExternalUrl(p.sourceUrl || p.url || p.postUrl);
     return `<tr>
       <td>${ticker !== 'Asset' ? `<a href="${p.asset ? assetHref(p.asset) : `#/asset/${esc(ticker)}`}"><strong>${esc(ticker)}</strong></a>` : '<strong>Asset</strong>'}${p.asset?.name && p.asset.name !== ticker ? `<div class="small muted">${esc(p.asset.name)}</div>` : ''}</td>
       <td>${direction ? `<span class="pill ${direction === 'long' ? 'follow' : direction === 'short' ? 'fade' : 'noedge'}">${esc(direction)}</span>` : 'no data'}</td>
@@ -1749,7 +1792,7 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
   const name = traderNameOf(layer);
   const displayName = t.displayName && String(t.displayName).trim().toLowerCase() !== String(name).trim().toLowerCase() ? t.displayName : null;
   const meta = traderMetaText(layer);
-  const profileUrl = safeHttps(t.profileUrl || layer.profileUrl);
+  const profileUrl = socialProfileUrl(layer);
   const callRows = (calls) => (calls || []).length ? `<div class="tablewrap"><table><thead><tr><th>Asset</th><th>Side</th><th>1 day</th><th>7 day</th><th>30 day</th><th>Opened</th></tr></thead><tbody>
     ${calls.map((c) => {
       const ticker = c.asset?.ticker || c.assetTicker || c.ticker || 'Asset';
@@ -1765,7 +1808,7 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
         <${heading} class="profileName">${esc(name)}</${heading}>
         ${displayName ? `<p class="traderDisplayName profileDisplayName">${esc(displayName)}</p>` : ''}
         ${meta ? `<p class="traderMeta profileMeta">${esc(meta)}</p>` : ''}
-        <div class="profileBadges">${m.rank ? `<span class="traderRank">#${m.rank} ranked</span>` : ''}${m.label ? labelPill(m.label) : ''}${profileUrl ? `<a class="profileSourceLink" href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer">Source profile ${icon('arrowUpRight', 'btnicon', 13)}</a>` : ''}</div>
+        <div class="profileBadges">${m.rank ? `<span class="traderRank">#${m.rank} ranked</span>` : ''}${m.label ? labelPill(m.label) : ''}${profileUrl ? `<a class="profileSourceLink" href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer">Open profile ${icon('arrowUpRight', 'btnicon', 13)}</a>` : ''}</div>
       </div>
     </div>
     <div class="traderMetrics profileMetrics">
@@ -1789,11 +1832,11 @@ function traderProfile(layer, compareRef = '', compact = false, heading = 'h2') 
       <div><h3>Best tracked calls</h3>${callRows(layer.bestCalls)}</div>
       <div><h3>Worst tracked calls</h3>${callRows(layer.worstCalls)}</div>
     </div>
-    <p class="small muted">${esc(layer.note || 'Public calls tracked by Centaur. Not a full brokerage record.')} Source links are shown only where the record carries one.${profileUrl ? ` <a href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer">Source profile</a>` : ''}</p>
+    <p class="small muted">${esc(layer.note || 'Public calls tracked by Centaur. Not a full brokerage record.')} Source links are shown only where the record carries one.${profileUrl ? ` <a href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer">Open profile</a>` : ''}</p>
     <div class="actions">${watchBtn('trader', traderRefOf(layer), name)}
       ${compareRef ? `<a class="btn ghost small" href="#/compare?traders=${esc(encodeURIComponent(traderRefOf(layer) || ''))},${esc(encodeURIComponent(compareRef))}">Compare</a>` : '<a class="btn ghost small" href="#/compare">Compare</a>'}
       <a class="btn ghost small" href="#/reports?type=trader&trader=${esc(encodeURIComponent(traderRefOf(layer) || ''))}">Trader report</a>
-      ${profileUrl ? `<a class="btn ghost small" href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer"><span>Source profile</span>${btnIcon('arrowUpRight')}</a>` : ''}</div>
+      ${profileUrl ? `<a class="btn ghost small" href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer"><span>${esc(socialLabel(layer))}</span>${btnIcon('arrowUpRight')}</a>` : ''}</div>
   </section>
   ${compact ? dnaBlock(layer, true) : `<div class="grid grid2 section">${identityBlock(layer)}
     <article class="card productcard"><h3>${layerBadge('verified')} Record scope</h3>
@@ -1993,7 +2036,7 @@ async function viewThesis(id) {
     <p>${esc(data.contextNote.text)}</p>
     <p class="small muted">Checked ${esc(humanTime(data.contextNote.checkedAt) || 'date unavailable')}. Interpretation sits beside the thesis, never inside it. Citations below are the verified sources it rests on.</p>
     ${(data.contextNote.citations || []).map((c) => {
-      const url = safeHttps(c.url);
+      const url = normalizeExternalUrl(c.url);
       return `<p class="small">${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.title)}</a>` : esc(c.title)}${c.publishedOn ? ` · ${esc(c.publishedOn)}` : ''}</p>`;
     }).join('')}</article></section>` : ''}
   <section class="section"><h2>${layerBadge('verified')} Support links</h2>
@@ -2002,7 +2045,7 @@ async function viewThesis(id) {
       ${l.trader ? traderIdentity(l.trader, { size: 40 }) : ''}
       <strong>${esc(humanEventType(l.kind || 'Support'))}</strong> ${esc(l.direction || '')}${l.eventType ? ` · ${esc(humanEventType(l.eventType))}` : ''}
       <div class="meta">${l.supportAt ? esc(relTime(l.supportAt)) : ''}</div></span>
-      ${safeHttps(l.url || l.sourceUrl) ? `<a class="btn ghost small" href="${esc(safeHttps(l.url || l.sourceUrl))}" target="_blank" rel="noopener noreferrer"><span>Source</span>${btnIcon('arrowUpRight')}</a>` : ''}</div>`).join('') || emptyPlain('intelligence', 'No support links returned.')}</div></section>`;
+      ${normalizeExternalUrl(l.url || l.sourceUrl) ? `<a class="btn ghost small" href="${esc(normalizeExternalUrl(l.url || l.sourceUrl))}" target="_blank" rel="noopener noreferrer"><span>Source</span>${btnIcon('arrowUpRight')}</a>` : ''}</div>`).join('') || emptyPlain('intelligence', 'No support links returned.')}</div></section>`;
 }
 
 async function viewEvidence(params) {
@@ -2031,15 +2074,15 @@ async function viewEvidence(params) {
   <section class="section"><h2>${layerBadge('verified')} Trade events</h2>${errNote('events')}
     <div class="rows">${events.map((e) => {
       const trader = { ...unwrapTrader(e.trader || {}), platform: unwrapTrader(e.trader || {}).platform || e.platform, handle: unwrapTrader(e.trader || {}).handle || e.handle };
-      const profileUrl = safeHttps(trader.profileUrl);
+      const profileUrl = socialProfileUrl(trader);
       return `<article class="card evidenceEventCard">
         <div class="activityHead">${traderIdentity(trader, { size: 46 })}
           <span class="activityTime">${esc([platformLabel(e.platform || trader.platform), relTime(e.timeOfEvent || e.writtenAt)].filter(Boolean).join(' · '))}</span></div>
         <p class="evidenceEventLine"><strong>${esc(eventChipText(e))}</strong>${e.assumed ? ' <span class="pill noedge">Assumed</span>' : ''}${e.retrospective ? ' <span class="pill noedge">Retrospective</span>' : ''}</p>
         <div class="actions traderActions">
           ${traderHref(trader) ? `<a class="btn ghost small" href="${esc(traderHref(trader))}"><span>Receipts</span>${btnIcon('arrowRight')}</a>` : ''}
-          ${profileUrl ? `<a class="btn ghost small" href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer"><span>Source profile</span>${btnIcon('arrowUpRight')}</a>` : ''}
-          ${safeHttps(e.url || e.sourceUrl) ? `<a class="btn ghost small" href="${esc(safeHttps(e.url || e.sourceUrl))}" target="_blank" rel="noopener noreferrer"><span>Source post</span>${btnIcon('arrowUpRight')}</a>` : ''}
+          ${profileUrl ? `<a class="btn ghost small" href="${esc(profileUrl)}" target="_blank" rel="noopener noreferrer"><span>${esc(socialLabel(trader))}</span>${btnIcon('arrowUpRight')}</a>` : ''}
+          ${normalizeExternalUrl(e.url || e.sourceUrl) ? `<a class="btn ghost small" href="${esc(normalizeExternalUrl(e.url || e.sourceUrl))}" target="_blank" rel="noopener noreferrer"><span>Source post</span>${btnIcon('arrowUpRight')}</a>` : ''}
         </div>
       </article>`;
     }).join('') || emptyBlock('overview', 'No events right now.')}</div></section>
@@ -2801,8 +2844,7 @@ async function viewReports(params) {
   });
 }
 
-async function viewSettings() {
-  loading('Opening How TRIAD works');
+async function howGuideHtml() {
   const health = await api('/api/health').catch(() => null);
   const ov = await getOverview().catch(() => null);
   const snap = health?.snapshots || null;
@@ -2814,7 +2856,7 @@ async function viewSettings() {
     ? `${snap.byMode?.[mode] ?? 0} ${mode} captures saved${(mode === 'live' ? snap.latestLiveAt : snap.latestSampleAt) ? `, latest ${esc(fmtTime(mode === 'live' ? snap.latestLiveAt : snap.latestSampleAt))}` : ''}.`
     : 'History is still building.';
   const jump = (id, label) => `<button class="chip howJump" type="button" data-how-target="${id}">${label}</button>`;
-  view().innerHTML = `
+  return `
   <div class="howPage">
   <header class="howHero">
     <p class="kicker">How TRIAD works</p>
@@ -2912,7 +2954,7 @@ async function viewSettings() {
       <article class="card howCard"><h3>Ask the Guardian</h3><p>Ask in plain words: check an asset, check it through a trader, compare two traders or explain a thesis. The Guardian shows what it checked, cites records and names missing evidence.</p><div class="actions"><a class="btn ai small" href="#/ai">${btnIcon('ai')}<span>Open Guardian</span></a></div></article>
       <article class="card howCard"><h3>Use the terminal</h3><p>Copy a command below and paste it in your terminal. The terminal reads the same live records and prints the verdict, the meaning, coverage and evidence in plain words.</p></article>
     </div>
-    ${cliSection('settings', ov?.examples)}
+    ${cliSection('how', ov?.examples)}
   </section>
 
   <section class="howSection" id="howLimits">
@@ -2953,22 +2995,123 @@ async function viewSettings() {
     </div>
   </section>
 
-  <section class="howSection" id="howSettings">
-    <div class="howSectionHead"><span class="howNumber">12</span><div><h2>Your settings on this device</h2><p>Small controls, saved only in this browser.</p></div></div>
-    <article class="card howCard">
+  </div>`;
+}
+
+
+let howOpener = null;
+async function openHow(opener = null) {
+  const modal = $('#howModal');
+  if (!modal || !modal.hidden) return;
+  howOpener = opener || document.activeElement;
+  modal.hidden = false;
+  document.body.classList.add('howOpen');
+  $('#howDontShow').checked = (() => { try { return localStorage.getItem('triadHowHidden') === '1'; } catch { return false; } })();
+  $('#howModalBody').innerHTML = '<p class="muted howLoading">Opening the guide.</p>';
+  $('#howClose').focus();
+  try {
+    $('#howModalBody').innerHTML = await howGuideHtml();
+  } catch {
+    $('#howModalBody').innerHTML = '<p class="muted">The guide could not load its live examples. The plain meaning still holds: FOLLOW leans with the crowd, FADE leans against copying, NO EDGE means no clear advantage.</p>';
+  }
+  document.querySelectorAll('#howModal .howJump').forEach((button) => {
+    button.addEventListener('click', () => {
+      const target = document.getElementById(button.dataset.howTarget);
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+}
+function closeHow() {
+  const modal = $('#howModal');
+  if (!modal || modal.hidden) return;
+  try {
+    if ($('#howDontShow').checked) localStorage.setItem('triadHowHidden', '1');
+    else localStorage.removeItem('triadHowHidden');
+  } catch { /* private mode */ }
+  modal.hidden = true;
+  document.body.classList.remove('howOpen');
+  if (howOpener && document.contains(howOpener)) howOpener.focus();
+  howOpener = null;
+}
+document.addEventListener('click', (e) => {
+  const opener = e.target.closest('[data-open-how]');
+  if (opener) {
+    e.preventDefault();
+    $('#avatarMenu').hidden = true;
+    $('#avatarBtn')?.setAttribute('aria-expanded', 'false');
+    setNav(false);
+    openHow(opener);
+    return;
+  }
+  if (e.target.closest('#howClose,#howCloseBottom')) closeHow();
+  else if (e.target.id === 'howModal') closeHow();
+});
+document.addEventListener('keydown', (e) => {
+  const modal = $('#howModal');
+  if (!modal || modal.hidden) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeHow(); return; }
+  if (e.key !== 'Tab') return;
+  const focusables = [...modal.querySelectorAll('button,a,input,[tabindex="0"]')].filter((el) => !el.hidden && el.offsetParent !== null);
+  if (!focusables.length) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  else if (!modal.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+});
+
+async function viewSettings() {
+  loading('Opening Settings');
+  const health = await api('/api/health').catch(() => null);
+  const ov = await getOverview().catch(() => null);
+  const snap = health?.snapshots || null;
+  const motionOff = (() => { try { return localStorage.getItem('triadMotion') === 'off'; } catch { return false; } })();
+  const watchCount = state.watchlists.reduce((n, w) => n + (w.items?.length || 0), 0);
+  const unread = state.alerts.filter((a) => !a.read).length;
+  view().innerHTML = `
+  <header class="pagehead"><p class="kicker">Settings</p><h1>Your TRIAD, your way.</h1>
+  <p class="lede">Device preferences, data status and account status. The guide lives in its own popup, not here.</p>
+  <div class="actions"><button class="btn small" type="button" data-open-how>${btnIcon('info')}<span>How TRIAD works</span></button></div></header>
+  <section class="section"><div class="grid grid2">
+    <article class="card howCard"><h2>Appearance</h2>
+      <p>Dark is Bold Intelligence. Light is Minimal Light. Same layout, calmer colours.</p>
+      <div class="actions">
+        <button class="btn small ${currentTheme() === 'dark' ? '' : 'ghost'}" type="button" data-theme-choice="dark"><span>Dark</span></button>
+        <button class="btn small ${currentTheme() === 'light' ? '' : 'ghost'}" type="button" data-theme-choice="light"><span>Light</span></button>
+      </div>
+      <label class="settingsToggle"><input type="checkbox" id="motionToggle" ${motionOff ? '' : 'checked'}> <span>Moving light and glitter</span></label>
+      <p class="small muted">Turn motion off for a calm screen. Reduced motion on your device is always respected.</p>
+    </article>
+    <article class="card howCard"><h2>Alerts and watchlists</h2>
+      <p>${watchCount} watched items on this device. ${unread} unread radar alerts.</p>
       <div class="field"><label for="pollSeconds">Alert refresh guidance, seconds</label>
       <input id="pollSeconds" type="number" min="30" step="30" value="${state.settings.pollSeconds}"></div>
-      <button class="btn small" id="saveSettings">${btnIcon('check')}<span>Save settings</span></button>
+      <div class="actions"><button class="btn small" id="saveSettings" type="button">${btnIcon('check')}<span>Save settings</span></button>
+      <a class="btn ghost small" href="#/watchlists"><span>Watchlists</span></a>
+      <a class="btn ghost small" href="#/alerts"><span>Intelligence Radar</span></a></div>
       <p class="small muted" id="settingsStatus"></p>
-      <p class="muted">Access keys stay on the server and never reach your browser. Watchlists save on this device. Alerts update when you open or refresh.</p>
-      <p><a href="https://docs.centaur.io">Centaur docs</a></p>
     </article>
-  </section>
-  </div>`;
-  document.querySelectorAll('.howJump').forEach((button) => {
-    button.addEventListener('click', () => {
-      document.getElementById(button.dataset.howTarget)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    <article class="card howCard"><h2>Data status</h2>
+      <p>${mode === 'live' ? 'Live data is on. Names, handles, positions and theses come from current Centaur records.' : mode === 'sample' ? 'Sample data is on show and labelled. Nothing sample is presented as live.' : 'Data status is loading.'}</p>
+      <p class="small muted">${snap ? `${snap.byMode?.live ?? 0} live history captures saved. History grows from real captures only.` : 'History status is still loading.'}</p>
+      <div class="actions"><a class="btn ghost small" href="#/replay"><span>Open History</span></a>
+      <a class="btn ghost small" href="https://docs.centaur.io" target="_blank" rel="noopener noreferrer"><span>Centaur docs</span>${btnIcon('arrowUpRight')}</a></div>
+    </article>
+    <article class="card howCard"><h2>Account</h2>
+      <p>Guest research is on. No account is needed to read verdicts, receipts, theses or evidence.</p>
+      <p class="small muted">Watchlists and preferences save on this device. Access keys stay on the server and never reach your browser.</p>
+    </article>
+  </div></section>
+  ${cliSection('settings', ov?.examples)}`;
+  document.querySelectorAll('[data-theme-choice]').forEach((button) => {
+    button.addEventListener('click', () => { applyTheme(button.dataset.themeChoice); render({ preserveScroll: true }); });
+  });
+  $('#motionToggle').addEventListener('change', (e) => {
+    const on = e.target.checked;
+    try { localStorage.setItem('triadMotion', on ? 'on' : 'off'); } catch { /* private mode */ }
+    document.documentElement.classList.toggle('motion-paused', !on);
+    window.TriadMotion?.setPaused?.(!on);
+    toast(on ? 'Motion on.' : 'Motion off.');
   });
   $('#saveSettings').addEventListener('click', () => {
     state.settings.pollSeconds = Math.max(30, Number($('#pollSeconds').value) || 120);
@@ -3004,7 +3147,7 @@ const ROUTE_TITLES = {
   thesisradar: 'ThesisRadar', thesis: 'Thesis', evidence: 'Evidence Explorer',
   replay: 'History', assets: 'Asset Explorer', asset: 'Asset',
   intelligence: 'TRIAD Intelligence', ai: 'Guardian Agent', watchlists: 'Watchlists',
-  alerts: 'Intelligence Radar', reports: 'Reports', settings: 'How TRIAD works',
+  alerts: 'Intelligence Radar', reports: 'Reports', settings: 'Settings',
 };
 let renderBusy = false;
 let renderPending = null;
@@ -3101,7 +3244,17 @@ api('/api/health').then((h) => { setMode(h.mode); saveState(); }).catch(() => {
   pill.innerHTML = `${icon('alert', 'modepillalert', 16)}<span class="modepilllabel">Records unavailable</span>`;
   pill.className = 'modepill';
 });
+try {
+  if (localStorage.getItem('triadMotion') === 'off') document.documentElement.classList.add('motion-paused');
+} catch { /* private mode */ }
 render();
+// Guide popup on load and reload, with a clear close and a
+// do not show again choice saved on this device.
+setTimeout(() => {
+  let hidden = false;
+  try { hidden = localStorage.getItem('triadHowHidden') === '1'; } catch { hidden = false; }
+  if (!hidden) openHow(null);
+}, 650);
 
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {

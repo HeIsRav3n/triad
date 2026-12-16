@@ -54,6 +54,7 @@
       </select>
     </div>
     <nav class="sidenav" id="sideNav" aria-label="Platform"></nav>
+    <button class="sideHowBtn" type="button" data-open-how><span class="ico" aria-hidden="true"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="1.1" fill="currentColor" stroke="none"/></svg></span><span class="lbl">How TRIAD works</span></button>
     <div class="guardianCard" aria-label="Meet the Guardian">
       <svg class="guardianMark" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 56 50H42L32 28 22 50H8Z" fill="var(--ai)"/><circle cx="32" cy="42" r="5" fill="var(--pos)"/><circle cx="25" cy="24" r="3" fill="var(--text)"/><circle cx="39" cy="24" r="3" fill="var(--text)"/></svg>
       <strong>Meet the Guardian</strong>
@@ -83,7 +84,8 @@
         <button class="avatar" id="avatarBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Workspace menu"><span class="avatarmonogram" aria-hidden="true">T</span></button>
         <div class="avatarmenu" id="avatarMenu" role="menu" hidden>
           <p class="small muted" id="avatarStatus">Loading status</p>
-          <a role="menuitem" href="#/settings">How TRIAD works</a>
+          <button role="menuitem" type="button" data-open-how>How TRIAD works</button>
+          <a role="menuitem" href="#/settings">Settings</a>
           <a role="menuitem" href="#/watchlists">Watchlists</a>
           <button role="menuitem" type="button" id="themeMenuBtn">Switch theme</button>
           <button role="menuitem" type="button" id="shortcutsBtn">Keyboard shortcuts</button>
@@ -103,9 +105,9 @@
         </div>
         <nav class="footLinks" aria-label="Footer">
           <a href="#/ai">Guardian</a>
-          <a href="#/settings">How TRIAD works</a>
+          <button type="button" data-open-how>How TRIAD works</button>
           <button type="button" data-copy-command="triad crowded">Copy CLI command</button>
-          <a href="https://docs.centaur.io"><span>Centaur docs</span><span class="ico footericon" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg></span></a>
+          <a href="https://docs.centaur.io" target="_blank" rel="noopener noreferrer"><span>Centaur docs</span><span class="ico footericon" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg></span></a>
         </nav>
       </div>
       <div class="footBase">
@@ -139,6 +141,19 @@
       <div><dt><kbd>↑</kbd> <kbd>↓</kbd> then <kbd>Enter</kbd></dt><dd>Move and open in palette or search</dd></div>
       <div><dt><kbd>Esc</kbd></dt><dd>Close palette, menu or this panel</dd></div>
     </dl>
+  </div>
+</div>
+<div class="howModal" id="howModal" hidden role="dialog" aria-modal="true" aria-labelledby="howModalTitle">
+  <div class="howModalCard">
+    <div class="howModalHead">
+      <div><p class="kicker">Guide</p><h2 id="howModalTitle">How TRIAD works</h2><p>Plain words. Close this any time and reopen it from the menu or footer.</p></div>
+      <button class="iconbtn howClose" id="howClose" type="button" aria-label="Close How TRIAD works"><span class="ico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></span><span>Close</span></button>
+    </div>
+    <div class="howModalBody" id="howModalBody" tabindex="0"></div>
+    <div class="howModalFoot">
+      <label class="howDontShow"><input type="checkbox" id="howDontShow"> <span>Do not show this on reload</span></label>
+      <button class="btn small" id="howCloseBottom" type="button"><span>Close guide</span></button>
+    </div>
   </div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>

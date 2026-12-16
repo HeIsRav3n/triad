@@ -1918,3 +1918,48 @@ html[data-theme="light"] .footInner{
   .howNumber{width:40px;height:40px;flex-basis:40px;border-radius:13px}
   .verdictScaleLabels{font-size:11.5px}
 }
+
+/* Social links, guide popup, separate settings, tighter spacing */
+.socialHandle{color:var(--accent);font-weight:700;text-decoration:none}
+.socialHandle:hover{text-decoration:underline}
+.textLink{border:0;background:none;color:var(--accent);font:inherit;font-weight:700;cursor:pointer;padding:0;min-height:44px}
+.sideHowBtn{display:flex;align-items:center;gap:11px;width:100%;min-height:46px;margin-top:10px;padding:10px 13px;border:1px solid var(--glass-border);border-radius:14px;background:linear-gradient(145deg,rgba(255,255,255,.10),rgba(255,255,255,.025)),var(--glass-bg-soft);color:var(--text);font:inherit;font-weight:700;cursor:pointer;text-align:left}
+.sideHowBtn:hover{border-color:var(--accent)}
+body.collapsed .sideHowBtn .lbl{display:none}
+body.howOpen{overflow:hidden}
+.howModal{position:fixed;inset:0;z-index:180;background:rgba(4,6,14,.72);display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(8px)}
+.howModal[hidden]{display:none}
+.howModalCard{width:min(980px,100%);max-height:min(92vh,980px);display:flex;flex-direction:column;border:1px solid var(--glass-border);border-radius:26px;background:linear-gradient(150deg,rgba(255,255,255,.12),rgba(255,255,255,.03) 45%,rgba(68,138,255,.08)),var(--glass-bg-strong);box-shadow:var(--glass-inner),var(--glass-shadow);overflow:hidden}
+html[data-theme="light"] .howModalCard{background:linear-gradient(150deg,rgba(255,255,255,.86),rgba(255,255,255,.55) 48%,rgba(120,160,255,.14)),var(--glass-bg-strong)}
+.howModalHead{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;padding:22px 24px 14px;border-bottom:1px solid var(--glass-border)}
+.howModalHead h2{font-size:clamp(28px,4vw,40px);line-height:1.08;margin:4px 0 8px}
+.howModalHead p{color:var(--muted);line-height:1.55;margin:0;max-width:58ch}
+.howClose{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border-radius:999px;flex:0 0 auto;font-weight:800}
+.howModalBody{overflow:auto;padding:20px 24px 8px;overscroll-behavior:contain}
+.howModalBody .howHero{margin-bottom:22px;padding:24px}
+.howModalBody .howSection{margin-top:28px;scroll-margin-top:12px}
+.howModalFoot{display:flex;justify-content:space-between;gap:16px;align-items:center;flex-wrap:wrap;padding:14px 24px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--glass-border)}
+.howDontShow{display:inline-flex;align-items:center;gap:9px;min-height:44px;color:var(--muted);font-weight:650;cursor:pointer}
+.howDontShow input{width:20px;height:20px;accent-color:var(--accent)}
+.howLoading{padding:28px 0}
+.settingsToggle{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:14px;font-weight:700;cursor:pointer}
+.settingsToggle input{width:20px;height:20px;accent-color:var(--accent)}
+/* Tighten the circled gap: content then footer, no forced stretch */
+.view{flex:0 1 auto;padding-bottom:26px}
+.section{margin-top:28px}
+.cliSection{margin-top:28px}
+.foot{margin:10px auto 0}
+@media(max-width:860px){
+  .view{padding-bottom:18px}
+  .section{margin-top:24px}
+  .cliSection{margin-top:22px}
+  .foot{margin-top:8px}
+  .howModal{padding:10px;align-items:flex-end}
+  .howModalCard{max-height:94vh;border-radius:24px}
+  .howModalHead{padding:18px 18px 12px}
+  .howModalBody{padding:16px 16px 4px}
+  .howModalFoot{padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  .howClose span:last-child{display:none}
+  .howClose{width:44px;padding:0;justify-content:center}
+}
+@media(prefers-reduced-transparency:reduce){.howModalCard{background:var(--card)}}

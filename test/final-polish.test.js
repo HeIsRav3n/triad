@@ -54,7 +54,7 @@ test('copyright footer is complete, glassy and safe above mobile navigation', as
   assert.match(html, /<footer class="foot" aria-label="TRIAD footer">/);
   assert.match(html, /© 2026 TRIAD\. All rights reserved\./);
   assert.match(html, /href="#\/ai">Guardian<\/a>/);
-  assert.match(html, /href="#\/settings">How TRIAD works<\/a>/);
+  assert.match(html, /data-open-how>How TRIAD works<\/button>/);
   assert.match(html, /data-copy-command="triad crowded">Copy CLI command<\/button>/);
   assert.match(css, /\.view\{flex:1 0 auto;width:100%\}/);
   assert.match(css, /\.footInner\{[\s\S]*?border-radius:24px;[\s\S]*?backdrop-filter:blur\(var\(--glass-blur\)\)/);
