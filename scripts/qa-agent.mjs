@@ -186,7 +186,9 @@ async function main() {
         })()`);
         await cdp.send('Page.reload', { ignoreCache: true }, sessionId);
         const heroReady = await waitFor(cdp, sessionId,
-          "!!document.querySelector('.guardianHero .guardianFace--hero') && document.querySelectorAll('[data-guardianq]').length >= 6");
+          "!!document.querySelector('.guardianHeader .guardianFace--header') && document.querySelectorAll('[data-guardianq]').length === 6 && !!document.querySelector('.guardianComposer')");
+        const emptyShot = await cdp.send('Page.captureScreenshot', { format: 'png' }, sessionId);
+        writeFileSync(join(OUT, `${theme}-agent-empty-${width}.png`), Buffer.from(emptyShot.data, 'base64'));
         // Ask the first suggestion, exactly as a tap would.
         const asked = await evaluate(cdp, sessionId, `(() => {
           const chip = document.querySelector('[data-guardianq]');
@@ -197,11 +199,7 @@ async function main() {
         const answered = await waitFor(cdp, sessionId,
           "!!document.querySelector('.guardianAnswer') && document.querySelectorAll('.guardianStep.is-done').length >= 2 && !!document.querySelector('.records a')");
         await evaluate(cdp, sessionId, `(() => {
-          const bubble = document.querySelector('.guardianMsg');
-          if (bubble) {
-            const top = bubble.getBoundingClientRect().top + window.scrollY - 86;
-            window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
-          }
+          window.scrollTo({ top: 0, behavior: 'instant' });
           return true;
         })()`);
         await sleep(450); // step stagger settles
@@ -230,7 +228,7 @@ async function main() {
           return {
             dataTheme: document.documentElement.dataset.theme,
             overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
-            mascot: !!document.querySelector('.guardianFace--hero'),
+            mascot: !!document.querySelector('.guardianFace--header'),
             chips: document.querySelectorAll('[data-guardianq]').length,
             steps: document.querySelectorAll('.guardianStep').length,
             sources: document.querySelectorAll('.records a').length,

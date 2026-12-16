@@ -303,6 +303,10 @@ test('guardian view: mascot, steps, session history, plain surface', () => {
   const css = read('public/styles.css');
   assert.match(app, /guardianMark/);
   assert.match(app, /Ask the Guardian/);
+  assert.match(app, /guardianHeader/);
+  assert.match(app, /guardianSuggestionGroups/);
+  assert.match(app, /guardianComposer/);
+  assert.match(app, /What the Guardian checked/);
   assert.match(app, /Guardian Agent/);
   assert.match(app, /triadGuardianHistory/);
   assert.match(app, /sessionStorage\.setItem\(GUARDIAN_HISTORY_KEY/);
@@ -316,11 +320,13 @@ test('guardian view: mascot, steps, session history, plain surface', () => {
   assert.match(app, /Clear conversation/);
   // No technical codes on display: intent and tool names stay server side.
   assert.doesNotMatch(app, /\$\{data\.intent\}|\$\{s\.tool\}|supportingRecordIds/);
-  assert.match(css, /\.guardianHero/);
+  assert.match(css, /\.guardianHeader/);
+  assert.match(css, /\.guardianLayout/);
+  assert.match(css, /\.guardianComposerWrap/);
   assert.match(css, /\.guardianSteps/);
   assert.match(css, /guardianFloat/);
-  assert.match(css, /html\[data-theme="light"\] \.guardianForm \.btn\.ai/);
-  assert.match(css, /prefers-reduced-motion:reduce\)\{\s*\.guardianFace--hero/);
+  assert.match(css, /html\[data-theme="light"\] \.guardianComposer \.btn\.ai/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\s*\.guardianFace--header/);
 });
 
 // Endpoint integration in sample mode, same harness as server tests.

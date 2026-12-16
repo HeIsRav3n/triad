@@ -1573,20 +1573,54 @@ async function viewIntelligence(params) {
 const guardianMark = (cls = 'guardianFace', size = 64) =>
   `<svg class="${cls}" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 6 56 50H42L32 28 22 50H8Z" fill="var(--ai)"/><circle cx="32" cy="42" r="5" fill="var(--pos)"/><circle cx="25" cy="24" r="3" fill="var(--text)"/><circle cx="39" cy="24" r="3" fill="var(--text)"/></svg>`;
 
-function guardianSuggestions(examples) {
+function guardianSuggestionGroups(examples) {
   const asset = examples?.asset?.ticker || 'BTC';
   const strong = examples?.strongTrader?.name;
   const weak = examples?.weakTrader?.name;
-  const list = [`Check ${asset}`];
-  if (strong) list.push(`Check ${asset} with ${strong}`);
-  list.push(
-    'What is crowded or trending right now?',
-    `Explain the ${asset} thesis`,
-  );
-  if (strong) list.push(`Show receipts for ${strong}`);
-  if (strong && weak) list.push(`Compare ${strong} and ${weak}`);
-  list.push(`Summarize the ${asset} report`, `Watch ${asset}`);
-  return list;
+  return [
+    { label: 'Check', items: [
+      `Check ${asset}`,
+      strong ? `Check ${asset} with ${strong}` : 'What is crowded or trending right now?',
+    ] },
+    { label: 'Compare', items: [
+      strong && weak ? `Compare ${strong} and ${weak}` : strong ? `Show receipts for ${strong}` : `Explain the ${asset} thesis`,
+      strong ? `Show receipts for ${strong}` : `Summarize the ${asset} report`,
+    ] },
+    { label: 'Explore', items: [
+      'What is crowded or trending right now?',
+      `Explain the ${asset} thesis`,
+    ] },
+  ].map((group) => ({ ...group, items: [...new Set(group.items)].slice(0, 2) }));
+}
+
+// Follow-up prompts arrive as a flat list. Group them by what the
+// person is trying to do and keep the rail to six calm choices.
+function groupGuardianPrompts(list) {
+  const groups = [
+    { label: 'Check', items: [] },
+    { label: 'Compare', items: [] },
+    { label: 'Explore', items: [] },
+  ];
+  for (const prompt of [...new Set((list || []).filter(Boolean))]) {
+    const text = String(prompt).toLowerCase();
+    const group = /compare|versus|\bvs\b|receipt|record|proven/.test(text)
+      ? groups[1]
+      : /crowded|trending|thesis|theses|report|summar|disagree|smart money/.test(text)
+        ? groups[2]
+        : groups[0];
+    if (group.items.length < 2) group.items.push(prompt);
+  }
+  return groups.filter((group) => group.items.length);
+}
+
+function guardianSuggestionsHtml(groups) {
+  return groups.map((group) => `
+    <div class="guardianPromptGroup">
+      <h3>${esc(group.label)}</h3>
+      <div class="guardianPromptList">
+        ${group.items.map((item) => `<button class="guardianPrompt" type="button" data-guardianq="${esc(item)}"><span>${esc(item)}</span>${icon('arrowUpRight', 'btnicon', 15)}</button>`).join('')}
+      </div>
+    </div>`).join('');
 }
 
 // Conversation history lives in this browser session only. Answers are
@@ -1618,17 +1652,49 @@ const trimGuardianAnswer = (data, applied) => ({
 // label and detail, never by internal names or record codes.
 function guardianAnswerHtml(data) {
   const stepIcon = (status) => icon(status === 'done' ? 'check' : status === 'refused' ? 'alert' : 'minus', 'btnicon', 14);
-  return `<p class="tag">${layerBadge('interpretation')} Guardian Agent · ${data.grounded ? 'grounded in records' : 'not enough evidence'} · ${data.mode === 'live' ? 'live data' : 'sample data'}</p>
-    ${data.steps?.length ? `<ol class="guardianSteps" aria-label="What the Guardian checked">${data.steps.map((s, i) => `<li class="guardianStep is-${esc(s.status)}" style="animation-delay:${i * 90}ms">${stepIcon(s.status)}<span><strong>${esc(s.label)}</strong><span class="muted"> · ${esc(s.detail)}</span></span></li>`).join('')}</ol>` : ''}
+  const checkedCount = (data.steps || []).filter((step) => step.status === 'done').length;
+  return `<div class="guardianMeta">
+      <span class="guardianMetaName">Guardian</span>
+      <span class="guardianMetaDot" aria-hidden="true"></span>
+      <span>${data.mode === 'live' ? 'Live records' : 'Sample records'}</span>
+      <span class="guardianMetaDot" aria-hidden="true"></span>
+      <span>${data.grounded ? 'Grounded answer' : 'Not enough evidence'}</span>
+      ${layerBadge('interpretation')}
+    </div>
     <p class="guardianAnswer">${esc(data.answer)}</p>
-    ${data.clientAction?.type === 'watch_add' ? `<p class="small guardianWatchNote">${icon('check', 'btnicon', 14)}<span>${esc(data.clientAction.label)} is on your main watchlist. <a href="#/watchlists">Open watchlists</a></span></p>` : ''}
+    ${data.clientAction?.type === 'watch_add' ? `<p class="guardianWatchNote">${icon('check', 'btnicon', 15)}<span><strong>${esc(data.clientAction.label)}</strong> is on your main watchlist. <a href="#/watchlists">Open watchlists</a></span></p>` : ''}
     ${data.injectionDetected ? '<p class="small error">Instruction-like text in source material was isolated and ignored.</p>' : ''}
-    ${data.claims?.length ? `<p class="small guardianChecked">${layerBadge('calculated')} Checked against the records below</p><ul class="small guardianClaims">${data.claims.map((c) => `<li><strong>${/verif|support/i.test(c.validationStatus || '') ? 'Supported' : 'Treat with care'}</strong> · ${esc(c.text)}</li>`).join('')}</ul>` : ''}
-    ${data.records?.length ? `<p class="small guardianChecked">${layerBadge('verified')} Sources</p><div class="records">${data.records.map((r) => `<a href="${esc(r.href)}"><span><strong>${esc(r.label)}</strong><div class="small muted">${esc(r.detail)}</div></span></a>`).join('')}</div>` : ''}
-    ${data.actions?.length ? `<div class="actions guardianActions">${data.actions.map((a) => `<a class="btn ghost small" href="${esc(a.href)}"><span>${esc(a.label)}</span>${btnIcon('arrowRight')}</a>`).join('')}</div>` : ''}`;
+    ${data.steps?.length ? `<details class="guardianDetails">
+      <summary><span>What the Guardian checked</span><span class="guardianDetailsCount">${checkedCount} of ${data.steps.length}</span>${icon('chevronDown', 'btnicon guardianDetailsChevron', 15)}</summary>
+      <ol class="guardianSteps" aria-label="What the Guardian checked">${data.steps.map((step, i) => `<li class="guardianStep is-${esc(step.status)}" style="animation-delay:${i * 70}ms">${stepIcon(step.status)}<span><strong>${esc(step.label)}</strong><span class="muted"> · ${esc(step.detail)}</span></span></li>`).join('')}</ol>
+    </details>` : ''}
+    ${data.claims?.length ? `<section class="guardianEvidence" aria-label="Checked claims">
+      <div class="guardianEvidenceHead"><h3>Checked claims</h3>${layerBadge('calculated')}</div>
+      <ul class="guardianClaims">${data.claims.map((claim) => {
+        const supported = /verif|support/i.test(claim.validationStatus || '');
+        return `<li><span class="guardianClaimState ${supported ? 'is-supported' : 'is-care'}">${supported ? 'Supported' : 'Treat with care'}</span><span>${esc(claim.text)}</span></li>`;
+      }).join('')}</ul>
+    </section>` : ''}
+    ${data.records?.length ? `<section class="guardianEvidence" aria-label="Sources">
+      <div class="guardianEvidenceHead"><h3>Sources</h3>${layerBadge('verified')}</div>
+      <div class="records guardianRecords">${data.records.map((record) => `<a href="${esc(record.href)}"><span><strong>${esc(record.label)}</strong><span class="small muted">${esc(record.detail)}</span></span>${icon('arrowUpRight', 'btnicon', 15)}</a>`).join('')}</div>
+    </section>` : ''}
+    ${data.actions?.length ? `<div class="actions guardianActions">${data.actions.map((action) => `<a class="btn ghost small" href="${esc(action.href)}"><span>${esc(action.label)}</span>${btnIcon('arrowRight')}</a>`).join('')}</div>` : ''}`;
 }
 const guardianBubble = (inner) =>
-  `<div class="msg ai guardianMsg">${guardianMark('guardianAvatar', 36)}<div class="guardianBubble">${inner}</div></div>`;
+  `<article class="msg ai guardianMsg"><span class="guardianAvatarWrap">${guardianMark('guardianAvatar', 34)}</span><div class="guardianBubble">${inner}</div></article>`;
+const guardianUserBubble = (text) =>
+  `<div class="msg user guardianUserMsg"><span class="guardianUserLabel">You</span><p>${esc(text)}</p></div>`;
+const guardianEmptyHtml = () => `<div class="guardianEmpty">
+    <span class="guardianEmptyMark">${guardianMark('guardianFace guardianFace--empty', 72)}</span>
+    <h2>What are you about to copy?</h2>
+    <p>Tell the Guardian the asset or trader. It checks the crowd, the receipts and the thesis before you act.</p>
+    <div class="guardianTrust" aria-label="How Guardian answers are labelled">
+      <span><i class="guardianTrustDot is-verified"></i>Verified records</span>
+      <span><i class="guardianTrustDot is-calculated"></i>Calculated checks</span>
+      <span><i class="guardianTrustDot is-ai"></i>Guardian view</span>
+    </div>
+  </div>`;
 
 // While a question runs, the bubble shows the checks in plain language,
 // animated in sequence. The finished answer replaces them with the
@@ -1648,58 +1714,101 @@ function guardianPendingSteps(question) {
 async function viewGuardian(params) {
   loading('Opening the Guardian');
   const ov = await getOverview().catch(() => null);
-  const suggestions = guardianSuggestions(ov?.examples);
+  const suggestionGroups = guardianSuggestionGroups(ov?.examples);
   let history = loadGuardianHistory();
+  const statusLabel = mode === 'live' ? 'Live records' : 'Sample records';
   view().innerHTML = `
-  <section class="heroPanel guardianHero motion-sweep" data-motion-glitter aria-labelledby="guardianTitle">
-    <div class="guardianHeroText">
-      <p class="kicker">Guardian Agent · Grounded research</p>
-      <h1 id="guardianTitle">Ask the Guardian.</h1>
-      <p class="lede">One watchful eye on every call you are about to copy. The Guardian checks positioning, reads trader receipts and verifies theses, then answers only from the records it cites. Thin evidence gets an honest refusal.</p>
-      <ul class="guardianCaps" aria-label="What the Guardian can do">
-        <li>${icon('crowdshift', 'btnicon', 15)}<span>Check an asset, with or without a trader</span></li>
-        <li>${icon('signalproof', 'btnicon', 15)}<span>Read trader receipts and compare records</span></li>
-        <li>${icon('thesisradar', 'btnicon', 15)}<span>Explain a thesis and what proves it wrong</span></li>
-        <li>${icon('watchlists', 'btnicon', 15)}<span>Add to your watchlist on this device</span></li>
-      </ul>
+  <section class="guardianShell" aria-labelledby="guardianTitle">
+    <header class="guardianHeader motion-sweep" data-motion-glitter>
+      <span class="guardianHeaderMark">${guardianMark('guardianFace guardianFace--header', 56)}</span>
+      <div class="guardianHeaderText">
+        <div class="guardianTitleRow">
+          <h1 id="guardianTitle">Guardian</h1>
+          <span class="guardianStatus ${mode === 'live' ? 'is-live' : 'is-sample'}"><i aria-hidden="true"></i>${statusLabel}</span>
+        </div>
+        <p>Ask the Guardian. A second opinion before you copy a call.</p>
+      </div>
+      <span class="guardianHeaderBadge">${layerBadge('interpretation')}</span>
+    </header>
+
+    <div class="guardianLayout">
+      <aside class="guardianRail" aria-label="Guardian prompts and engines">
+        <section class="guardianPanel guardianPromptPanel" aria-labelledby="guardianSuggestLabel">
+          <div class="guardianPanelHead">
+            <div>
+              <p class="guardianEyebrow">Start here</p>
+              <h2 id="guardianSuggestLabel">Try asking</h2>
+            </div>
+            ${icon('ai', 'guardianPanelIcon', 20)}
+          </div>
+          <div id="guardianChips">${guardianSuggestionsHtml(suggestionGroups)}</div>
+        </section>
+
+        <section class="guardianPanel guardianEnginePanel" aria-labelledby="guardianEnginesLabel">
+          <div class="guardianPanelHead">
+            <div>
+              <p class="guardianEyebrow">Three engines</p>
+              <h2 id="guardianEnginesLabel">What it checks</h2>
+            </div>
+          </div>
+          <div class="guardianEngines">
+            <article class="guardianEngine is-signal">
+              <span class="guardianEngineIcon">${icon('signalproof', '', 19)}</span>
+              <span><strong>SignalProof</strong><small>Trader receipts and sample size</small></span>
+            </article>
+            <article class="guardianEngine is-crowd">
+              <span class="guardianEngineIcon">${icon('crowdshift', '', 19)}</span>
+              <span><strong>CrowdShift</strong><small>Positioning, crowding and disagreement</small></span>
+            </article>
+            <article class="guardianEngine is-thesis">
+              <span class="guardianEngineIcon">${icon('thesisradar', '', 19)}</span>
+              <span><strong>ThesisRadar</strong><small>Arguments and what proves them wrong</small></span>
+            </article>
+          </div>
+          <p class="guardianRailNote">Answers use cited records only. Thin evidence gets an honest refusal.</p>
+        </section>
+      </aside>
+
+      <main class="guardianMain">
+        <section class="guardianThreadPanel" aria-labelledby="guardianThreadLabel">
+          <div class="guardianThreadHead">
+            <div>
+              <p class="guardianEyebrow">Conversation</p>
+              <h2 id="guardianThreadLabel">Second opinion thread</h2>
+            </div>
+            <button class="guardianClear" id="guardianClear" type="button" ${history.length ? '' : 'hidden'}>${btnIcon('trash')}<span class="guardianClearLabel">Clear conversation</span></button>
+          </div>
+          <div class="chat guardianChat" id="chatLog" role="log" aria-label="Guardian conversation" aria-live="polite"></div>
+        </section>
+
+        <div class="guardianComposerWrap">
+          <form class="guardianComposer" id="aiForm">
+            <label class="sr" for="aiQ">Ask the Guardian a question</label>
+            <span class="guardianComposerIcon">${icon('ai', '', 19)}</span>
+            <input id="aiQ" aria-label="Ask the Guardian a question" placeholder="Check BTC, read receipts, explain a thesis" autocomplete="off">
+            <button class="btn ai guardianSend" id="guardianAsk" type="submit" aria-label="Ask the Guardian"><span>Ask</span>${btnIcon('arrowUpRight')}</button>
+          </form>
+          <p class="guardianNote">Session only on this device. Positioning research, not financial advice.</p>
+        </div>
+      </main>
     </div>
-    <div class="guardianStage" aria-hidden="true">
-      <span class="guardianOrbit guardianOrbit--a"></span>
-      <span class="guardianOrbit guardianOrbit--b"></span>
-      ${guardianMark('guardianFace guardianFace--hero', 148)}
-      <p class="guardianStageName">The Guardian</p>
-      <p class="guardianStageSub">${mode === 'live' ? 'Live records' : 'Sample data on show'}</p>
-    </div>
-  </section>
-  <div class="guardianSuggest">
-    <p class="small muted" id="guardianSuggestLabel">Try asking</p>
-    <div class="chips" id="guardianChips" role="group" aria-labelledby="guardianSuggestLabel">${suggestions.map((s) => `<button class="chip" type="button" data-guardianq="${esc(s)}">${esc(s)}</button>`).join('')}</div>
-  </div>
-  ${layerLegend()}
-  <div class="chat guardianChat" id="chatLog" role="log" aria-label="Guardian conversation" aria-live="polite"></div>
-  <form class="checkform guardianForm" id="aiForm">
-    <input id="aiQ" aria-label="Ask the Guardian a question" placeholder="Check BTC, read receipts, explain a thesis" autocomplete="off">
-    <button class="btn ai" id="guardianAsk" type="submit">${btnIcon('ai')}<span>Ask the Guardian</span></button>
-    <button class="btn ghost" id="guardianClear" type="button" ${history.length ? '' : 'hidden'}>${btnIcon('trash')}<span>Clear conversation</span></button>
-  </form>
-  <p class="small muted guardianNote">Conversation stays in this browser session. Watch adds save to your main watchlist on this device. Positioning research, not financial advice.</p>`;
+  </section>`;
 
   const log = $('#chatLog');
   const renderHistory = () => {
     log.innerHTML = history.length
       ? history.map((entry) => (entry.role === 'user'
-        ? `<div class="msg user">${esc(entry.text)}</div>`
+        ? guardianUserBubble(entry.text)
         : guardianBubble(guardianAnswerHtml(entry.data)))).join('')
-      : guardianBubble(`<p class="tag">${layerBadge('interpretation')} Guardian Agent</p>
-        <p>Tell me what you are about to copy and I will check it first. Ask about an asset, a trader, a thesis, or say watch BTC and I will keep an eye on it.</p>`);
+      : guardianEmptyHtml();
     $('#guardianClear').hidden = history.length === 0;
   };
   renderHistory();
 
   const paintChips = (list) => {
-    if (!list?.length) return;
-    $('#guardianChips').innerHTML = list.map((s) =>
-      `<button class="chip" type="button" data-guardianq="${esc(s)}">${esc(s)}</button>`).join('');
+    const groups = Array.isArray(list) && list[0]?.items ? list : groupGuardianPrompts(list);
+    if (!groups.length) return;
+    $('#guardianChips').innerHTML = guardianSuggestionsHtml(groups);
     bindChips();
   };
   const applyClientAction = (data) => {
@@ -1724,10 +1833,10 @@ async function viewGuardian(params) {
     const firstAsk = history.length === 0;
     history.push({ role: 'user', text: question });
     saveGuardianHistory(history);
-    if (firstAsk) log.innerHTML = ''; // welcome bubble makes way
-    log.insertAdjacentHTML('beforeend', `<div class="msg user">${esc(question)}</div>`);
+    if (firstAsk) log.innerHTML = ''; // empty state makes way
+    log.insertAdjacentHTML('beforeend', guardianUserBubble(question));
     const slot = document.createElement('div');
-    slot.innerHTML = guardianBubble(`<p class="tag">${layerBadge('interpretation')} Guardian Agent</p>
+    slot.innerHTML = guardianBubble(`<div class="guardianMeta"><span class="guardianMetaName">Guardian</span><span class="guardianMetaDot" aria-hidden="true"></span><span>Checking records</span></div>
       <ol class="guardianSteps guardianSteps--pending" aria-label="Guardian is working">${guardianPendingSteps(question).map((label, i) => `<li class="guardianStep is-pending" style="animation-delay:${i * 260}ms"><span class="guardianPulse" aria-hidden="true"></span><span><strong>${esc(label)}</strong></span></li>`).join('')}</ol>`);
     const bubble = slot.firstElementChild;
     log.appendChild(bubble);
@@ -1746,7 +1855,7 @@ async function viewGuardian(params) {
       paintChips(data.suggestedPrompts);
     } catch (e) {
       bubble.querySelector('.guardianBubble').innerHTML =
-        `<p class="tag">${layerBadge('interpretation')} Guardian Agent</p><p class="error">${esc(e.message)}</p><p class="small muted">Your question is saved in this conversation. Ask again when records are reachable.</p>`;
+        `<div class="guardianMeta"><span class="guardianMetaName">Guardian</span><span class="guardianMetaDot" aria-hidden="true"></span><span>Records unreachable</span></div><p class="error">${esc(e.message)}</p><p class="small muted">Your question is saved in this conversation. Ask again when records are reachable.</p>`;
     } finally {
       asking = false;
       askBtn.disabled = false;
@@ -1774,7 +1883,7 @@ async function viewGuardian(params) {
     history = [];
     saveGuardianHistory(history);
     renderHistory();
-    paintChips(suggestions);
+    paintChips(suggestionGroups);
     toast('Conversation cleared.');
     $('#aiQ').focus();
   });
