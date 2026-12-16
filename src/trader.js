@@ -109,6 +109,101 @@ export function assessTrader(stats) {
   };
 }
 
+// Evidence strength: how strongly the retrieved record supports putting
+// this trader near the top of a discovery list. This is a ranking aid,
+// not a second skill label and never a promise about future returns.
+//
+// Documented formula (score range 0..100):
+//   sampleConfidence = assessment.confidence, i.e. n / (n + 20), where n
+//     is scored 30D positions. It is the main gate: skill is multiplied
+//     by it, so a thin hot streak cannot borrow certainty it has not got.
+//   sample points    = 35 * sampleConfidence
+//   skill points     = 45 * confidence-weighted skill share
+//                      * sampleConfidence
+//   label points     = Proven +15, Mixed +5, Unproven -15,
+//                      Antiskilled pattern -20. The antiskilled penalty is
+//                      deliberate: a large sample proving a bad record is
+//                      strong evidence against copying, not a reason to
+//                      rank the trader as a discovery leader.
+//   audience points  = 5 * min(1, log10(1 + audienceCount) / 6), so reach
+//                      is only a small tie-breaker (about 5 points at one
+//                      million) and loudness cannot outrank a record.
+//   rank points      = when a Centaur win-rate ranking row is supplied,
+//                      10 * max(0, 1 - (rank - 1) / 50): rank 1 earns 10,
+//                      rank 50 earns 0.2, ranks beyond 50 earn 0.
+//   sample cap       = n < 10 caps the score at 35 and n < 20 caps it at
+//                      55, whatever the audience or rank says. A thin
+//                      sample therefore cannot top an evidence-sorted list
+//                      over traders with a real scored record.
+// The returned components let a judge recheck every point.
+export const EVIDENCE_RULE = {
+  sampleWeight: 35,
+  skillWeight: 45,
+  labelPoints: { Proven: 15, Mixed: 5, Unproven: -15, 'Antiskilled pattern': -20 },
+  audienceMaxPoints: 5,
+  rankMaxPoints: 10,
+  rankWindow: 50,
+  thinSampleCap: 35,
+  underProvenSampleCap: 55,
+};
+
+export function evidenceStrength(assessment, trader, rank = null) {
+  const sampleSize = Math.max(0, num(assessment?.sampleSize) ?? 0);
+  const sampleConfidence = clamp(
+    num(assessment?.confidence) ?? sampleSize / (sampleSize + 20), 0, 1,
+  );
+  const skillScore = num(assessment?.skillScore);
+  const label = assessment?.label || 'Unproven';
+  const audienceCount = Math.max(0,
+    num(trader?.audienceCount) ?? num(trader?.source?.audienceCount) ?? 0);
+  const rankNumber = typeof rank === 'number'
+    ? rank
+    : num(rank?.rank);
+  const validRank = rankNumber !== null && rankNumber >= 1 ? Math.floor(rankNumber) : null;
+
+  const samplePoints = EVIDENCE_RULE.sampleWeight * sampleConfidence;
+  const skillPoints = skillScore === null
+    ? 0
+    : EVIDENCE_RULE.skillWeight
+      * (clamp(skillScore, -100, 100) / 100)
+      * sampleConfidence;
+  const labelPoints = EVIDENCE_RULE.labelPoints[label] ?? 0;
+  const audiencePoints = EVIDENCE_RULE.audienceMaxPoints
+    * Math.min(1, Math.log10(1 + audienceCount) / 6);
+  const rankPoints = validRank === null
+    ? 0
+    : EVIDENCE_RULE.rankMaxPoints
+      * Math.max(0, 1 - (validRank - 1) / EVIDENCE_RULE.rankWindow);
+  const sampleCap = sampleSize < TRADER_RULE.minSample
+    ? EVIDENCE_RULE.thinSampleCap
+    : sampleSize < TRADER_RULE.provenSample
+      ? EVIDENCE_RULE.underProvenSampleCap
+      : 100;
+  const uncapped = samplePoints + skillPoints + labelPoints + audiencePoints + rankPoints;
+  const score = round1(clamp(Math.min(uncapped, sampleCap), 0, 100));
+  return {
+    score,
+    evidenceScore: score,
+    sampleSize,
+    sampleConfidence: Math.round(sampleConfidence * 100) / 100,
+    confidence: Math.round(sampleConfidence * 100) / 100,
+    skillScore,
+    label,
+    audienceCount: audienceCount || null,
+    rank: validRank,
+    cappedBySample: uncapped > sampleCap,
+    sampleCap,
+    components: {
+      sample: round1(samplePoints),
+      skill: round1(skillPoints),
+      label: labelPoints,
+      audience: round1(audiencePoints),
+      rank: round1(rankPoints),
+    },
+    basis: '35 sample confidence + 45 confidence-weighted skill + label points (Proven 15, Mixed 5, Unproven -15, Antiskilled pattern -20) + up to 5 log audience + up to 10 Centaur rank, capped at 35 under 10 scored calls and 55 under 20',
+  };
+}
+
 // Combine the trade verdict with the trader assessment. The base trade
 // score is preserved and reported, so the drag or boost is never hidden.
 export function applyTraderLayer(verdict, assessment) {

@@ -412,17 +412,81 @@ export async function getTradersByIds(ids) {
 // handle or profile URL. Stats carry 1D, 7D and 30D performance plus
 // direction bias. Positions carry fixed window returns and no per call
 // source link. Rankings give platform context by win rate.
-export async function searchTraders(query) {
+export async function searchTraders(query, limit = 50) {
   const q = String(query || '').trim().toLowerCase().replace(/^@/, '');
+  const lim = Math.min(50, Math.max(1, Math.floor(Number(limit) || 50)));
   if (mode() === 'sample') {
-    if (!q) return SAMPLE_TRADERS;
-    return SAMPLE_TRADERS.filter((t) =>
+    const rows = !q ? SAMPLE_TRADERS : SAMPLE_TRADERS.filter((t) =>
       t.name.toLowerCase().includes(q) || t.slug.includes(q) ||
-      (t.source?.handle || '').toLowerCase().includes(q));
+      (t.source?.handle || '').toLowerCase().includes(q) ||
+      (t.source?.displayName || '').toLowerCase().includes(q));
+    return rows.slice(0, lim);
   }
-  const path = q ? `/traders?search=${encodeURIComponent(q)}&limit=10` : '/traders?limit=10';
+  const path = q
+    ? `/traders?search=${encodeURIComponent(q)}&limit=${lim}`
+    : `/traders?limit=${lim}`;
   const data = await liveGet(path);
   return data?.results || [];
+}
+
+// Centaur win-rate rankings: the live discovery seed. Alphabetical
+// directory order must never decide who leads the product, so the
+// no-query trader list starts from these ranked ids (win rate, 30D,
+// at least 20 positions) and only then joins trader records and stats.
+// Live failures throw honestly; there is no sample fallback in live
+// mode. Sample mode computes the same shape from the fixtures so the
+// discovery flow is exercised identically, labelled by mode upstream.
+export async function getTraderRankings(limit = 50) {
+  const lim = Math.min(50, Math.max(1, Math.floor(Number(limit) || 50)));
+  if (mode() === 'sample') {
+    const eligible = SAMPLE_TRADERS
+      .map((trader) => {
+        const stats = SAMPLE_TRADER_STATS[trader.id];
+        const perf = stats?.summary?.timeBasedPerformances?.['30D'] || null;
+        const positionCount = perf?.coverage?.scoredPositionsCount ?? perf?.positionsCount ?? 0;
+        return { trader, stats, perf, positionCount };
+      })
+      .filter((row) => row.perf && row.positionCount >= 20
+        && typeof row.perf.winRatePercentage === 'number')
+      .sort((a, b) => b.perf.winRatePercentage - a.perf.winRatePercentage
+        || b.positionCount - a.positionCount);
+    return {
+      results: eligible.slice(0, lim).map((row, index) => ({
+        traderId: row.trader.id,
+        rank: index + 1,
+        metricValue: row.perf.winRatePercentage,
+        eventCount: null,
+        positionCount: row.positionCount,
+        directionBias: row.stats?.summary?.directionBias || null,
+        timeBasedPerformance: row.perf,
+      })),
+      meta: {
+        totalCandidates: eligible.length,
+        returned: Math.min(lim, eligible.length),
+        metric: 'win_rate',
+        timeBasedPerformanceWindow: '30D',
+        minPositions: 20,
+        basis: 'computed from sample fixtures in the live rankings shape; sample mode only',
+      },
+      calculationAt: null,
+    };
+  }
+  const data = await liveGet(
+    `/traders/rankings?metric=win_rate&timeBasedPerformanceWindow=30D&minPositions=20&limit=${lim}`,
+  );
+  const results = data?.results || data?.rankings || [];
+  return {
+    ...data,
+    results,
+    meta: {
+      ...(data?.meta || {}),
+      totalCandidates: data?.meta?.totalCandidates ?? null,
+      returned: results.length,
+      metric: data?.meta?.metric || 'win_rate',
+      timeBasedPerformanceWindow: data?.meta?.timeBasedPerformanceWindow || '30D',
+      minPositions: data?.meta?.minPositions ?? 20,
+    },
+  };
 }
 
 export async function resolveTrader(query) {
@@ -453,23 +517,55 @@ export async function getTraderStats(traderId) {
   }
 }
 
-export async function getTraderPositions(traderId) {
-  if (mode() === 'sample') return SAMPLE_POSITIONS[traderId] || [];
+export async function getTraderPositions(traderId, limit = 100) {
+  const lim = Math.min(100, Math.max(1, Math.floor(Number(limit) || 100)));
+  if (mode() === 'sample') return (SAMPLE_POSITIONS[traderId] || []).slice(0, lim);
   try {
-    const data = await liveGet(`/positions?traderIds=${traderId}&limit=100`);
+    const data = await liveGet(`/positions?traderIds=${traderId}&limit=${lim}`);
     return data?.results || [];
   } catch {
     return [];
   }
 }
 
+// Positions for a handful of traders (overview recent calls). There is
+// no documented bulk positions read keyed for this use, so reads stay
+// individual, bounded to ten traders, three at a time, and cached by
+// centaurGet like every other live read.
+export async function getTraderPositionsMany(traderIds, limitPerTrader = 20) {
+  const unique = [...new Set((traderIds || []).filter((n) => Number.isInteger(n)))].slice(0, 10);
+  const out = new Map();
+  for (let i = 0; i < unique.length; i += 3) {
+    const chunk = unique.slice(i, i + 3);
+    const rows = await Promise.all(chunk.map((id) => getTraderPositions(id, limitPerTrader)));
+    chunk.forEach((id, index) => out.set(id, rows[index] || []));
+  }
+  return out;
+}
+
 export async function getTraderRanking(traderId) {
-  if (mode() === 'sample') return null; // computed server side from fixtures
   try {
-    const data = await liveGet('/traders/rankings?metric=win_rate&timeBasedPerformanceWindow=30D&minPositions=20&limit=50');
-    const rows = data?.results || data?.rankings || [];
-    const index = rows.findIndex((r) => (r.traderId ?? r.trader?.id) === traderId);
-    return index >= 0 ? { rank: index + 1, of: rows.length, metric: 'win_rate', window: '30D', basis: `rank within the ${rows.length} traders returned by the rankings read (win rate, 30D, at least 20 positions), not the full tracked universe` } : null;
+    const data = await getTraderRankings(50);
+    const rows = data?.results || [];
+    const row = rows.find((r) => (r.traderId ?? r.trader?.id) === traderId);
+    if (!row) return null;
+    const totalCandidates = data?.meta?.totalCandidates ?? null;
+    return {
+      rank: row.rank ?? rows.indexOf(row) + 1,
+      of: totalCandidates ?? rows.length,
+      totalCandidates,
+      returned: rows.length,
+      metric: 'win_rate',
+      window: '30D',
+      metricValue: row.metricValue ?? null,
+      eventCount: row.eventCount ?? null,
+      positionCount: row.positionCount ?? null,
+      directionBias: row.directionBias || null,
+      timeBasedPerformance: row.timeBasedPerformance || null,
+      basis: totalCandidates
+        ? `Centaur win rate ranking, 30D, at least 20 positions, ${totalCandidates} ranked candidates`
+        : `rank within the ${rows.length} traders returned by the rankings read (win rate, 30D, at least 20 positions), not the full tracked universe`,
+    };
   } catch {
     return null;
   }
@@ -549,7 +645,7 @@ export async function getThesisDetail(thesisId) {
       const backers = (thesis.latestSupport || []).map((s) => {
         const trader = SAMPLE_TRADERS.find((t) => t.id === s.traderId);
         return {
-          traderId: s.traderId, traderName: trader?.name || `Trader ${s.traderId}`,
+          traderId: s.traderId, traderName: trader?.name || null,
           muted: false, counts: true, weight: thesis.importance / Math.max(1, thesis.backerCount),
           firstVoicedAt: thesis.firstVoicedAt, lastVoicedAt: s.at, lastSupportAt: s.at,
           holding: null, reasonsTotal: 1, reasons: [],

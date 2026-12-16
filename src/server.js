@@ -8,14 +8,15 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { scoreVerdict, WEIGHTS, THRESHOLDS } from './score.js';
-import { assessTrader, applyTraderLayer, bestWorstCalls, TRADER_RULE } from './trader.js';
+import { assessTrader, applyTraderLayer, bestWorstCalls, evidenceStrength, EVIDENCE_RULE, TRADER_RULE } from './trader.js';
 import { buildReport } from './report.js';
 import { answerQuestion, parseIntent } from './ai.js';
 import { runGuardianAgent } from './agent.js';
 import {
   mode, cacheStats, UpstreamError,
   getSignals, resolveAsset, getAssetsByIds, getTheses, getAssetStats, getTradersByIds,
-  searchTraders, resolveTrader, getTraderStats, getTraderPositions, getTraderRanking,
+  searchTraders, resolveTrader, getTraderStats, getTraderPositions, getTraderPositionsMany,
+  getTraderRankings,
   listAssets, getAssetStatsMany, getTopTheses, getTraderStatsMany,
   getThesisDetail, getEvidence,
 } from './centaur.js';
@@ -155,13 +156,196 @@ const publicAsset = (a) => a && ({
 // Upstream URLs become links in the UI. HTTPS only, so a javascript:
 // or data: URL in a trader record can never become a clickable link.
 const httpsOnly = (url) => (typeof url === 'string' && /^https:\/\//.test(url) ? url : null);
-const publicTrader = (t) => t && ({
-  id: t.id, name: t.name, slug: t.slug || null,
-  handle: t.source?.handle || null,
-  platform: t.source?.platform || null,
-  audienceCount: t.source?.audienceCount ?? null,
-  profileUrl: httpsOnly(t.source?.profileUrl),
+// Full public identity. Display name and avatar are part of who the
+// trader is; dropping them (the old shape) left the UI with bare names
+// and placeholder rows. Avatar and profile URLs are HTTPS only, same
+// rule as every upstream link. The nested source and identity objects
+// carry the same fields for consumers that read the source record.
+const publicSource = (source) => source && ({
+  platform: source.platform || null,
+  displayName: source.displayName || null,
+  handle: source.handle || null,
+  avatarUrl: httpsOnly(source.avatarUrl),
+  profileUrl: httpsOnly(source.profileUrl),
+  audienceCount: source.audienceCount ?? null,
+  sourceIdentityId: source.sourceIdentityId || null,
 });
+const publicTrader = (t) => {
+  if (!t) return null;
+  const source = publicSource(t.source) || null;
+  const displayName = t.displayName || source?.displayName || null;
+  const handle = t.handle || source?.handle || null;
+  const name = t.name || displayName || handle || null;
+  if (!name && !Number.isInteger(t.id)) return null;
+  const avatarUrl = httpsOnly(t.avatarUrl) || source?.avatarUrl || null;
+  const platform = t.platform || source?.platform || null;
+  const audienceCount = t.audienceCount ?? source?.audienceCount ?? null;
+  const profileUrl = httpsOnly(t.profileUrl) || source?.profileUrl || null;
+  const identity = source || (platform || displayName || handle ? {
+    platform, displayName, handle, avatarUrl, profileUrl, audienceCount,
+    sourceIdentityId: null,
+  } : null);
+  return {
+    id: t.id ?? null, name, slug: t.slug || null,
+    displayName, avatarUrl, handle, platform, audienceCount, profileUrl,
+    source: identity,
+  };
+};
+// Identity carried on a feed or message source record. This is real
+// retrieved identity even when the trader directory read did not
+// resolve the id, so it is shown as itself, never as a placeholder.
+const publicIdentity = (identity, traderId = null) => {
+  if (!identity) return null;
+  return publicTrader({
+    id: traderId,
+    name: identity.displayName || identity.handle || null,
+    source: identity,
+  });
+};
+const isPlaceholderTraderName = (name, id) =>
+  typeof name === 'string' && new RegExp(`^Trader ${id ?? '\\d+'}$`).test(name.trim());
+
+// One rich trader row used everywhere a trader appears: discover,
+// overview, verdict positioning, specialists, thesis backers, leaders.
+// Flat identity fields stay on the row for older consumers (report and
+// AI read row.name), the same identity nests under trader, and the
+// assessment, windows, bias, rank and evidence score ride alongside.
+// statsAvailable false means stats were deliberately capped out of a
+// bulk read; label and scores stay null instead of pretending the
+// trader is unproven on zero calls.
+function richTraderRow(trader, {
+  stats = null, assessment = null, rankRow = null, statsAvailable = true, extra = {},
+} = {}) {
+  const pub = publicTrader(trader);
+  if (!pub) return null;
+  const a = statsAvailable ? (assessment || assessTrader(stats)) : null;
+  const rank = typeof rankRow === 'number' ? rankRow : (rankRow?.rank ?? null);
+  const evidence = a ? evidenceStrength(a, pub, rankRow) : null;
+  const w30 = a?.windows?.find((w) => w.window === '30D') || {};
+  return {
+    ...pub,
+    trader: pub,
+    label: a?.label ?? null,
+    skillScore: a?.skillScore ?? null,
+    sampleSize: a?.sampleSize ?? null,
+    confidence: a?.confidence ?? null,
+    sampleConfidence: evidence?.sampleConfidence ?? a?.confidence ?? null,
+    evidenceScore: evidence?.score ?? null,
+    evidence,
+    rank,
+    ranking: rankRow && typeof rankRow === 'object' ? {
+      rank,
+      of: rankRow.of ?? rankRow.totalCandidates ?? null,
+      totalCandidates: rankRow.totalCandidates ?? rankRow.of ?? null,
+      metric: rankRow.metric || 'win_rate',
+      window: rankRow.window || '30D',
+      metricValue: rankRow.metricValue ?? null,
+      eventCount: rankRow.eventCount ?? null,
+      positionCount: rankRow.positionCount ?? null,
+      directionBias: rankRow.directionBias || null,
+      timeBasedPerformance: rankRow.timeBasedPerformance || null,
+      basis: rankRow.basis || null,
+    } : (rank ? { rank, metric: 'win_rate', window: '30D' } : null),
+    winRate30d: w30.winRatePercentage ?? null,
+    median30d: w30.medianReturnPercentage ?? null,
+    average30d: w30.averageReturnPercentage ?? null,
+    avg30d: w30.averageReturnPercentage ?? null,
+    sharpe30d: w30.sharpeRatio ?? null,
+    windows: a?.windows || [],
+    directionBias: a?.directionBias || rankRow?.directionBias || null,
+    assetFocus: stats?.summary?.assetFocus || [],
+    positionsCount: a?.positionsCount ?? null,
+    coverageRatio: a?.coverageRatio ?? null,
+    adjustedWinRate: a?.adjustedWinRate ?? null,
+    adjustedMedian: a?.adjustedMedian ?? null,
+    reasons: a?.reasons || [],
+    statsAvailable,
+    ...extra,
+  };
+}
+
+const uniqueIds = (ids) => [...new Set((ids || []).filter((n) => Number.isInteger(n)))];
+// Directory and stats reads cap at 50 ids upstream; chunk so a long
+// backer list resolves fully instead of silently dropping the tail.
+async function fetchTradersMap(ids) {
+  const unique = uniqueIds(ids).slice(0, 200);
+  const chunks = [];
+  for (let i = 0; i < unique.length; i += 50) chunks.push(unique.slice(i, i + 50));
+  const maps = await Promise.all(chunks.map((chunk) => getTradersByIds(chunk)));
+  return new Map(maps.flatMap((m) => [...m.entries()]));
+}
+async function fetchStatsMap(ids, cap = 50) {
+  const unique = uniqueIds(ids).slice(0, cap);
+  const chunks = [];
+  for (let i = 0; i < unique.length; i += 50) chunks.push(unique.slice(i, i + 50));
+  const maps = await Promise.all(chunks.map((chunk) => getTraderStatsMany(chunk)));
+  return new Map(maps.flatMap((m) => [...m.entries()]));
+}
+const rankMapFrom = (rankings) => new Map(
+  (rankings?.results || [])
+    .filter((r) => Number.isInteger(r.traderId ?? r.trader?.id))
+    .map((r) => [r.traderId ?? r.trader.id, {
+      ...r,
+      totalCandidates: rankings?.meta?.totalCandidates ?? null,
+      of: rankings?.meta?.totalCandidates ?? (rankings?.results || []).length,
+    }]),
+);
+// Rankings annotation for views that do not seed from rankings: a
+// failure leaves rank null and is disclosed, never replaced by sample.
+async function rankingsOrError() {
+  try {
+    return { rankings: await getTraderRankings(50), error: null };
+  } catch (err) {
+    return { rankings: null, error: { code: err.code || 'ERROR', message: err.message } };
+  }
+}
+// Rich rows for a list of ids, input order preserved, unresolved ids
+// omitted outright. No placeholder trader ever leaves the server.
+async function richRowsForIds(ids, { statsCap = 50, rankMap = new Map() } = {}) {
+  const unique = uniqueIds(ids);
+  const [traders, statsMap] = await Promise.all([
+    fetchTradersMap(unique), fetchStatsMap(unique, statsCap),
+  ]);
+  const statsIds = new Set(unique.slice(0, statsCap));
+  const rows = new Map();
+  for (const id of unique) {
+    const trader = traders.get(id);
+    if (!trader) continue;
+    rows.set(id, richTraderRow(trader, {
+      stats: statsMap.get(id) || null,
+      rankRow: rankMap.get(id) || null,
+      statsAvailable: statsIds.has(id),
+    }));
+  }
+  return rows;
+}
+const publicAssetOrNull = (a) => publicAsset(a) || null;
+function shapePositionRow(position, assets) {
+  const asset = publicAssetOrNull(assets?.get(position.assetId));
+  const perf = position.timeBasedPerformances || {};
+  return {
+    id: position.id ?? null,
+    traderId: position.traderId ?? null,
+    assetId: position.assetId ?? null,
+    asset,
+    assetTicker: asset?.ticker || position.quoteSymbol || null,
+    assetName: asset?.name || null,
+    direction: position.direction || null,
+    openAt: position.openAt || position.openedAt || null,
+    openedAt: position.openedAt || position.openAt || null,
+    openPrice: position.openPrice ?? null,
+    quoteSymbol: position.quoteSymbol || null,
+    openReturnPercent: position.openReturnPercent ?? null,
+    returns: {
+      '1D': perf['1D']?.returnPercentage ?? null,
+      '7D': perf['7D']?.returnPercentage ?? null,
+      '30D': perf['30D']?.returnPercentage ?? null,
+    },
+    return1d: perf['1D']?.returnPercentage ?? null,
+    return7d: perf['7D']?.returnPercentage ?? null,
+    return30d: perf['30D']?.returnPercentage ?? null,
+  };
+}
 
 async function boardPayload() {
   const signals = await getSignals();
@@ -202,11 +386,47 @@ async function traderLayerPayload(traderQuery) {
   if (!traderQuery) return null;
   const trader = await resolveTrader(traderQuery);
   if (!trader) return { notFound: true, query: traderQuery };
-  const [stats, positions, ranking] = await Promise.all([
-    getTraderStats(trader.id), getTraderPositions(trader.id), getTraderRanking(trader.id),
+  const [stats, positions, rankingsResult, topTheses, evidenceResult] = await Promise.all([
+    getTraderStats(trader.id),
+    getTraderPositions(trader.id),
+    rankingsOrError(),
+    getTopTheses(),
+    getEvidence({ traderId: trader.id, limit: 6 })
+      .then((evidence) => ({ evidence, error: null }))
+      .catch((err) => ({
+        evidence: { feed: [], events: [], messages: [], errors: {} },
+        error: { code: err.code || 'ERROR', message: err.message },
+      })),
   ]);
   const assessment = assessTrader(stats);
   const calls = bestWorstCalls(positions);
+  // Ranking straight from the rankings rows: the row carries its own
+  // rank, and meta carries the candidate count it was ranked within.
+  const rankRow = rankMapFrom(rankingsResult.rankings).get(trader.id) || null;
+  const ranking = rankRow ? {
+    rank: rankRow.rank ?? null,
+    of: rankRow.of ?? null,
+    totalCandidates: rankRow.totalCandidates ?? null,
+    returned: (rankingsResult.rankings?.results || []).length,
+    metric: 'win_rate',
+    window: '30D',
+    metricValue: rankRow.metricValue ?? null,
+    eventCount: rankRow.eventCount ?? null,
+    positionCount: rankRow.positionCount ?? null,
+    directionBias: rankRow.directionBias || null,
+    timeBasedPerformance: rankRow.timeBasedPerformance || null,
+    basis: rankRow.totalCandidates
+      ? `Centaur win rate ranking, 30D, at least 20 positions, ${rankRow.totalCandidates} ranked candidates`
+      : 'rank within the traders returned by the rankings read (win rate, 30D, at least 20 positions)',
+  } : null;
+  const richTrader = richTraderRow(trader, { stats, assessment, rankRow });
+  // Theses this trader backs, from the top theses read. Only
+  // latestSupport names backers there, so the basis says exactly that.
+  const thesesBackedRaw = (topTheses || [])
+    .filter((t) => (t.latestSupport || []).some((s) => s.traderId === trader.id))
+    .sort((a, b) => (b.importance || 0) - (a.importance || 0))
+    .slice(0, 10);
+  const evidence = evidenceResult.evidence;
   // Trader DNA and identity attribution inputs (src/product.js).
   // Records only: asset focus and retrieved positions as retrieved,
   // identity fields exactly as carried. Verified ownership and linked
@@ -214,22 +434,53 @@ async function traderLayerPayload(traderQuery) {
   // stays null so the UI reads unknown, never assumed.
   const assetFocus = stats?.summary?.assetFocus || [];
   const assetIds = [
-    ...calls.best, ...calls.worst,
-    ...(positions || []), ...assetFocus,
+    ...thesesBackedRaw.map((t) => ({ assetId: t.assetId })),
+    ...(evidence.events || []).map((e) => ({ assetId: e.assetId })),
+    ...(evidence.feed || []).flatMap((g) => [
+      ...(g.events || []).map((e) => ({ assetId: e.assetId ?? e.asset?.id })),
+      ...(g.views || []).map((v) => ({ assetId: v.assetId ?? v.asset?.id })),
+    ]),
+    ...calls.best, ...calls.worst, ...assetFocus,
+    ...(positions || []),
   ].map((c) => c.assetId).filter(Boolean);
   const assets = await getAssetsByIds(assetIds);
   const shapeCall = (c) => ({
     ...c,
-    asset: publicAsset(assets.get(c.assetId)) || { id: c.assetId, name: `Asset ${c.assetId}`, symbol: '', ticker: '' },
+    asset: publicAsset(assets.get(c.assetId)) || null,
+    assetId: c.assetId ?? null,
+    assetTicker: publicAsset(assets.get(c.assetId))?.ticker || null,
+    assetName: publicAsset(assets.get(c.assetId))?.name || null,
     sourceUrl: httpsOnly(c.sourceUrl) || httpsOnly(trader.source?.profileUrl),
   });
+  const recentPositions = [...(positions || [])]
+    .sort((a, b) => String(b.openAt || b.openedAt || '').localeCompare(String(a.openAt || a.openedAt || '')))
+    .slice(0, 10)
+    .map((p) => shapePositionRow(p, assets));
+  const thesesBacked = thesesBackedRaw.map((t) => {
+    const asset = t.assetId ? publicAsset(assets.get(t.assetId)) : null;
+    return {
+      id: t.id, title: t.title, side: t.side, statement: t.statement || null,
+      category: t.category || null, horizon: t.horizon || null, status: t.status || null,
+      importance: t.importance ?? null, backerCount: t.backerCount ?? null,
+      assetId: t.assetId || null, asset, assetTicker: asset?.ticker || null,
+      lastSupportAt: (t.latestSupport || []).find((s) => s.traderId === trader.id)?.at || null,
+    };
+  });
+  const traderMap = new Map([[trader.id, trader]]);
+  const evidenceFeed = (evidence.feed || []).map((g) => shapeFeedGroup(g, traderMap, assets));
+  const evidenceMessages = (evidence.messages || []).map((m) => shapeMessage(m, traderMap));
+  const evidenceEvents = (evidence.events || []).map((e) => shapeEvent(e, traderMap, assets));
   const tickerOf = (assetId) => publicAsset(assets.get(assetId)) || { ticker: null, name: null };
   return {
     trader: publicTrader(trader),
+    richTrader,
+    evidenceScore: richTrader?.evidenceScore ?? null,
+    evidence: richTrader?.evidence || null,
     identity: {
       centaurId: trader.id ?? null,
       name: trader.name || null,
       slug: trader.slug || null,
+      avatarUrl: httpsOnly(trader.avatarUrl) || httpsOnly(trader.source?.avatarUrl),
       sourcePlatform: trader.source?.platform || null,
       handle: trader.source?.handle || null,
       displayName: trader.source?.displayName || null,
@@ -267,20 +518,33 @@ async function traderLayerPayload(traderQuery) {
     },
     assessment,
     ranking,
+    rankingsError: rankingsResult.error,
     bestCalls: calls.best.map(shapeCall),
     worstCalls: calls.worst.map(shapeCall),
+    recentPositions,
+    thesesBacked,
+    thesesBackedBasis: 'top theses whose latestSupport names this trader; not every thesis the trader has ever backed',
+    evidenceFeed,
+    evidenceMessages,
+    evidenceEvents,
+    evidence: {
+      feed: evidenceFeed,
+      messages: evidenceMessages,
+      events: evidenceEvents,
+      errors: evidence.errors || {},
+      error: evidenceResult.error,
+    },
     note: 'Public calls tracked by Centaur. Not a full brokerage record.',
   };
 }
 
-async function tradersPayload(query) {
-  const traders = await searchTraders(query);
-  const rows = await Promise.all(traders.slice(0, 10).map(async (t) => {
-    const stats = await getTraderStats(t.id);
-    const a = assessTrader(stats);
-    return { trader: publicTrader(t), label: a.label, skillScore: a.skillScore, sampleSize: a.sampleSize };
-  }));
-  return { mode: mode(), traders: rows };
+async function tradersPayload(query, options = {}) {
+  // Same evidence-ranked rich rows as discover; the old alphabetical
+  // first ten with unproven rows first is gone.
+  const discover = await discoverPayload(query || '', 'evidence', {
+    pageSize: 50, ...options,
+  });
+  return { ...discover, mode: mode(), traders: discover.traders };
 }
 
 async function verdictPayload(query, traderQuery) {
@@ -299,21 +563,28 @@ async function verdictPayload(query, traderQuery) {
     ? applyTraderLayer(tradeVerdict, traderLayer.assessment)
     : { ...tradeVerdict, baseScore: tradeVerdict.score, traderAdjustment: 0, capped: false };
 
+  // Rich rows for every trader named on this asset. Positioning and
+  // specialist ids come first so the stats cap covers them before
+  // thesis backers. Unresolved ids are omitted, never placeholdered.
   const traderIds = [
-    ...(input.specialists?.specialists || []).map((s) => s.traderId),
     ...(assetStats?.summary?.topTraderIds?.long || []),
     ...(assetStats?.summary?.topTraderIds?.short || []),
+    ...(input.specialists?.specialists || []).map((s) => s.traderId),
     ...(theses || []).flatMap((t) => (t.latestSupport || []).map((s) => s.traderId)),
   ];
-  const traders = await getTradersByIds(traderIds);
-  const nameOf = (id) => publicTrader(traders.get(id)) || { id, name: `Trader ${id}`, handle: null };
+  const rankingsResult = await rankingsOrError();
+  const richById = await richRowsForIds(traderIds, {
+    statsCap: 50, rankMap: rankMapFrom(rankingsResult.rankings),
+  });
+  const richList = (ids, limit) => uniqueIds(ids)
+    .map((id) => richById.get(id)).filter(Boolean).slice(0, limit);
 
   const thesisShape = (t) => ({
     id: t.id, side: t.side, title: t.title, statement: t.statement,
     category: t.category, horizon: t.horizon, status: t.status,
     importance: t.importance, backerCount: t.backerCount,
     mustBeTrue: t.mustBeTrue, wrongIf: t.wrongIf,
-    backers: [...new Set((t.latestSupport || []).map((s) => s.traderId))].slice(0, 3).map(nameOf),
+    backers: richList((t.latestSupport || []).map((s) => s.traderId), 3),
   });
   const sortedTheses = [...new Map((theses || []).map((t) => [t.id ?? Symbol(), t])).values()]
     .sort((a, b) => (b.importance || 0) - (a.importance || 0));
@@ -357,13 +628,18 @@ async function verdictPayload(query, traderQuery) {
         : 'No ranked theses available on this asset right now.',
     },
     positioning: assetStats?.summary?.marketPositioning || null,
+    rankingsError: rankingsResult.error,
     topTraders: {
-      long: (assetStats?.summary?.topTraderIds?.long || []).slice(0, 4).map(nameOf),
-      short: (assetStats?.summary?.topTraderIds?.short || []).slice(0, 4).map(nameOf),
+      long: richList(assetStats?.summary?.topTraderIds?.long || [], 4),
+      short: richList(assetStats?.summary?.topTraderIds?.short || [], 4),
     },
-    specialists: (input.specialists?.specialists || []).map((s) => ({
-      trader: nameOf(s.traderId), evaluatedCount: s.evaluatedCount, winRatePercent: s.winRatePercent,
-    })),
+    specialists: (input.specialists?.specialists || [])
+      .filter((s) => richById.has(s.traderId))
+      .map((s) => ({
+        trader: richById.get(s.traderId),
+        traderId: s.traderId,
+        evaluatedCount: s.evaluatedCount, winRatePercent: s.winRatePercent,
+      })),
     thesesFor: sortedTheses.filter((t) => t.side === verdict.crowdDirection).slice(0, 3).map(thesisShape),
     thesesAgainst: sortedTheses.filter((t) => t.side && t.side !== verdict.crowdDirection && t.side !== 'both').slice(0, 3).map(thesisShape),
     raw: {
@@ -402,11 +678,20 @@ async function shapedSignalRows(rows, signals, extraFn) {
 async function thesisRows() {
   const theses = await getTopTheses();
   if (theses === null) return null;
-  const assetIds = [...new Set(theses.map((t) => t.assetId).filter(Boolean))];
-  const assets = await getAssetsByIds(assetIds);
-  const traderIds = theses.flatMap((t) => (t.latestSupport || []).map((x) => x.traderId));
-  const traders = await getTradersByIds(traderIds);
-  const uniqueTheses = [...new Map(theses.map((t) => [t.id ?? Symbol(), t])).values()];
+  const uniqueTheses = [...new Map(theses.map((t) => [t.id ?? Symbol(), t])).values()]
+    .sort((a, b) => (b.importance || 0) - (a.importance || 0));
+  const assetIds = [...new Set(uniqueTheses.map((t) => t.assetId).filter(Boolean))];
+  // Backers enriched as rich rows. Identity resolves for every backer;
+  // stats enrichment is capped at the first 50 backer ids in thesis
+  // importance order, and rows beyond the cap say statsAvailable false
+  // with null label and scores rather than a fake unproven read.
+  const traderIds = uniqueTheses.flatMap((t) => (t.latestSupport || []).map((x) => x.traderId));
+  const [assets, rankingsResult] = await Promise.all([
+    getAssetsByIds(assetIds), rankingsOrError(),
+  ]);
+  const richById = await richRowsForIds(traderIds, {
+    statsCap: 50, rankMap: rankMapFrom(rankingsResult.rankings),
+  });
   return uniqueTheses.map((t) => ({
     id: t.id, side: t.side, title: t.title, statement: t.statement,
     category: t.category, horizon: t.horizon, status: t.status,
@@ -415,37 +700,121 @@ async function thesisRows() {
     assetId: t.assetId || null,
     asset: t.assetId ? publicAsset(assets.get(t.assetId)) : null,
     assetTicker: t.assetId ? (publicAsset(assets.get(t.assetId))?.ticker || null) : null,
-    backers: [...new Set((t.latestSupport || []).map((x) => x.traderId))].slice(0, 4)
-      .map((id) => publicTrader(traders.get(id)) || { id, name: `Trader ${id}` }),
-  })).sort((a, b) => (b.importance || 0) - (a.importance || 0));
+    backers: uniqueIds((t.latestSupport || []).map((x) => x.traderId))
+      .map((id) => richById.get(id)).filter(Boolean).slice(0, 4),
+  }));
 }
 
-async function discoverPayload(query, sort) {
-  const traders = await searchTraders(query || '');
-  const statsMap = await getTraderStatsMany(traders.map((t) => t.id));
-  let rows = traders.map((t) => {
-    const a = assessTrader(statsMap.get(t.id) || null);
-    return {
-      trader: publicTrader(t), label: a.label, skillScore: a.skillScore,
-      sampleSize: a.sampleSize, confidence: a.confidence,
-      winRate30d: a.windows[2].winRatePercentage,
-      median30d: a.windows[2].medianReturnPercentage,
-      directionBias: a.directionBias,
-    };
-  });
+// Trader discovery. No query in live mode seeds from the Centaur
+// win-rate rankings top 50, never alphabetical directory order. A
+// query searches the directory (50 deep) and annotates rank where the
+// trader is ranked. Sample mode reads every fixture. Rows are rich
+// trader rows; filters and pagination apply after enrichment so label
+// and sample filters judge the real record.
+async function discoverPayload(query, sort = 'evidence', options = {}) {
+  const q = String(query || '').trim();
+  const sortKey = { winrate: 'winrate', winRate: 'winrate', win_rate: 'winrate' }[sort]
+    || (['evidence', 'skill', 'sample', 'audience', 'name'].includes(sort) ? sort : 'evidence');
+  const page = Math.min(1000, Math.max(1, Math.floor(Number(options.page) || 1)));
+  const pageSize = Math.min(50, Math.max(1, Math.floor(Number(options.pageSize) || 50)));
+  const platform = options.platform ? String(options.platform).trim().toLowerCase() : null;
+  const label = options.label ? String(options.label).trim().toLowerCase() : null;
+  const minSample = Number.isFinite(Number(options.minSample)) && options.minSample !== null
+    && options.minSample !== undefined && options.minSample !== ''
+    ? Math.max(0, Math.floor(Number(options.minSample))) : null;
+
+  let traders;
+  let rankings = null;
+  let rankingsError = null;
+  let seed;
+  if (!q && mode() === 'live') {
+    // Rankings failure here is the honest answer: falling back to
+    // alphabetical directory order would silently restore the bug.
+    rankings = await getTraderRankings(50);
+    seed = 'rankings';
+    const ids = uniqueIds((rankings.results || []).map((r) => r.traderId ?? r.trader?.id));
+    const tradersMap = await fetchTradersMap(ids);
+    traders = ids.map((id) => tradersMap.get(id)).filter(Boolean);
+  } else if (!q) {
+    seed = 'sample-fixtures';
+    const [all, rankingsResult] = await Promise.all([
+      searchTraders('', 50), rankingsOrError(),
+    ]);
+    traders = all;
+    rankings = rankingsResult.rankings;
+    rankingsError = rankingsResult.error;
+  } else {
+    seed = 'search';
+    const [found, rankingsResult] = await Promise.all([
+      searchTraders(q, 50), rankingsOrError(),
+    ]);
+    traders = found;
+    rankings = rankingsResult.rankings;
+    rankingsError = rankingsResult.error;
+  }
+  const rankMap = rankMapFrom(rankings);
+  const statsMap = await fetchStatsMap(traders.map((t) => t.id), 50);
+  let rows = traders
+    .map((t) => richTraderRow(t, {
+      stats: statsMap.get(t.id) || null,
+      rankRow: rankMap.get(t.id) || null,
+    }))
+    .filter(Boolean);
+  const totalBeforeFilters = rows.length;
+  if (platform) rows = rows.filter((r) => (r.platform || '').toLowerCase() === platform);
+  if (label) rows = rows.filter((r) => (r.label || '').toLowerCase() === label);
+  if (minSample !== null) rows = rows.filter((r) => (r.sampleSize || 0) >= minSample);
+  const nullLast = (v) => (v === null || v === undefined ? -Infinity : v);
   const sorters = {
-    skill: (a, b) => b.skillScore - a.skillScore,
-    sample: (a, b) => b.sampleSize - a.sampleSize,
-    audience: (a, b) => (b.trader.audienceCount || 0) - (a.trader.audienceCount || 0),
-    name: (a, b) => a.trader.name.localeCompare(b.trader.name),
+    evidence: (a, b) => nullLast(b.evidenceScore) - nullLast(a.evidenceScore)
+      || nullLast(b.skillScore) - nullLast(a.skillScore)
+      || (b.sampleSize || 0) - (a.sampleSize || 0),
+    skill: (a, b) => nullLast(b.skillScore) - nullLast(a.skillScore)
+      || (b.sampleSize || 0) - (a.sampleSize || 0),
+    sample: (a, b) => (b.sampleSize || 0) - (a.sampleSize || 0)
+      || nullLast(b.evidenceScore) - nullLast(a.evidenceScore),
+    audience: (a, b) => (b.audienceCount || 0) - (a.audienceCount || 0),
+    name: (a, b) => String(a.name || '').localeCompare(String(b.name || '')),
+    winrate: (a, b) => nullLast(b.winRate30d) - nullLast(a.winRate30d)
+      || (b.sampleSize || 0) - (a.sampleSize || 0),
   };
-  rows.sort(sorters[sort] || sorters.skill);
-  return { mode: mode(), traders: rows };
+  rows.sort(sorters[sortKey]);
+  const total = rows.length;
+  const start = (page - 1) * pageSize;
+  const pageRows = rows.slice(start, start + pageSize);
+  return {
+    mode: mode(),
+    generatedAt: new Date().toISOString(),
+    query: q || null,
+    sort: sortKey,
+    seed,
+    filters: { platform, label, minSample },
+    traders: pageRows,
+    total,
+    totalBeforeFilters,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    hasMore: start + pageRows.length < total,
+    rankedCandidates: rankings?.meta?.totalCandidates ?? null,
+    rankingsReturned: (rankings?.results || []).length || null,
+    rankingsBasis: rankings
+      ? 'Centaur win rate rankings, 30D, at least 20 positions'
+      : null,
+    rankingsError,
+  };
 }
 
 async function overviewPayload() {
-  const [signals, board, discover, theses] = await Promise.all([
-    getSignals(), boardPayload(), discoverPayload('', 'skill'), thesisRows(),
+  const [signals, board, discover, theses, evidenceResult] = await Promise.all([
+    getSignals(), boardPayload(),
+    discoverPayload('', 'evidence', { pageSize: 50 }), thesisRows(),
+    getEvidence({ limit: 12 })
+      .then((evidence) => ({ evidence, error: null }))
+      .catch((err) => ({
+        evidence: { feed: [], events: [], messages: [], errors: {} },
+        error: { code: err.code || 'ERROR', message: err.message },
+      })),
   ]);
   const disagreementRaw = [...(signals.smartMoney?.results || [])]
     .filter((r) => r.smart?.direction && r.crowd?.direction && r.smart.direction !== r.crowd.direction)
@@ -475,6 +844,106 @@ async function overviewPayload() {
     available: Boolean(view),
     error: signals._errors?.[key] || null,
   }));
+  // Live trader infusion: top eight evidence-ranked rich rows, each
+  // with its most recent call. Positions are read individually for the
+  // top six (bounded); the feed is the fallback match for the rest.
+  const evidence = evidenceResult.evidence;
+  const topRows = discover.traders.slice(0, 8);
+  const positionsByTrader = await getTraderPositionsMany(
+    topRows.slice(0, 6).map((r) => r.id), 20,
+  );
+  const portfoliosRaw = [...(signals.leadersBook?.portfolios || [])]
+    .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity))
+    .slice(0, 6);
+  const discoverById = new Map(discover.traders.map((r) => [r.id, r]));
+  const leaderRichById = await richRowsForIds(
+    portfoliosRaw.map((p) => p.traderId).filter((id) => !discoverById.has(id)),
+    { statsCap: 50 },
+  );
+  for (const [id, row] of discoverById) {
+    if (portfoliosRaw.some((p) => p.traderId === id)) leaderRichById.set(id, row);
+  }
+  const activityTraderIds = uniqueIds([
+    ...(evidence.feed || []).map((g) => g.trader?.id),
+    ...(evidence.events || []).map((e) => e.traderId),
+    ...(evidence.messages || []).map((m) => m.traderId),
+  ]);
+  const activityTraders = await fetchTradersMap(activityTraderIds);
+  // Asset read caps at 100 ids: latest call per top trader first,
+  // then leaders positions, then activity assets.
+  const latestPositionAssetIds = topRows.slice(0, 6).map((row) => {
+    const positions = [...(positionsByTrader.get(row.id) || [])]
+      .sort((a, b) => String(b.openAt || b.openedAt || '')
+        .localeCompare(String(a.openAt || a.openedAt || '')));
+    return positions[0]?.assetId;
+  });
+  const overviewAssetIds = uniqueIds([
+    ...latestPositionAssetIds,
+    ...portfoliosRaw.flatMap((p) => (p.positions || []).slice(0, 12).map((x) => x.assetId)),
+    ...(evidence.events || []).map((e) => e.assetId),
+    ...(evidence.feed || []).flatMap((g) => [
+      ...(g.events || []).map((e) => e.assetId ?? e.asset?.id),
+      ...(g.views || []).map((v) => v.assetId ?? v.asset?.id),
+    ]),
+  ]);
+  const overviewAssets = await getAssetsByIds(overviewAssetIds);
+  const recentTraderActivity = (evidence.feed || []).slice(0, 8)
+    .map((g) => shapeFeedGroup(g, activityTraders, overviewAssets));
+  const feedByTrader = new Map();
+  for (const item of recentTraderActivity) {
+    if (item.trader?.id && !feedByTrader.has(item.trader.id)) {
+      feedByTrader.set(item.trader.id, item);
+    }
+  }
+  const topTraders = topRows.map((row) => {
+    const positions = [...(positionsByTrader.get(row.id) || [])]
+      .sort((a, b) => String(b.openAt || b.openedAt || '')
+        .localeCompare(String(a.openAt || a.openedAt || '')));
+    let recentCall = null;
+    if (positions.length) {
+      recentCall = { kind: 'position', ...shapePositionRow(positions[0], overviewAssets) };
+    } else if (feedByTrader.has(row.id)) {
+      const item = feedByTrader.get(row.id);
+      const first = item.events[0] || item.views[0] || null;
+      recentCall = {
+        kind: 'feed',
+        at: item.writtenAt,
+        openAt: item.writtenAt,
+        direction: first?.direction || null,
+        asset: first?.asset || null,
+        assetTicker: first?.asset?.ticker || null,
+        assetName: first?.asset?.name || null,
+        text: item.text,
+        url: item.url,
+        platform: item.platform,
+      };
+    }
+    return { ...row, recentCall };
+  });
+  const leadersPortfolios = portfoliosRaw
+    .filter((p) => leaderRichById.has(p.traderId))
+    .map((p) => ({
+      trader: leaderRichById.get(p.traderId),
+      traderId: p.traderId,
+      rank: p.rank ?? null,
+      medianReturnPercent: p.medianReturnPercent ?? null,
+      evaluatedCount: p.evaluatedCount ?? null,
+      positions: (p.positions || []).slice(0, 12).map((x) => {
+        const asset = publicAsset(overviewAssets.get(x.assetId));
+        return {
+          assetId: x.assetId ?? null,
+          asset,
+          assetTicker: asset?.ticker || null,
+          assetName: asset?.name || null,
+          direction: x.direction || null,
+          openReturnPercent: x.openReturnPercent ?? null,
+          openedAt: x.openedAt || x.openAt || null,
+          openAt: x.openAt || x.openedAt || null,
+        };
+      }),
+      positionsReturned: Math.min(12, (p.positions || []).length),
+      positionsTotal: (p.positions || []).length,
+    }));
   // Data driven example defaults. In live mode these are real tracked
   // traders and assets from the retrieved records. Sample identities can
   // only appear when the server itself is in sample mode.
@@ -485,8 +954,16 @@ async function overviewPayload() {
     .sort((a, b) => a.skillScore - b.skillScore)[0] || null;
   const exampleAssetRow = board.crowded[0] || disagreement[0] || trending[0] || board.early[0] || null;
   const traderRef = (t) => t && ({
+    id: t.trader.id,
     name: t.trader.name, ref: t.trader.slug || t.trader.handle || t.trader.name,
+    slug: t.trader.slug, displayName: t.trader.displayName,
+    avatarUrl: t.trader.avatarUrl, handle: t.trader.handle,
+    platform: t.trader.platform, audienceCount: t.trader.audienceCount,
+    profileUrl: t.trader.profileUrl,
     label: t.label, skillScore: t.skillScore, sampleSize: t.sampleSize,
+    confidence: t.confidence, evidenceScore: t.evidenceScore, rank: t.rank,
+    winRate30d: t.winRate30d, median30d: t.median30d,
+    trader: t.trader,
   });
   const examples = {
     asset: exampleAssetRow ? { ticker: exampleAssetRow.asset.ticker, name: exampleAssetRow.asset.name } : null,
@@ -504,8 +981,12 @@ async function overviewPayload() {
       earlyCount: board.early.length,
       disagreementCount: disagreement.length,
       provenTraders: discover.traders.filter((t) => t.label === 'Proven').length,
-      provenTradersBasis: 'proven among the traders shown in this read, not the full tracked universe',
-      trackedTradersShown: discover.traders.length,
+      provenTradersBasis: discover.seed === 'rankings' && discover.rankedCandidates
+        ? `proven among the ${discover.traders.length} ranked traders read, from ${discover.rankedCandidates} ranked candidates, not the full tracked universe`
+        : 'proven among the traders shown in this read, not the full tracked universe',
+      rankedCandidates: discover.rankedCandidates,
+      rankedTradersRead: discover.traders.filter((t) => t.rank).length,
+      trackedTradersShown: topTraders.length,
       thesesShown: theses ? theses.length : 0,
     },
     crowded: board.crowded,
@@ -515,7 +996,10 @@ async function overviewPayload() {
     leaders,
     positionViews,
     disagreement,
-    topTraders: discover.traders.slice(0, 6),
+    topTraders,
+    recentTraderActivity,
+    recentTraderActivityError: evidenceResult.error,
+    leadersPortfolios,
     examples,
     scoreNote: 'Row scores are quick scores from positioning signals only. Open an asset for the full verdict with theses, positioning detail and the trader layer.',
     thesisDevelopments: (theses || []).slice(0, 6),
@@ -558,7 +1042,7 @@ async function searchPayload(query) {
   const q = String(query || '').trim();
   if (!q) return { mode: mode(), assets: [], traders: [], theses: [] };
   const [assets, discover, theses] = await Promise.all([
-    assetsPayload(q), discoverPayload(q, 'skill'), thesisRows(),
+    assetsPayload(q), discoverPayload(q, 'evidence'), thesisRows(),
   ]);
   const lower = q.toLowerCase();
   return {
@@ -577,14 +1061,14 @@ async function aiPayload(question) {
   if (parsed.asset) verdict = await verdictPayload(parsed.asset, '');
   let compare = [];
   if (parsed.intent === 'compare') {
-    const discover = await discoverPayload('', 'skill');
+    const discover = await discoverPayload('', 'evidence', { pageSize: 50 });
     const lower = question.toLowerCase();
     const named = discover.traders.filter((t) =>
       lower.includes(t.trader.name.toLowerCase()) || (t.trader.handle && lower.includes(t.trader.handle.toLowerCase())));
     const picks = named.length >= 2 ? named : discover.traders.slice(0, 2);
     compare = (await comparePayload(picks.map((t) => t.trader.slug || t.trader.name))).traders;
   }
-  const discover = await discoverPayload('', 'skill');
+  const discover = await discoverPayload('', 'evidence', { pageSize: 50 });
   const calcTimes = Object.values(verdict?.provenance?.calculationTimes || {}).filter(Boolean).sort();
   const result = answerQuestion(question, {
     mode: mode(), overview, verdict, traders: discover.traders, compare,
@@ -607,7 +1091,7 @@ async function aiPayload(question) {
 // resolveWatch tool only validates the target against tracked records.
 async function agentPayload(question) {
   const result = await runGuardianAgent(question, {
-    listTraders: async () => (await discoverPayload('', 'skill')).traders,
+    listTraders: async () => (await discoverPayload('', 'evidence', { pageSize: 50 })).traders,
     checkAsset: (asset, traderRef) => verdictPayload(asset, traderRef || ''),
     traderReceipts: (ref) => traderLayerPayload(ref),
     compareTraders: async (refs) => (await comparePayload(refs)).traders,
@@ -645,12 +1129,116 @@ async function agentPayload(question) {
   return { ...result, generatedAt: new Date().toISOString(), layer: 'interpretation', layerNote: 'Guardian reading grounded in the cited verified records. Interpretation is not fact. Calculated scores inside cite the published formula in Settings.' };
 }
 
+// Evidence shaping with full identity. A resolved directory record
+// wins; otherwise the source identity carried on the feed or message
+// record is the identity (real retrieved data). When neither exists
+// trader is null and traderId stands alone. Placeholder names are
+// never invented.
+function evidenceTrader(traderId, identity, tradersMap, feedTrader = null) {
+  const resolved = traderId ? tradersMap?.get(traderId) : null;
+  if (resolved) return publicTrader(resolved);
+  if (feedTrader?.name || feedTrader?.avatarUrl) {
+    return publicTrader({
+      ...feedTrader,
+      id: feedTrader.id ?? traderId ?? null,
+      source: identity || feedTrader.source || null,
+    });
+  }
+  return publicIdentity(identity, traderId ?? null);
+}
+function evidenceAsset(assetId, inlineAsset, assetsMap) {
+  const resolved = assetId ? publicAsset(assetsMap?.get(assetId)) : null;
+  if (resolved) return resolved;
+  if (inlineAsset?.name || inlineAsset?.symbol) {
+    return {
+      id: inlineAsset.id ?? assetId ?? null,
+      name: inlineAsset.name || null,
+      symbol: inlineAsset.symbol || null,
+      slug: inlineAsset.slug || null,
+      assetClass: inlineAsset.assetClass || null,
+      ticker: inlineAsset.ticker || inlineAsset.symbol || null,
+    };
+  }
+  return null;
+}
+function shapeFeedGroup(group, tradersMap, assetsMap) {
+  const identity = group.source?.identity || null;
+  const traderId = group.trader?.id ?? null;
+  const trader = evidenceTrader(traderId, identity, tradersMap, group.trader);
+  const shapeRef = (ref) => {
+    const assetId = ref.assetId ?? ref.asset?.id ?? null;
+    const asset = evidenceAsset(assetId, ref.asset, assetsMap);
+    return {
+      id: ref.id, type: ref.type || null, direction: ref.direction || null,
+      assetId, asset,
+      assetTicker: asset?.ticker || null,
+      assetName: asset?.name || null,
+      assumed: ref.assumed === true, autoGenerated: ref.autoGenerated === true,
+    };
+  };
+  return {
+    id: group.id, writtenAt: group.writtenAt,
+    platform: group.source?.platform || identity?.platform || trader?.platform || null,
+    text: (group.source?.text || '').slice(0, 600),
+    url: httpsOnly(group.source?.url),
+    trader,
+    traderId,
+    identity: trader?.source || publicSource(identity) || null,
+    events: (group.events || []).map(shapeRef),
+    views: (group.views || []).map(shapeRef),
+  };
+}
+function shapeEvent(event, tradersMap, assetsMap) {
+  const asset = evidenceAsset(event.assetId, event.asset, assetsMap);
+  return {
+    id: event.id, type: event.type, direction: event.direction || null,
+    price: event.price ?? null, quoteSymbol: event.quoteSymbol || null,
+    timeOfEvent: event.timeOfEvent, assumed: event.assumed === true,
+    retrospective: event.retrospective === true, autoGenerated: event.autoGenerated === true,
+    trader: evidenceTrader(event.traderId, event.source?.identity || null, tradersMap),
+    traderId: event.traderId ?? null,
+    asset, assetId: event.assetId ?? null,
+    assetTicker: asset?.ticker || null,
+    assetName: asset?.name || null,
+    messageId: event.messageId || null, priceStatus: event.priceStatus || null,
+  };
+}
+function shapeMessage(message, tradersMap) {
+  const identity = message.source?.identity || null;
+  const trader = evidenceTrader(message.traderId, identity, tradersMap);
+  return {
+    id: message.id,
+    trader,
+    traderId: message.traderId ?? null,
+    identity: trader?.source || publicSource(identity) || null,
+    platform: message.source?.platform || message.source?.preview?.platform
+      || identity?.platform || trader?.platform || null,
+    handle: identity?.handle || trader?.handle || null,
+    displayName: identity?.displayName || trader?.displayName || null,
+    avatarUrl: httpsOnly(identity?.avatarUrl) || trader?.avatarUrl || null,
+    audienceCount: identity?.audienceCount ?? trader?.audienceCount ?? null,
+    profileUrl: httpsOnly(identity?.profileUrl) || trader?.profileUrl || null,
+    writtenAt: message.source?.preview?.writtenAt || null,
+    text: (message.source?.preview?.text || '').slice(0, 600),
+    url: httpsOnly(message.source?.preview?.url),
+    isReply: message.source?.preview?.isReply === true,
+    isQuote: message.source?.preview?.isQuote === true,
+  };
+}
+
 async function thesisDetailPayload(id) {
   const detail = await getThesisDetail(id);
   if (!detail) return null;
   const thesis = detail.thesis || {};
   const assetId = thesis.assetId || null;
-  const assets = assetId ? await getAssetsByIds([assetId]) : new Map();
+  const backerItems = detail.backers?.items || [];
+  const [assets, rankingsResult] = await Promise.all([
+    assetId ? getAssetsByIds([assetId]) : Promise.resolve(new Map()),
+    rankingsOrError(),
+  ]);
+  const richById = await richRowsForIds(backerItems.map((b) => b.traderId), {
+    statsCap: 50, rankMap: rankMapFrom(rankingsResult.rankings),
+  });
   const asset = assetId ? publicAsset(assets.get(assetId)) : null;
   return {
     mode: mode(),
@@ -667,14 +1255,38 @@ async function thesisDetailPayload(id) {
       supportCounts: thesis.supportCounts || null,
       debate: thesis.debate || null, end: thesis.end || null,
     },
+    rankingsError: rankingsResult.error,
     backers: {
       total: detail.backers?.total ?? thesis.backerCount ?? 0,
-      returned: detail.backers?.returned ?? (detail.backers?.items || []).length,
-      items: (detail.backers?.items || []).map((b) => ({
-        traderId: b.traderId, traderName: b.traderName, weight: b.weight ?? null,
-        counts: b.counts ?? null, lastSupportAt: b.lastSupportAt || null,
-        reasonsTotal: b.reasonsTotal ?? null,
-      })),
+      returned: detail.backers?.returned ?? backerItems.length,
+      items: backerItems.map((b) => {
+        const rich = richById.get(b.traderId) || null;
+        // A detail-supplied name is real only when it is not the old
+        // placeholder shape. Unresolved backers keep their weight and
+        // timing with trader and traderName null.
+        const detailName = b.traderName && !isPlaceholderTraderName(b.traderName, b.traderId)
+          ? b.traderName : null;
+        return {
+          traderId: b.traderId,
+          traderName: rich?.name || detailName,
+          trader: rich,
+          label: rich?.label ?? null,
+          skillScore: rich?.skillScore ?? null,
+          sampleSize: rich?.sampleSize ?? null,
+          confidence: rich?.confidence ?? null,
+          evidenceScore: rich?.evidenceScore ?? null,
+          rank: rich?.rank ?? null,
+          weight: b.weight ?? null,
+          counts: b.counts ?? null,
+          muted: b.muted ?? null,
+          firstVoicedAt: b.firstVoicedAt || null,
+          lastVoicedAt: b.lastVoicedAt || null,
+          lastSupportAt: b.lastSupportAt || null,
+          holding: b.holding ?? null,
+          reasonsTotal: b.reasonsTotal ?? null,
+          reasons: b.reasons || [],
+        };
+      }),
     },
     links: {
       total: detail.links?.total ?? 0,
@@ -701,14 +1313,22 @@ async function evidencePayload(traderQuery, assetQuery) {
   const evidence = await getEvidence({
     traderId: trader?.id || null, assetId: asset?.id || null, limit: 12,
   });
-  const traderIds = [...new Set([
+  const traderIds = uniqueIds([
+    ...(evidence.feed || []).map((g) => g.trader?.id),
     ...(evidence.events || []).map((e) => e.traderId),
     ...(evidence.messages || []).map((m) => m.traderId),
-  ].filter(Boolean))];
-  const assetIds = [...new Set((evidence.events || []).map((e) => e.assetId).filter(Boolean))];
-  const [traders, assets] = await Promise.all([getTradersByIds(traderIds), getAssetsByIds(assetIds)]);
-  const traderName = (id) => publicTrader(traders.get(id)) || { id, name: `Trader ${id}` };
-  const assetName = (id) => publicAsset(assets.get(id)) || { id, name: `Asset ${id}`, ticker: '' };
+  ]);
+  const assetIds = uniqueIds([
+    ...(evidence.events || []).map((e) => e.assetId),
+    ...(evidence.feed || []).flatMap((g) => [
+      ...(g.events || []).map((e) => e.assetId ?? e.asset?.id),
+      ...(g.views || []).map((v) => v.assetId ?? v.asset?.id),
+    ]),
+  ]);
+  const [traders, assets] = await Promise.all([
+    fetchTradersMap(traderIds), getAssetsByIds(assetIds),
+  ]);
+  if (trader && !traders.has(trader.id)) traders.set(trader.id, trader);
   return {
     mode: mode(),
     generatedAt: new Date().toISOString(),
@@ -719,44 +1339,33 @@ async function evidencePayload(traderQuery, assetQuery) {
       assetQuery: assetQuery || null,
     },
     errors: evidence.errors || {},
-    feed: (evidence.feed || []).map((g) => ({
-      id: g.id, writtenAt: g.writtenAt,
-      platform: g.source?.platform || null,
-      text: (g.source?.text || '').slice(0, 600),
-      url: httpsOnly(g.source?.url),
-      trader: g.trader ? { id: g.trader.id, name: g.trader.name, slug: g.trader.slug || null } : null,
-      events: (g.events || []).map((e) => ({
-        id: e.id, type: e.type, direction: e.direction || null,
-        asset: e.asset ? { id: e.asset.id, name: e.asset.name, symbol: e.asset.symbol } : assetName(e.assetId),
-        assumed: e.assumed === true, autoGenerated: e.autoGenerated === true,
-      })),
-      views: (g.views || []).map((v) => ({
-        id: v.id, direction: v.direction || null,
-        asset: v.asset ? { id: v.asset.id, name: v.asset.name, symbol: v.asset.symbol } : assetName(v.assetId),
-      })),
-    })),
-    events: (evidence.events || []).map((e) => ({
-      id: e.id, type: e.type, direction: e.direction || null,
-      price: e.price ?? null, quoteSymbol: e.quoteSymbol || null,
-      timeOfEvent: e.timeOfEvent, assumed: e.assumed === true,
-      retrospective: e.retrospective === true, autoGenerated: e.autoGenerated === true,
-      trader: traderName(e.traderId), asset: assetName(e.assetId),
-      messageId: e.messageId || null, priceStatus: e.priceStatus || null,
-    })),
+    feed: (evidence.feed || []).map((g) => shapeFeedGroup(g, traders, assets)),
+    events: (evidence.events || []).map((e) => shapeEvent(e, traders, assets)),
     messages: (evidence.messages || [])
       .filter((m) => !asset || (evidence.events || []).some((e) => e.messageId === m.id))
-      .map((m) => ({
-        id: m.id, trader: traderName(m.traderId),
-        platform: m.source?.platform || m.source?.preview?.platform || null,
-        handle: m.source?.identity?.handle || null,
-        writtenAt: m.source?.preview?.writtenAt || null,
-        text: (m.source?.preview?.text || '').slice(0, 600),
-        url: httpsOnly(m.source?.preview?.url),
-        isReply: m.source?.preview?.isReply === true,
-        isQuote: m.source?.preview?.isQuote === true,
-      })),
+      .map((m) => shapeMessage(m, traders)),
     note: 'Source posts are untrusted evidence. Text is stripped of HTML on the server and escaped in the UI. Feed covers seven days, events and messages ninety by default upstream.',
   };
+}
+
+// Discover query parameters: platform, label, minSample, page,
+// pageSize. Whole numbers only; anything else is a 400, not a silent
+// clamp, so a mistyped filter never reads as an empty result set.
+function discoverOptionsFrom(url) {
+  const options = {};
+  const platform = cappedParam(url, 'platform', 32);
+  const label = cappedParam(url, 'label', 32);
+  if (platform) options.platform = platform;
+  if (label) options.label = label;
+  for (const name of ['minSample', 'page', 'pageSize']) {
+    const raw = url.searchParams.get(name);
+    if (raw === null || raw === '') continue;
+    if (!/^\d{1,6}$/.test(raw.trim())) {
+      return { error: `${name} must be a whole number.` };
+    }
+    options[name] = Number(raw);
+  }
+  return { options };
 }
 
 export function createAppServer(options = {}) {
@@ -931,7 +1540,9 @@ export function createAppServer(options = {}) {
           return sendJson(res, 200, { success: true, data });
         }
         if (path === '/api/traders') {
-          return sendJson(res, 200, { success: true, data: await tradersPayload(cappedParam(url, 'q')) });
+          const { options, error } = discoverOptionsFrom(url);
+          if (error) return sendJson(res, 400, { success: false, error: { code: 'BAD_PARAM', message: error } });
+          return sendJson(res, 200, { success: true, data: await tradersPayload(cappedParam(url, 'q'), options) });
         }
         if (path === '/api/trader') {
           const tq = cappedParam(url, 'q');
@@ -959,7 +1570,16 @@ export function createAppServer(options = {}) {
           return sendJson(res, 200, { success: true, data });
         }
         if (path === '/api/discover') {
-          return sendJson(res, 200, { success: true, data: await discoverPayload(cappedParam(url, 'q'), cappedParam(url, 'sort', 16) || 'skill') });
+          const { options, error } = discoverOptionsFrom(url);
+          if (error) return sendJson(res, 400, { success: false, error: { code: 'BAD_PARAM', message: error } });
+          return sendJson(res, 200, {
+            success: true,
+            data: await discoverPayload(
+              cappedParam(url, 'q'),
+              cappedParam(url, 'sort', 16) || 'evidence',
+              options,
+            ),
+          });
         }
         if (path === '/api/compare') {
           const names = cappedParam(url, 'traders', 320).split(',').map((x) => x.trim().slice(0, 64)).filter(Boolean);
@@ -1044,6 +1664,7 @@ export function createAppServer(options = {}) {
               weights: WEIGHTS,
               thresholds: THRESHOLDS,
               traderRule: TRADER_RULE,
+              evidenceRule: EVIDENCE_RULE,
               positionIntelligenceViews: ['Trending', 'Specialist Ideas', 'Early Opportunities', 'Crowd Fade', 'Smart Money vs Crowd', "Leaders' Book"],
               pendingRelease: 'The documented pending release asset positioning read is deliberately not depended on anywhere in TRIAD until access is confirmed.',
               auth: 'REST reads use a server side API key sent as a header from the server only. Centaur MCP uses OAuth rather than API keys. TRIAD uses REST, so no OAuth flow is claimed.',
@@ -1074,7 +1695,7 @@ export function createAppServer(options = {}) {
                   ? ['curl "/api/verdict?q=NVDA&trader=basispoint" shows the trader layer drag and cap (sample identities, sample mode only)',
                      'curl "/api/trader?q=northpeakdesk" returns the trader receipts (sample mode only)']
                   : ['curl /api/overview returns data driven example traders and assets for live defaults',
-                     'curl "/api/discover?sort=skill" returns tracked traders ranked by skill']),
+                     'curl "/api/discover?sort=evidence" returns ranked traders by evidence strength']),
               ],
             },
           });

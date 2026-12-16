@@ -83,7 +83,7 @@ function extractTraders(question, traders = []) {
   for (const row of traders || []) {
     const trader = row?.trader || row;
     if (!trader?.name) continue;
-    const variants = [trader.name, trader.handle, trader.slug,
+    const variants = [trader.name, trader.displayName, trader.handle, trader.slug,
       trader.slug ? trader.slug.replace(/-/g, ' ') : null]
       .filter(Boolean).map((v) => String(v).toLowerCase());
     let best = null;

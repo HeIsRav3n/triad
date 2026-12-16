@@ -48,7 +48,7 @@ export function contentSecurityPolicy({ transitionalInline = true } = {}) {
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self'",
-    "img-src 'self' data:",
+    "img-src 'self' data: https:",
     "font-src 'self'",
     "connect-src 'self'",
     "media-src 'self'",
