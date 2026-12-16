@@ -27,8 +27,10 @@ test('storage SQL is parameterized, mode separated and owner scoped', async () =
   const query = async (text, params) => { calls.push({ text, params }); return [{ id: 'row1', ok: 1 }]; };
   const storage = createStorage({ query, env: {} });
   await storage.saveSnapshot({ snapshotKey: 'six-views', payload: { a: 1 }, mode: 'live', asOf: '2026-12-16T06:00:00Z' });
-  assert.match(calls[0].text, /on conflict \(snapshot_key, as_of\)/);
-  assert.ok(!calls[0].text.includes('six-views'));
+  const insert = calls.find((c) => /insert into public\.data_snapshots/.test(c.text));
+  assert.match(insert.text, /on conflict \(snapshot_key, as_of\)/);
+  assert.ok(!insert.text.includes('six-views'));
+  assert.ok(calls.indexOf(insert) > 0, 'auto-schema DDL runs before first insert');
   await assert.rejects(() => storage.saveSnapshot({ snapshotKey: 'x', payload: {}, mode: 'mixed', asOf: 'now' }), /never mixed/);
   await storage.listReports('user-1');
   assert.match(calls.at(-1).text, /where user_id = \$1/);

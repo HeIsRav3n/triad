@@ -474,9 +474,12 @@ test('postgres store over mocked query executor saves and reloads bundles', asyn
   assert.equal(store.kind, 'postgres');
   const appended = await store.append(bundle);
   assert.equal(appended.durable, true);
-  assert.match(calls[0].text, /on conflict \(snapshot_key, as_of\)/);
-  assert.ok(!calls[0].text.includes('secretpass'));
+  // Auto-schema DDL bootstraps the empty database before first insert.
+  assert.match(calls[0].text, /create table if not exists public\.data_snapshots/);
+  const insert = calls.find((c) => c.text.startsWith('insert'));
+  assert.match(insert.text, /on conflict \(snapshot_key, as_of\)/);
+  assert.ok(calls.every((c) => !c.text.includes('secretpass')));
   const loaded = await store.loadAll();
   assert.equal(loaded.bundles[0].id, bundle.id);
-  assert.match(calls[1].text, /order by as_of asc/);
+  assert.match(calls.at(-1).text, /order by as_of asc/);
 });

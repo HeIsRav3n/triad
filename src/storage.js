@@ -69,18 +69,101 @@ export async function createExecutor(env = process.env, { query = null, importMo
 
 const SNAPSHOT_KINDS = ['positioning', 'trader_stats', 'theses', 'assets', 'verdict_inputs'];
 
+// Idempotent auto-schema bootstrap. The live Neon database was created
+// empty and the shipped migrations were never applied, so the first
+// snapshot insert failed 42P01 (undefined table) and history fell back
+// to ephemeral local storage. The adapter now creates the minimal
+// tables it actually queries, IF NOT EXISTS only: no drops, no alters,
+// no destructive change to a database where migrations already ran.
+// Column shapes match supabase/migrations data_snapshots exactly;
+// account tables use text user_id (Better Auth ids on Neon, no
+// auth.users FK) instead of the Supabase uuid FK variant.
+export const SNAPSHOT_SCHEMA_STATEMENTS = [
+  `create table if not exists public.data_snapshots (
+     id uuid primary key default gen_random_uuid(),
+     snapshot_key text not null,
+     kind text not null check (kind in ('positioning', 'trader_stats', 'theses', 'assets', 'verdict_inputs')),
+     asset_key text,
+     payload jsonb not null,
+     mode text not null check (mode in ('live', 'sample')),
+     as_of timestamptz not null,
+     created_at timestamptz not null default now(),
+     unique (snapshot_key, as_of)
+   )`,
+  // Covers a pre-existing table created without the unique constraint:
+  // the insert's ON CONFLICT (snapshot_key, as_of) needs this arbiter.
+  'create unique index if not exists data_snapshots_key_asof_uidx on public.data_snapshots (snapshot_key, as_of)',
+  'create index if not exists data_snapshots_kind_idx on public.data_snapshots (kind, as_of desc)',
+  'create index if not exists data_snapshots_asset_idx on public.data_snapshots (asset_key, as_of desc)',
+];
+
+export const ACCOUNT_SCHEMA_STATEMENTS = [
+  `create table if not exists public.intelligence_reports (
+     id uuid primary key default gen_random_uuid(),
+     user_id text not null,
+     report_type text not null check (report_type in ('combined', 'asset', 'positioning', 'thesis', 'trader')),
+     title text not null,
+     asset_key text,
+     trader_key text,
+     mode text not null check (mode in ('live', 'sample')),
+     payload jsonb not null,
+     created_at timestamptz not null default now()
+   )`,
+  'create index if not exists intelligence_reports_user_idx on public.intelligence_reports (user_id, created_at desc)',
+  `create table if not exists public.watchlists (
+     id uuid primary key default gen_random_uuid(),
+     user_id text not null,
+     name text not null check (char_length(name) between 1 and 80),
+     created_at timestamptz not null default now(),
+     updated_at timestamptz not null default now()
+   )`,
+  'create index if not exists watchlists_user_idx on public.watchlists (user_id)',
+];
+
 export function createStorage({ query = null, env = process.env } = {}) {
   const ready = () => {
     if (!query) throw new Error('storage not configured: set DATABASE_URL and install the driver (docs/database-auth-decision.md)');
   };
+  // Once per process per group. Concurrent first calls share one
+  // promise; a failure clears the cache so the next call retries
+  // instead of caching a broken state for the life of the process.
+  const schemaPromises = new Map();
+  const ensureGroup = (group, statements) => {
+    ready();
+    if (!schemaPromises.has(group)) {
+      schemaPromises.set(group, (async () => {
+        for (const statement of statements) await query(statement, []);
+      })().catch((err) => {
+        schemaPromises.delete(group);
+        // Honest failure, secret safe: code/name only, never the raw
+        // driver message, which can carry connection details.
+        const code = err?.code || err?.name || 'error';
+        const wrapped = new Error(`storage auto-schema (${group}) failed (${code}). Tables were not created; check DATABASE_URL permissions. Connection details withheld.`);
+        wrapped.code = err?.code || 'AUTO_SCHEMA_FAILED';
+        throw wrapped;
+      }));
+    }
+    return schemaPromises.get(group);
+  };
+  const ensureSnapshotSchema = () => ensureGroup('snapshots', SNAPSHOT_SCHEMA_STATEMENTS);
+  const ensureAccountSchema = () => ensureGroup('account', ACCOUNT_SCHEMA_STATEMENTS);
   return {
     status: () => storageStatus(env, query ? 'ready' : 'unknown'),
+
+    // Explicit bootstrap for boot/operator checks. Snapshot and
+    // account methods also call their group lazily before first use.
+    async ensureSchema() {
+      await ensureSnapshotSchema();
+      await ensureAccountSchema();
+      return { ok: true, tables: ['data_snapshots', 'intelligence_reports', 'watchlists'] };
+    },
 
     // Snapshot collector writes here. Idempotent on (snapshot_key, as_of).
     async saveSnapshot({ snapshotKey, kind = 'positioning', assetKey = null, payload, mode, asOf }) {
       ready();
       if (!SNAPSHOT_KINDS.includes(kind)) throw new Error(`unknown snapshot kind: ${kind}`);
       if (!['live', 'sample'].includes(mode)) throw new Error('snapshot mode must be live or sample, never mixed');
+      await ensureSnapshotSchema();
       const rows = await query(
         `insert into public.data_snapshots (snapshot_key, kind, asset_key, payload, mode, as_of)
          values ($1,$2,$3,$4::jsonb,$5,$6)
@@ -92,6 +175,7 @@ export function createStorage({ query = null, env = process.env } = {}) {
 
     async listSnapshots({ kind = 'positioning', mode = 'live', limit = 50 } = {}) {
       ready();
+      await ensureSnapshotSchema();
       return query(
         `select id, snapshot_key, kind, asset_key, mode, as_of, created_at
            from public.data_snapshots where kind = $1 and mode = $2
@@ -101,6 +185,7 @@ export function createStorage({ query = null, env = process.env } = {}) {
 
     async getSnapshot(id) {
       ready();
+      await ensureSnapshotSchema();
       const rows = await query('select * from public.data_snapshots where id = $1', [id]);
       return rows[0] || null;
     },
@@ -111,6 +196,7 @@ export function createStorage({ query = null, env = process.env } = {}) {
     async listSnapshotBundles({ kind = 'positioning', limit = 1000 } = {}) {
       ready();
       if (!SNAPSHOT_KINDS.includes(kind)) throw new Error(`unknown snapshot kind: ${kind}`);
+      await ensureSnapshotSchema();
       const rows = await query(
         `select payload, as_of from public.data_snapshots
           where kind = $1 order by as_of asc limit $2`,
@@ -125,6 +211,7 @@ export function createStorage({ query = null, env = process.env } = {}) {
     // and RLS (when enabled with a session GUC) is defence in depth.
     async saveReport(userId, { reportType, title, assetKey = null, traderKey = null, mode, payload }) {
       ready(); requireUser(userId);
+      await ensureAccountSchema();
       const rows = await query(
         `insert into public.intelligence_reports (user_id, report_type, title, asset_key, trader_key, mode, payload)
          values ($1,$2,$3,$4,$5,$6,$7::jsonb) returning id, created_at`,
@@ -134,6 +221,7 @@ export function createStorage({ query = null, env = process.env } = {}) {
 
     async listReports(userId, limit = 50) {
       ready(); requireUser(userId);
+      await ensureAccountSchema();
       return query(
         `select id, report_type, title, asset_key, trader_key, mode, created_at
            from public.intelligence_reports where user_id = $1
@@ -143,6 +231,7 @@ export function createStorage({ query = null, env = process.env } = {}) {
 
     async saveWatchlist(userId, name) {
       ready(); requireUser(userId);
+      await ensureAccountSchema();
       const rows = await query(
         'insert into public.watchlists (user_id, name) values ($1,$2) returning id, name, created_at',
         [userId, String(name).slice(0, 80)]);
@@ -151,6 +240,7 @@ export function createStorage({ query = null, env = process.env } = {}) {
 
     async listWatchlists(userId) {
       ready(); requireUser(userId);
+      await ensureAccountSchema();
       return query('select id, name, created_at, updated_at from public.watchlists where user_id = $1 order by created_at', [userId]);
     },
 

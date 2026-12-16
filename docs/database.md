@@ -24,6 +24,19 @@ installed; driver missing reads as an honest not durable status
 with the install command, and credentials are never logged or
 returned. Auth activation remains a separate operator step.
 
+Auto-schema bootstrap (2026-12-16 live fix): the Neon project was
+created empty and migrations were never applied, so the first live
+snapshot insert failed 42P01 and fell back to ephemeral local
+storage. The storage adapter now runs idempotent
+`CREATE TABLE/INDEX IF NOT EXISTS` DDL once per process before the
+first snapshot insert/load (`data_snapshots` plus unique index on
+`(snapshot_key, as_of)`) and before first report/watchlist use
+(`intelligence_reports`, `watchlists`, text `user_id` for Better
+Auth). No drops or alters; a migrated database is untouched.
+Schema failure is reported by error code only and retried on the
+next call. Full migrations below remain the path for RLS, platform
+and billing tables.
+
 ## Migrations
 
 | File | Contents |
