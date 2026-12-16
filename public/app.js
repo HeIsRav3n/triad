@@ -1,5 +1,5 @@
-import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216i';
-import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216i';
+import { emptyState, sanitizeState, createWatchlist, renameWatchlist, deleteWatchlist, addItem, removeItem, isWatched, deriveAlerts, markAlertsRead, saveResearch, removeSavedResearch, createAlertRule, deleteAlertRule, exportWorkspace, exportAlertRules, importWorkspace } from './store.js?v=20261216j';
+import { identityAttribution, traderDna, crowdShiftCategories, evidenceConflicts, buildIntelligenceGraph, thesisDevelopment } from './product.js?v=20261216j';
 
 const $ = (s) => document.querySelector(s);
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -155,7 +155,7 @@ const btnIcon = (name) => icon(name, 'btnicon', 16);
 // versioned SVGs, decorative because the section title carries meaning.
 const SECTION_ICONS = new Set(['signalproof', 'crowdshift', 'thesisradar', 'guardian', 'intelligence', 'evidence', 'discover', 'watchlist', 'reports', 'cli']);
 const sectionIcon = (name, size = 44) => SECTION_ICONS.has(name)
-  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216i" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
+  ? `<img class="sectionIcon" src="/brand/sections/${name}.svg?v=20261216j" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`
   : icon(name, 'sectionIconFallback', size);
 const ROUTE_SECTION_ICON = { discover: 'discover', opportunities: 'discover', signalproof: 'signalproof', crowdshift: 'crowdshift', thesisradar: 'thesisradar', intelligence: 'intelligence', ai: 'guardian', evidence: 'evidence', reports: 'reports', watchlists: 'watchlist', saved: 'reports' };
 const navIcon = (route) => ROUTE_SECTION_ICON[route] ? sectionIcon(ROUTE_SECTION_ICON[route], 24) : icon(route);
@@ -232,11 +232,23 @@ $('#collapseBtn').addEventListener('click', () => {
   $('#collapseBtn').setAttribute('aria-expanded', String(!collapsed));
 });
 const setNav = (open) => {
+  const mobile = matchMedia('(max-width: 860px)').matches;
+  const focusInside = $('#sidebar')?.contains(document.activeElement);
   document.body.classList.toggle('navopen', open);
   $('#scrim').hidden = !open;
   $('#menuBtn').setAttribute('aria-expanded', String(open));
   $('#menuBtn').setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+  document.querySelectorAll('.mainwrap,.mobilenav,.skiplink').forEach((el) => { el.inert = open && mobile; });
+  if (open && mobile) $('#sidebar a')?.focus();
+  if (!open && focusInside && mobile) $('#menuBtn').focus();
 };
+addEventListener('resize', () => {
+  if (innerWidth > 860 && document.body.classList.contains('navopen')) setNav(false);
+  if (innerWidth <= 860 && !$('#avatarMenu').hidden) {
+    $('#avatarMenu').hidden = true;
+    $('#avatarBtn').setAttribute('aria-expanded', 'false');
+  }
+}, { passive: true });
 $('#menuBtn').addEventListener('click', () => setNav(true));
 $('#scrim').addEventListener('click', () => setNav(false));
 document.addEventListener('click', (e) => {
@@ -253,6 +265,20 @@ function toast(message) {
   el.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+// Modal background state: aria-modal alone does not stop keyboard or
+// assistive browsing reaching the page behind an overlay.
+let modalDepth = 0;
+function setBackgroundInert(on) {
+  modalDepth = Math.max(0, modalDepth + (on ? 1 : -1));
+  const inert = modalDepth > 0;
+  document.querySelectorAll('.shell,.mobilenav,.skiplink').forEach((el) => { el.inert = inert; });
+}
+function focusVisibleOpener(opener) {
+  const candidates = [opener, $('#avatarBtn'), $('#menuBtn'), $('#view')];
+  const target = candidates.find((el) => el && document.contains(el) && !el.closest('[hidden]') && el.offsetParent !== null);
+  target?.focus({ preventScroll: true });
 }
 
 // Copyable CLI prompts: one shared terminal block on Overview, in the
@@ -311,15 +337,20 @@ async function copyText(text) {
     return true;
   } catch {
     const area = document.createElement('textarea');
+    const previousFocus = document.activeElement;
     area.value = text;
     area.setAttribute('readonly', '');
+    area.setAttribute('aria-hidden', 'true');
+    area.tabIndex = -1;
     area.style.position = 'fixed';
+    area.style.left = '-9999px';
     area.style.opacity = '0';
     document.body.appendChild(area);
     area.select();
     let ok = false;
     try { ok = document.execCommand('copy'); } catch { ok = false; }
     area.remove();
+    if (previousFocus && document.contains(previousFocus)) previousFocus.focus();
     return ok;
   }
 }
@@ -353,12 +384,17 @@ const introGate = new Promise((resolve) => { settleIntro = resolve; });
   if (reduced || seen) { settleIntro(); return; }
   try { sessionStorage.setItem('triadIntroSeen', '1'); } catch { /* private mode */ }
   intro.hidden = false;
+  setBackgroundInert(true);
+  $('#introSkip').focus();
   let closed = false;
   const close = () => {
     if (closed) return;
     closed = true;
+    intro.inert = true;
     intro.classList.add('leaving');
-    setTimeout(() => { intro.hidden = true; settleIntro(); }, 450);
+    setBackgroundInert(false);
+    $('#view').focus({ preventScroll: true });
+    setTimeout(() => { intro.hidden = true; intro.inert = false; settleIntro(); }, 450);
   };
   $('#introSkip').addEventListener('click', close);
   intro.addEventListener('click', close);
@@ -372,9 +408,19 @@ $('#avatarBtn').addEventListener('click', () => {
   $('#avatarStatus').textContent = mode === 'live' ? 'Live data is on.' : mode === 'sample' ? 'Sample data is on show.' : 'Checking data status.';
 });
 document.addEventListener('click', (e) => {
-  if (!e.target.closest('.avatarwrap')) { $('#avatarMenu').hidden = true; $('#avatarBtn').setAttribute('aria-expanded', 'false'); }
+  if (!e.target.closest('.avatarwrap')) {
+    const focusInside = $('#avatarMenu').contains(document.activeElement);
+    $('#avatarMenu').hidden = true;
+    $('#avatarBtn').setAttribute('aria-expanded', 'false');
+    if (focusInside) $('#avatarBtn').focus();
+  }
 });
 
+document.addEventListener('focusout', (e) => {
+  if (!e.target.closest?.('.avatarwrap') || e.relatedTarget?.closest?.('.avatarwrap')) return;
+  $('#avatarMenu').hidden = true;
+  $('#avatarBtn').setAttribute('aria-expanded', 'false');
+});
 // Errors shown to people stay plain: no endpoints, query strings,
 // internal codes or raw browser messages ever reach the screen.
 const plainError = (message) => {
@@ -563,9 +609,14 @@ let searchSeq = 0;
 let searchSel = -1;
 const searchBox = () => $('#searchResults');
 function closeSearch() {
+  clearTimeout(searchTimer);
+  searchSeq += 1;
+  const focusInside = searchBox().contains(document.activeElement);
   searchBox().hidden = true;
   searchSel = -1;
   $('#globalSearch').setAttribute('aria-expanded', 'false');
+  $('#globalSearch').removeAttribute('aria-activedescendant');
+  if (focusInside) $('#globalSearch').focus();
 }
 function paintSearchSel() {
   const links = [...searchBox().querySelectorAll('[data-search-main]')];
@@ -707,6 +758,9 @@ document.addEventListener('click', (e) => {
   }
 });
 
+document.addEventListener('focusout', (e) => {
+  if (e.target.closest?.('.globalsearch') && !e.relatedTarget?.closest?.('.globalsearch')) closeSearch();
+});
 // Command palette: keyboard first, opens instantly with no animation.
 // Focus stays inside while open and returns to the opener on close.
 const palette = $('#palette');
@@ -745,6 +799,7 @@ async function renderPalette(q) {
 function openPalette() {
   paletteOpener = document.activeElement;
   palette.hidden = false;
+  setBackgroundInert(true);
   paletteSel = 0;
   $('#paletteInput').value = '';
   renderPalette('');
@@ -753,8 +808,9 @@ function openPalette() {
 function closePalette() {
   if (palette.hidden) return;
   palette.hidden = true;
+  setBackgroundInert(false);
   paletteSeq += 1;
-  if (paletteOpener && document.contains(paletteOpener)) paletteOpener.focus();
+  focusVisibleOpener(paletteOpener);
   paletteOpener = null;
 }
 $('#paletteBtn').addEventListener('click', openPalette);
@@ -778,12 +834,14 @@ let shortcutsOpener = null;
 function openShortcuts() {
   shortcutsOpener = document.activeElement;
   shortcutsPanel.hidden = false;
+  setBackgroundInert(true);
   $('#shortcutsClose').focus();
 }
 function closeShortcuts() {
   if (shortcutsPanel.hidden) return;
   shortcutsPanel.hidden = true;
-  if (shortcutsOpener && document.contains(shortcutsOpener)) shortcutsOpener.focus();
+  setBackgroundInert(false);
+  focusVisibleOpener(shortcutsOpener);
   shortcutsOpener = null;
 }
 $('#shortcutsBtn')?.addEventListener('click', () => {
@@ -796,21 +854,28 @@ shortcutsPanel.addEventListener('click', (e) => { if (e.target === shortcutsPane
 const isTypingTarget = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
 
 document.addEventListener('keydown', (e) => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); palette.hidden ? openPalette() : closePalette(); }
-  if (!isTypingTarget(document.activeElement) && !e.metaKey && !e.ctrlKey && !e.altKey) {
-    if (e.key === '?') { e.preventDefault(); shortcutsPanel.hidden ? openShortcuts() : closeShortcuts(); }
+  const howOpen = !$('#howModal').hidden;
+  const modalOpen = howOpen || !palette.hidden || !shortcutsPanel.hidden;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (!palette.hidden) closePalette();
+    else if (!modalOpen) openPalette();
+  }
+  if (!modalOpen && !isTypingTarget(document.activeElement) && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key === '?') { e.preventDefault(); openShortcuts(); }
     else if (e.key === '/') { e.preventDefault(); $('#globalSearch').focus(); }
-    else if ((e.key === 'r' || e.key === 'R') && palette.hidden && shortcutsPanel.hidden) { $('#refreshBtn').click(); }
+    else if (e.key === 'r' || e.key === 'R') { $('#refreshBtn').click(); }
   }
   if (e.key === 'Escape') {
-    closeShortcuts();
-    closePalette();
-    setNav(false);
-    if (!$('#avatarMenu').hidden) {
+    if (howOpen) return; // How handler owns its Escape and focus return.
+    if (!palette.hidden) closePalette();
+    else if (!shortcutsPanel.hidden) closeShortcuts();
+    else if (!$('#searchResults').hidden) { closeSearch(); $('#globalSearch').focus(); }
+    else if (!$('#avatarMenu').hidden) {
       $('#avatarMenu').hidden = true;
       $('#avatarBtn').setAttribute('aria-expanded', 'false');
       $('#avatarBtn').focus();
-    }
+    } else if (document.body.classList.contains('navopen')) setNav(false);
   }
   if (!shortcutsPanel.hidden && e.key === 'Tab') { e.preventDefault(); $('#shortcutsClose').focus(); }
   if (!palette.hidden && e.key === 'Tab') {
@@ -871,7 +936,7 @@ const convergence = () => `<section class="converge" aria-label="How the three e
       <text x="700" y="200" text-anchor="middle" fill="var(--muted)" font-size="13">One second opinion</text>
     </g>
   </svg>
-  <div class="convergeMobile" aria-hidden="true">
+  <div class="convergeMobile">
     <div>${sectionIcon('signalproof', 52)}<strong class="pos">SignalProof</strong><span>Who is trading</span></div>
     <div>${sectionIcon('crowdshift', 52)}<strong style="color:var(--accent)">CrowdShift</strong><span>Where positioning sits</span></div>
     <div>${sectionIcon('thesisradar', 52)}<strong style="color:var(--ai)">ThesisRadar</strong><span>Why they hold it</span></div>
@@ -1850,7 +1915,7 @@ function checkForm(ticker = '', trader = '', examples = null) {
     <input id="traderInput" placeholder="Trader, optional" value="${esc(trader)}" maxlength="60" spellcheck="false">
     <button class="btn" type="submit"><span>Get second opinion</span>${btnIcon('arrowRight')}</button></form>
     <div class="chips">${chips.join('')}</div>
-    <p class="error" id="checkError" hidden></p><div id="verdictSlot"></div>`;
+    <p class="error" id="checkError" role="alert" aria-live="assertive" hidden></p><div id="verdictSlot"></div>`;
 }
 function bindCheckForm() {
   const form = $('#checkForm');
@@ -2898,7 +2963,7 @@ async function viewIntelligence(params) {
 // card: an A frame, two eyes, one watchful core. One mark everywhere,
 // recoloured by theme tokens only.
 const guardianMark = (cls = 'guardianFace', size = 64) =>
-  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216i" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
+  `<img class="${cls} sectionIcon" src="/brand/sections/guardian.svg?v=20261216j" alt="" width="${size}" height="${size}" loading="lazy" decoding="async" aria-hidden="true">`;
 
 function guardianSuggestionGroups(examples) {
   const asset = examples?.asset?.name || examples?.asset?.ticker || null;
@@ -3156,7 +3221,7 @@ async function viewGuardian(params) {
               <p class="guardianEyebrow">Conversation</p>
               <h2 id="guardianThreadLabel">Second opinion thread</h2>
             </div>
-            <button class="guardianClear" id="guardianClear" type="button" ${history.length ? '' : 'hidden'}>${btnIcon('trash')}<span class="guardianClearLabel">Clear conversation</span></button>
+            <button class="guardianClear" id="guardianClear" type="button" aria-label="Clear conversation" ${history.length ? '' : 'hidden'}>${btnIcon('trash')}<span class="guardianClearLabel">Clear conversation</span></button>
           </div>
           <div class="chat guardianChat" id="chatLog" role="log" aria-label="Guardian conversation" aria-live="polite"></div>
         </section>
@@ -3696,6 +3761,7 @@ function openHow(opener = null) {
   $('#howModalBody').innerHTML = howGuideHtml();
   $('#howModalBody').scrollTop = 0;
   modal.hidden = false;
+  setBackgroundInert(true);
   document.body.classList.add('howOpen');
   $('#howDontShow').checked = (() => { try { return localStorage.getItem('triadHowHidden') === '1'; } catch { return false; } })();
   $('#howClose').focus();
@@ -3709,8 +3775,9 @@ function closeHow() {
     else localStorage.removeItem('triadHowHidden');
   } catch { /* private mode */ }
   modal.hidden = true;
+  setBackgroundInert(false);
   document.body.classList.remove('howOpen');
-  if (howOpener && document.contains(howOpener)) howOpener.focus();
+  focusVisibleOpener(howOpener);
   howOpener = null;
 }
 document.addEventListener('click', (e) => {
@@ -3788,7 +3855,7 @@ async function viewSettings() {
       <p class="small muted">Import is checked before anything changes. A damaged file is refused and your current workspace stays put. Importing replaces the workspace on this device.</p>
       <div class="actions">
         <button class="btn small" type="button" id="exportWorkspace">${btnIcon('copy')}<span>Export workspace JSON</span></button>
-        <label class="btn ghost small" for="importWorkspaceFile"><span>Import workspace JSON</span></label>
+        <button class="btn ghost small" type="button" id="importWorkspaceBtn"><span>Import workspace JSON</span></button>
         <input id="importWorkspaceFile" type="file" accept="application/json,.json" hidden>
       </div>
       <p class="small muted" id="workspaceStatus" role="status"></p>
@@ -3824,6 +3891,7 @@ async function viewSettings() {
     }));
     $('#workspaceStatus').textContent = 'Workspace exported. Keep the file somewhere safe.';
   });
+  $('#importWorkspaceBtn')?.addEventListener('click', () => $('#importWorkspaceFile')?.click());
   $('#importWorkspaceFile')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -3844,7 +3912,12 @@ async function viewSettings() {
     saveState();
     if (imported.preferences.theme) applyTheme(imported.preferences.theme);
     try {
-      if (imported.preferences.motion) localStorage.setItem('triadMotion', imported.preferences.motion);
+      if (imported.preferences.motion) {
+        localStorage.setItem('triadMotion', imported.preferences.motion);
+        const motionOff = imported.preferences.motion === 'off';
+        document.documentElement.classList.toggle('motion-paused', motionOff);
+        window.TriadMotion?.setPaused?.(motionOff);
+      }
       if (imported.preferences.howHidden === true) localStorage.setItem('triadHowHidden', '1');
       if (imported.preferences.howHidden === false) localStorage.removeItem('triadHowHidden');
     } catch { /* private mode */ }
@@ -4007,6 +4080,6 @@ introGate.then(() => setTimeout(() => {
 // Installable shell. Registration failure never blocks the app.
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js?v=20261216i', { updateViaCache: 'none' }).catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=20261216j', { updateViaCache: 'none' }).catch(() => {});
   });
 }

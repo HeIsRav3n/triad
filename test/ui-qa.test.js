@@ -44,7 +44,7 @@ test('search and palette are keyboard navigable and race safe', () => {
   assert.match(app, /aria-activedescendant/);
   assert.match(html, /role="combobox"/);
   assert.match(html, /role="listbox"/);
-  assert.match(app, /paletteOpener\.focus\(\)/);
+  assert.match(app, /focusVisibleOpener\(paletteOpener\)/);
   assert.match(app, /Keep focus inside the dialog/);
 });
 

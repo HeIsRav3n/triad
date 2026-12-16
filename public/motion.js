@@ -13,7 +13,7 @@
 
   var state = {
     started: false,
-    paused: false,          // manual pause via setPaused(true)
+    paused: (() => { try { return global.localStorage?.getItem('triadMotion') === 'off'; } catch { return false; } })(),
     systems: new Map(),     // host element -> glitter system
     tracked: new Set(),     // elements under IntersectionObserver
     observer: null,

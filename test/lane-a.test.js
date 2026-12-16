@@ -200,9 +200,9 @@ test('search carries views and Calculated labels, guardian preset waits', () => 
 });
 
 test('version g on shell assets and service worker', () => {
-  assert.ok(html.includes('20261216i'));
+  assert.ok(html.includes('20261216j'));
   assert.ok(!html.includes('20261216f'));
-  assert.ok(app.includes('20261216i'));
-  assert.ok(read('public/sw.js').includes("VERSION = '20261216i'"));
-  assert.ok(read('public/sw.js').includes('triad-shell-v8'));
+  assert.ok(app.includes('20261216j'));
+  assert.ok(read('public/sw.js').includes("VERSION = '20261216j'"));
+  assert.ok(read('public/sw.js').includes('triad-shell-v9'));
 });

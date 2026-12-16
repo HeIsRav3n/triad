@@ -4,6 +4,9 @@
   --text:#F4F7FC; --muted:#A7B2C6; --line:#273145; --radius:16px;
 }
 *{box-sizing:border-box}
+/* Hidden state guard: component display rules must never resurrect
+   an element the app has hidden. This is the sample banner bug class. */
+[hidden]{display:none!important}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
 a{color:var(--accent);text-decoration:none}
@@ -30,7 +33,8 @@ button,input,select,textarea{font:inherit;color:var(--text)}
 body.collapsed .sidebar{width:76px;flex-basis:76px}
 body.collapsed .brandtext,body.collapsed .sidenav a span.lbl,body.collapsed .sidenav .eng,body.collapsed .sidefoot{display:none}
 body.collapsed .collapseBtn{font-size:0}
-body.collapsed .collapseBtn::after{content:"Open";font-size:14px}
+body.collapsed .collapseBtn{padding-inline:6px;gap:4px}
+body.collapsed .collapseBtn::after{content:"Open";font-size:12px}
 /* Main */
 .mainwrap{flex:1;min-width:0;display:flex;flex-direction:column}
 .topbar{display:flex;gap:10px;align-items:center;padding:14px 22px;border-bottom:1px solid var(--line);background:rgba(16,21,34,.92);position:sticky;top:0;z-index:30;backdrop-filter:blur(8px)}
@@ -2252,3 +2256,36 @@ html[data-theme="light"] .btn.ai:hover,html[data-theme="light"] .guardianSend:ho
   background:linear-gradient(135deg,#1e40af,#5b21b6);color:#fff;
 }
 @media(max-width:640px){.degradedBanner{padding:12px 14px}}
+
+/* Hidden state audit fixes.
+   Mobile navigation is translated off screen when closed. Visibility
+   removes its links from keyboard and assistive order too, while the
+   delayed transition still lets the drawer slide away. */
+@media(max-width:860px){
+  .sidebar{
+    visibility:hidden;
+    transition:transform var(--dur) var(--ease-drawer),visibility 0s linear var(--dur);
+  }
+  body.navopen .sidebar{
+    visibility:visible;
+    transition:transform var(--dur) var(--ease-drawer),visibility 0s;
+  }
+}
+/* Palette selection is toggled on the row, so paint the row link.
+   The old a.sel selector never matched and keyboard choice was invisible. */
+.paletteResults .paletteRow.sel>a[data-palette-main]{
+  background:var(--card);
+  outline:1px solid var(--accent);
+  text-decoration:none;
+}
+/* Toasts announce only. They must never block the control beneath. */
+.toast{pointer-events:none}
+/* The intro fade is a leaving state, not an invisible overlay. */
+.intro.leaving{visibility:hidden;transition:opacity var(--dur-slow) ease,visibility 0s linear var(--dur-slow)}
+/* Collapsed desktop state must not strand hidden chrome in the
+   full mobile drawer after a resize across the breakpoint. */
+@media(max-width:860px){
+  body.collapsed .navgroup h3{display:block}
+  body.collapsed .workspace{display:block}
+  body.collapsed .sideHowBtn .lbl{display:inline}
+}
