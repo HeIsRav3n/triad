@@ -2402,3 +2402,8 @@ a.cliCopy.cliOpen{text-decoration:none;color:inherit}
 .cliIconBtn{width:34px;height:34px;min-height:34px;min-width:34px;padding:0;display:inline-grid;place-items:center;border-radius:10px}
 .cliIconBtn svg{width:16px;height:16px}
 @media (max-width:640px){.cliRow{display:grid!important;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}.cliRowActions{margin:0!important;align-self:center}}
+/* Workspace menu: one consistent item style */
+.avatarmenu{padding:8px}
+.avatarmenu #avatarStatus{margin:4px 10px 6px;font-size:12px}
+.avatarmenu a[role=menuitem],.avatarmenu button[role=menuitem]{display:flex;align-items:center;width:100%;min-height:40px;padding:0 10px;margin:0;border-radius:8px;background:none;border:0;color:var(--text);font:inherit;font-size:14px;text-align:left;text-decoration:none;box-shadow:none}
+.avatarmenu a[role=menuitem]:hover,.avatarmenu button[role=menuitem]:hover,.avatarmenu [role=menuitem]:focus-visible{background:var(--card)}
